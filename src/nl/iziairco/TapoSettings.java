@@ -18,6 +18,7 @@ import javax.crypto.spec.GCMParameterSpec;
 
 final class TapoSettings {
     private static final String KEY = "iziairco.tapo.hub";
+    private static volatile long generation;
     final String address, email, password;
 
     TapoSettings(String address, String email, String password) {
@@ -26,7 +27,12 @@ final class TapoSettings {
         this.password = password;
     }
 
-    TapoHub connect(Consumer<String> record) throws Exception { return new TapoHub(address, email, password, record); }
+    static long generation() { return generation; }
+    static boolean isCurrent(long expected) { return generation == expected; }
+
+    TapoHub connect(long expected, Consumer<String> record) throws Exception {
+        return new TapoHub(address, email, password, record, () -> isCurrent(expected));
+    }
 
     static TapoSettings load(SharedPreferences prefs, String unitId) throws Exception {
         String stored = prefs.getString(unitId == null ? KEY : AirconStore.key(unitId, "sensor.config"), "");
@@ -38,7 +44,19 @@ final class TapoSettings {
         return new TapoSettings(config.getString("address"), config.getString("email"), config.getString("password"));
     }
 
-    SharedPreferences.Editor save(SharedPreferences prefs, String unitId) throws Exception {
+    boolean saveHub(SharedPreferences prefs, long expected) throws Exception {
+        synchronized (TapoSettings.class) {
+            return isCurrent(expected) && encode(prefs, null).commit();
+        }
+    }
+
+    SharedPreferences.Editor prepareSensor(SharedPreferences prefs, String unitId, long expected) throws Exception {
+        synchronized (TapoSettings.class) {
+            return isCurrent(expected) ? encode(prefs, unitId) : null;
+        }
+    }
+
+    private SharedPreferences.Editor encode(SharedPreferences prefs, String unitId) throws Exception {
         JSONObject config = new JSONObject().put("address", address).put("email", email).put("password", password);
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, key(true));
@@ -56,9 +74,38 @@ final class TapoSettings {
         return prefs.edit().remove(AirconStore.key(unitId, "sensor.config"));
     }
 
-    private static synchronized SecretKey key(boolean create) throws Exception {
+    static synchronized void record(long expected, Diagnostics diagnostics, String event) {
+        if (isCurrent(expected)) diagnostics.record(event);
+    }
+
+    static boolean hasData(SharedPreferences prefs) {
+        for (String key : prefs.getAll().keySet()) if (isTapoKey(key)) return true;
+        return false;
+    }
+
+    static synchronized boolean clear(SharedPreferences prefs) throws Exception {
+        generation++;
+        KeyStore store = keyStore();
+        if (store.containsAlias(KEY)) store.deleteEntry(KEY);
+        SharedPreferences.Editor editor = prefs.edit();
+        for (String key : prefs.getAll().keySet()) if (isTapoKey(key)) editor.remove(key);
+        return editor.commit();
+    }
+
+    private static boolean isTapoKey(String key) {
+        return KEY.equals(key)
+            || key.matches("(iziairco\\.tapo\\.hub|sensor\\.(id|name))\\.[0-9]+")
+            || key.matches("unit\\.[0-9a-f-]{36}\\.sensor\\.(config|id|name)");
+    }
+
+    private static KeyStore keyStore() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
+        return store;
+    }
+
+    private static synchronized SecretKey key(boolean create) throws Exception {
+        KeyStore store = keyStore();
         SecretKey existing = (SecretKey) store.getKey(KEY, null);
         if (!create || existing != null) return existing;
         KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");

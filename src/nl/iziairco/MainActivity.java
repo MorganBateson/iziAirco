@@ -99,6 +99,7 @@ public final class MainActivity extends Activity {
     private final Runnable redrawOverview = () -> { if (OVERVIEW.equals(page)) update(); };
     private AirconStore store;
     private SharedPreferences prefs;
+    private Diagnostics tapoDiagnostics;
     private Translations translations;
     private String pendingLanguage;
     private String operator;
@@ -132,6 +133,8 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         prefs = getSharedPreferences("airco", MODE_PRIVATE);
+        tapoDiagnostics = new Diagnostics(getString(R.string.app_version), prefs.getString("diagnostics.tapo", ""),
+            log -> prefs.edit().putString("diagnostics.tapo", log).apply());
         String[] languageFiles;
         try { languageFiles = getAssets().list("languages"); }
         catch (IOException error) { languageFiles = new String[0]; }
@@ -388,9 +391,40 @@ public final class MainActivity extends Activity {
             .setMessage(t("log.reset_confirm")).setNegativeButton(t("common.cancel"), null)
             .setPositiveButton(t("log.reset"), (dialog, which) -> {
                 for (Unit unit : units.values()) unit.diagnostics.clear();
+                tapoDiagnostics.clear();
                 Toast.makeText(this, t("log.reset_done"), Toast.LENGTH_SHORT).show();
             }).show());
         add(content, reset, -1, 48);
+
+        gap(content, 16);
+        add(content, label(t("tapo.title"), 15, true, BLUE_LINK), -1, -2);
+        gap(content, 7);
+        boolean hasTapoData = TapoSettings.hasData(prefs);
+        TextView clearTapo = button(t("tapo.clear"), 16, hasTapoData ? BLUE_CARD : 0xFFEDEFF3,
+            hasTapoData ? NAVY : 0xFF687582);
+        clearTapo.setMinHeight(dp(48));
+        clearTapo.setPadding(dp(12), dp(10), dp(12), dp(10));
+        clearTapo.setEnabled(hasTapoData);
+        clearTapo.setOnClickListener(v -> confirmClearTapo());
+        add(content, clearTapo, -1, -2);
+
+        gap(content, 16);
+        add(content, label(t("settings.community"), 15, true, BLUE_LINK), -1, -2);
+        gap(content, 7);
+        LinearLayout beta = detailPanel();
+        beta.setBackground(touch(BLUE_CARD, 20));
+        beta.setFocusable(true);
+        beta.setOnClickListener(v -> openBrowser(getString(R.string.beta_url)));
+        add(beta, label(t("settings.beta_title"), 16, true, NAVY), -1, -2);
+        gap(beta, 5);
+        add(beta, label(t("settings.beta_body"), 14, false, BLUE_LINK), -1, -2);
+        add(content, beta, -1, -2);
+
+        gap(content, 8);
+        TextView privacy = button(t("settings.privacy"), 16, Color.TRANSPARENT, BLUE_LINK);
+        privacy.setMinHeight(dp(48));
+        privacy.setOnClickListener(v -> openBrowser(getString(R.string.privacy_url)));
+        add(content, privacy, -1, -2);
 
         content.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
         gap(content, 16);
@@ -414,6 +448,33 @@ public final class MainActivity extends Activity {
             navigate(OVERVIEW);
         });
         add(content, close, -1, 50);
+    }
+
+    private void confirmClearTapo() {
+        new AlertDialog.Builder(this).setTitle(t("tapo.clear"))
+            .setMessage(t("tapo.clear_confirm"))
+            .setNegativeButton(t("common.cancel"), null)
+            .setPositiveButton(t("tapo.clear_action"), (dialog, which) -> clearTapo())
+            .show();
+    }
+
+    private void clearTapo() {
+        boolean cleared;
+        try {
+            cleared = TapoSettings.clear(prefs);
+        } catch (Exception error) {
+            cleared = false;
+        }
+        for (Unit unit : units.values()) {
+            unit.sensorReadGeneration++;
+            unit.readingSensor = false;
+            unit.sensorTemperature = Double.NaN;
+            unit.sensorId = store.get(unit.id, "sensor.id");
+            unit.sensorName = store.get(unit.id, "sensor.name");
+        }
+        if (cleared) tapoDiagnostics.record(t("tapo.cleared"));
+        Toast.makeText(this, t(cleared ? "tapo.cleared" : "tapo.clear_failed"), Toast.LENGTH_LONG).show();
+        draw(true);
     }
 
     private void updateLanguageRows(RadioGroup group) {
@@ -465,7 +526,9 @@ public final class MainActivity extends Activity {
         StringBuilder report = new StringBuilder();
         int number = 1;
         for (Unit unit : units.values()) report.append(logText(unit, number++)).append('\n');
-        if (units.isEmpty()) report.append(t("log.empty")).append('\n');
+        String tapoEvents = tapoDiagnostics.snapshot();
+        if (!tapoEvents.isEmpty()) report.append(t("tapo.title")).append('\n').append(tapoEvents).append('\n');
+        else if (units.isEmpty()) report.append(t("log.empty")).append('\n');
         byte[] reportBytes = report.toString().getBytes(StandardCharsets.UTF_8);
         io.execute(() -> {
             Uri attachment = null;
@@ -579,10 +642,9 @@ public final class MainActivity extends Activity {
         add(donation, illustration, 100, 58);
         TextView prompt = label(t("donate.prompt"), 17, true, BLUE_LINK);
         prompt.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        add(donation, prompt, -2, -2);
-        LinearLayout.LayoutParams donationSize = new LinearLayout.LayoutParams(dp(160), -2);
-        donationSize.gravity = Gravity.CENTER_HORIZONTAL;
-        content.addView(donation, donationSize);
+        prompt.setGravity(Gravity.CENTER_HORIZONTAL);
+        add(donation, prompt, -1, -2);
+        add(content, donation, -1, -2);
         String release = releaseLabel();
         TextView footer = button(release, 14, Color.TRANSPARENT, BLUE_LINK);
         footer.setContentDescription(t("repository.open", release));
@@ -1018,6 +1080,7 @@ public final class MainActivity extends Activity {
     }
 
     private void setupSensor(Unit unit) {
+        long epoch = TapoSettings.generation();
         LinearLayout form = column();
         form.setPadding(dp(20), dp(12), dp(20), dp(12));
         EditText email = sensorField(t("sensor.email"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
@@ -1087,7 +1150,7 @@ public final class MainActivity extends Activity {
             catch (Exception ignored) { /* Fresh input is still available if the key is gone. */ }
             TapoSettings last = stored;
             ui.post(() -> {
-                if (destroyed || !dialog.isShowing() || last == null || email.length() > 0 || password.length() > 0) return;
+                if (destroyed || !TapoSettings.isCurrent(epoch) || !dialog.isShowing() || last == null || email.length() > 0 || password.length() > 0) return;
                 for (EditText part : octets) if (part.length() > 0) return;
                 email.setText(last.email);
                 password.setText(last.password);
@@ -1098,7 +1161,7 @@ public final class MainActivity extends Activity {
         check.run();
         save.setOnClickListener(v -> {
             String address = sensorAddress(octets);
-            if (address == null || password.length() == 0
+            if (!TapoSettings.isCurrent(epoch) || address == null || password.length() == 0
                     || !Patterns.EMAIL_ADDRESS.matcher(email.getText().toString().trim()).matches()) return;
             TapoSettings config = new TapoSettings(address, email.getText().toString().trim(), password.getText().toString());
             save.setEnabled(false);
@@ -1112,42 +1175,42 @@ public final class MainActivity extends Activity {
             status.removeAllViews();
             addProgress(status, t("sensor.connecting"));
             Diagnostics diagnostics = unit.diagnostics;
-            diagnostics.record("Tapo H100 · Sign-in started");
+            TapoSettings.record(epoch, diagnostics, "Tapo H100 · Sign-in started");
             io.execute(() -> {
                 List<TapoHub.Sensor> sensors = null;
                 String failure = null;
                 try {
-                    TapoHub hub = config.connect(diagnostics::record);
-                    diagnostics.record("Tapo H100 · Sign-in accepted");
+                    TapoHub hub = config.connect(epoch, event -> TapoSettings.record(epoch, diagnostics, event));
+                    TapoSettings.record(epoch, diagnostics, "Tapo H100 · Sign-in accepted");
                     ui.post(() -> {
-                        if (destroyed || !dialog.isShowing()) return;
+                        if (destroyed || !TapoSettings.isCurrent(epoch) || !dialog.isShowing()) return;
                         status.removeAllViews();
                         addProgress(status, t("sensor.search"));
                     });
                     sensors = hub.sensors();
-                    diagnostics.record("Tapo H100 · T310 sensors found: " + sensors.size());
-                    if (!config.save(prefs, null).commit()) throw new TapoHub.Failure("sensor.store_failed", 0);
+                    TapoSettings.record(epoch, diagnostics, "Tapo H100 · T310 sensors found: " + sensors.size());
+                    if (!config.saveHub(prefs, epoch)) throw new TapoHub.Failure("sensor.store_failed", 0);
                 } catch (java.net.SocketTimeoutException error) {
-                    diagnostics.record("Tapo H100 · Setup timed out");
+                    TapoSettings.record(epoch, diagnostics, "Tapo H100 · Setup timed out");
                     failure = t("sensor.timeout");
                 } catch (java.net.ConnectException error) {
-                    diagnostics.record("Tapo H100 · No local connection");
+                    TapoSettings.record(epoch, diagnostics, "Tapo H100 · No local connection");
                     failure = t("sensor.unreachable");
                 } catch (TapoHub.Failure error) {
-                    diagnostics.record("Tapo H100 · " + error.key + " · code " + error.status);
+                    TapoSettings.record(epoch, diagnostics, "Tapo H100 · " + error.key + " · code " + error.status);
                     failure = t(error.key, error.status);
                 } catch (IOException error) {
-                    diagnostics.record("Tapo H100 · Setup failed · " + error.getClass().getSimpleName());
+                    TapoSettings.record(epoch, diagnostics, "Tapo H100 · Setup failed · " + error.getClass().getSimpleName());
                     failure = t("sensor.connection_failed");
                 } catch (Exception error) {
-                    diagnostics.record("Tapo H100 · Setup failed · " + error.getClass().getSimpleName());
+                    TapoSettings.record(epoch, diagnostics, "Tapo H100 · Setup failed · " + error.getClass().getSimpleName());
                     failure = t("sensor.lookup_failed");
                 }
-                if (failure != null) diagnostics.record("Tapo H100 · Setup did not complete");
+                if (failure != null) TapoSettings.record(epoch, diagnostics, "Tapo H100 · Setup did not complete");
                 List<TapoHub.Sensor> found = failure == null ? sensors : null;
                 String message = failure;
                 ui.post(() -> {
-                    if (destroyed || !dialog.isShowing()) return;
+                    if (destroyed || !TapoSettings.isCurrent(epoch) || !dialog.isShowing()) return;
                     status.removeAllViews();
                     email.setEnabled(true);
                     password.setEnabled(true);
@@ -1166,7 +1229,7 @@ public final class MainActivity extends Activity {
                         TextView option = button(item.name, 14, BLUE_CARD, NAVY);
                         add(choices, option, -1, 44);
                         gap(choices, 5);
-                        option.setOnClickListener(clicked -> nameSensor(dialog, unit, config, item));
+                        option.setOnClickListener(clicked -> nameSensor(dialog, unit, config, item, epoch));
                     }
                 });
             });
@@ -1198,7 +1261,7 @@ public final class MainActivity extends Activity {
         return LocalAircon.isPrivateAddress(address.toString()) ? address.toString() : null;
     }
 
-    private void nameSensor(AlertDialog setup, Unit unit, TapoSettings config, TapoHub.Sensor sensor) {
+    private void nameSensor(AlertDialog setup, Unit unit, TapoSettings config, TapoHub.Sensor sensor, long epoch) {
         LinearLayout form = column();
         form.setPadding(dp(20), dp(10), dp(20), dp(10));
         EditText name = sensorField(t("sensor.name_hint"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
@@ -1216,12 +1279,13 @@ public final class MainActivity extends Activity {
             io.execute(() -> {
                 SharedPreferences.Editor settings = null;
                 try {
-                    settings = config.save(prefs, unit.id).putString(AirconStore.key(unit.id, "sensor.id"), sensor.id)
+                    settings = config.prepareSensor(prefs, unit.id, epoch);
+                    if (settings != null) settings.putString(AirconStore.key(unit.id, "sensor.id"), sensor.id)
                         .putString(AirconStore.key(unit.id, "sensor.name"), alias);
                 } catch (Exception ignored) { /* Do not show credentials or raw transport errors. */ }
                 SharedPreferences.Editor pending = settings;
                 ui.post(() -> {
-                    if (destroyed || units.get(unit.id) != unit || !dialog.isShowing()) return;
+                    if (destroyed || !TapoSettings.isCurrent(epoch) || units.get(unit.id) != unit || !dialog.isShowing()) return;
                     if (pending == null) {
                         if (!dialog.isShowing()) return;
                         confirm.setEnabled(true);
@@ -1248,21 +1312,22 @@ public final class MainActivity extends Activity {
         if (id == null || unit.readingSensor) return;
         unit.readingSensor = true;
         int generation = ++unit.sensorReadGeneration;
+        long epoch = TapoSettings.generation();
         if (page.equals(unit.id)) update();
         io.execute(() -> {
             double temperature = Double.NaN;
             try {
                 TapoSettings config = TapoSettings.load(prefs, unit.id);
-                if (config != null) temperature = config.connect(unit.diagnostics::record).temperature(id);
+                if (config != null) temperature = config.connect(epoch, event -> TapoSettings.record(epoch, unit.diagnostics, event)).temperature(id);
             } catch (Exception error) {
                 String reason = error instanceof TapoHub.Failure
                     ? ((TapoHub.Failure) error).key + " · code " + ((TapoHub.Failure) error).status
                     : error.getClass().getSimpleName();
-                unit.diagnostics.record("Tapo H100 · Temperature read failed · " + reason);
+                TapoSettings.record(epoch, unit.diagnostics, "Tapo H100 · Temperature read failed · " + reason);
             }
             double result = temperature;
             ui.post(() -> {
-                if (destroyed || units.get(unit.id) != unit || generation != unit.sensorReadGeneration) return;
+                if (destroyed || !TapoSettings.isCurrent(epoch) || units.get(unit.id) != unit || generation != unit.sensorReadGeneration) return;
                 unit.sensorTemperature = result;
                 unit.readingSensor = false;
                 if (page.equals(unit.id)) update();
@@ -1291,7 +1356,9 @@ public final class MainActivity extends Activity {
         update();
         String filename = getString(R.string.app_name) + "-log-" + unitNumber + "-"
             + LocalDateTime.now().format(DateTimeFormatter.ofPattern("uuuuMMdd-HHmmss")) + ".txt";
-        String report = logText(unit, unitNumber);
+        String tapoEvents = tapoDiagnostics.snapshot();
+        String report = logText(unit, unitNumber)
+            + (tapoEvents.isEmpty() ? "" : "\n" + t("tapo.title") + "\n" + tapoEvents + "\n");
         io.execute(() -> {
             boolean saved;
             try {

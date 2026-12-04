@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Base64;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
@@ -43,6 +44,7 @@ final class TapoHub {
 
     private final String baseUrl;
     private final Consumer<String> record;
+    private final BooleanSupplier sessionActive;
     private String phase = "Sign-in";
     private String cookie;
     private byte[] key, iv, signature;
@@ -53,7 +55,12 @@ final class TapoHub {
     }
 
     TapoHub(String address, String email, String password, Consumer<String> record) throws Exception {
+        this(address, email, password, record, () -> true);
+    }
+
+    TapoHub(String address, String email, String password, Consumer<String> record, BooleanSupplier sessionActive) throws Exception {
         this.record = record;
+        this.sessionActive = sessionActive;
         if (!LocalAircon.isPrivateAddress(address)) throw new Failure("unit.invalid_ip", 0);
         baseUrl = "http://" + address + "/app/";
         byte[] local = new byte[16];
@@ -143,7 +150,14 @@ final class TapoHub {
         return cipher.doFinal(input);
     }
 
+    private void checkSession() throws IOException {
+        if (!sessionActive.getAsBoolean() || Thread.currentThread().isInterrupted()) {
+            throw new java.io.InterruptedIOException();
+        }
+    }
+
     private byte[] post(String endpoint, byte[] body) throws IOException {
+        checkSession();
         HttpURLConnection connection = (HttpURLConnection) URI.create(baseUrl + endpoint).toURL().openConnection(java.net.Proxy.NO_PROXY);
         try {
             connection.setInstanceFollowRedirects(false);
@@ -156,6 +170,7 @@ final class TapoHub {
             connection.setFixedLengthStreamingMode(body.length);
             try (OutputStream out = connection.getOutputStream()) { out.write(body); }
             int status = connection.getResponseCode();
+            checkSession();
             if (status != 200) {
                 record.accept("Tapo H100 · " + phase + " · " + endpoint.split("\\?", 2)[0] + " · HTTP " + status);
                 throw new Failure(status == 403 && phase.equals("Sign-in") ? "sensor.forbidden" : "sensor.refused", status);
@@ -170,9 +185,11 @@ final class TapoHub {
             try (InputStream in = connection.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[4096];
                 for (int n; (n = in.read(buffer)) != -1;) {
+                    checkSession();
                     if (out.size() + n > 1024 * 1024) throw new IOException("Het antwoord van de H100 is te groot.");
                     out.write(buffer, 0, n);
                 }
+                checkSession();
                 return out.toByteArray();
             }
         } finally { connection.disconnect(); }
