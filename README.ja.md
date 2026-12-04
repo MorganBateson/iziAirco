@@ -1,0 +1,60 @@
+<p align="center"><img src="res/mipmap-xxxhdpi/iziairco_launcher.png" width="112" alt="iziAirco logo"></p>
+
+# iziAirco — Android 向け Smart M-Air 代替アプリ | 三菱重工 WF-RAC
+
+[🇬🇧 English](README.md) · [🇳🇱 Nederlands](README.nl.md) · [🇩🇪 Deutsch](README.de.md) · [🇯🇵 日本語](README.ja.md)
+
+[![APK ダウンロード](https://img.shields.io/badge/Android-Download_APK-1769aa?logo=android&logoColor=white)](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk) [![ウェブサイト](https://img.shields.io/badge/Website-iziAirco-174d91)](https://morganbateson.github.io/iziAirco/) [![寄付](https://img.shields.io/badge/GoFundMe-Donate-16834b)](https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB)
+
+対応する Smart M-Air（WF-RAC）無線 LAN モジュールを搭載した三菱重工製エアコンを、最大3台までローカル制御する独立した Android 向け試験版アプリです。Home Assistant は不要です。
+
+**[最新の Android APK をダウンロード](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)** · バージョン 0.4.6
+
+## 主な機能
+
+ローカル Wi-Fi 制御、機器の検索または IPv4 アドレスの手動設定、運転・停止、運転モード、設定温度、風量、風向の操作。利用できる機能はモジュールとファームウェアによって異なります。モジュールが提供する場合はセンサー値も表示します。接続ログの出力に対応しています。翻訳へのご協力を歓迎します：[翻訳ガイド](TRANSLATING.md)。
+
+## 使い方
+
+1. `iziAirco.apk` をダウンロードして Android にインストールします。ファイルを開いたアプリからのインストールを許可するよう求められることがあります。
+2. iziAirco を起動します。初期状態ではデモモードで、実際のエアコンは操作されません。
+3. スマートフォンを自宅の Wi-Fi に接続し、エアコンの登録画面で部屋を選択します。ネットワーク内を検索するか、ルーターで確認したローカル IPv4 アドレスを入力します。検出された機器には IP アドレスとモジュール ID が表示されます。部屋名は変更できます。
+4. 保存して現在の状態が表示されるまで待ちます。まず1台で風量の変更を確認し、残りの機器を登録します。
+
+## 互換性とローカル制御
+
+ローカル WF-RAC インターフェースを使用します。旧型モジュールでは初回の操作に空きのローカル制御枠が必要な場合があります。明示的に拒否された場合、対応するファームウェアのプロトコルで登録し、コマンドを1回再試行することがあります。エラーの詳細には処理段階、応答コード、報告されたファームウェアが表示されます。コマンドはプライベート IPv4 アドレスにのみ送信します。HTTPS では最初の TLS 証明書を記憶し、旧型モジュール向けに HTTP にも対応します。通信範囲と互換性はネットワーク、モジュール、ファームウェアに依存します。本試験版は Google Home アカウントとの連携には対応していません。
+
+## バージョンとソースコード
+
+元の説明では、ホーム画面下部にバージョンとリリース日が表示され、タップするとリポジトリが開きます。バージョン 0.4.1 以降、送信 JSON 内の Base64 コマンドのスラッシュをそのまま保持します。[AirLAN](https://github.com/erdtsieck/airlan#development) では、スラッシュがエスケープされた要求を WF-RAC モジュールが拒否する場合があると説明されています。
+
+## 接続ログ
+
+エアコン操作画面の下部から接続ログをダウンロードします。Android の Downloads フォルダーに保存されます。バージョン 0.3 以降の各カードの直近480件のイベント（操作値、状態確認、HTTP および機器の応答コード、プロトコル、ファームウェア）を含みます。元の仕様によると、IP アドレス、MAC アドレス、アカウント ID、認証情報、生の通信データは含まれません。Tapo のログには接続手順とエラーコードが記録されます。設定画面から全ログを消去するか、ログを添付したメールの下書きを開けます。アプリが自動送信することはありません。
+
+## ビルド方法
+
+JDK、Android SDK Platform 35、Android SDK Build Tools 35.0.0、Bash、zip が必要です。リポジトリのルートで実行します。
+
+```bash
+export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+export ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+./build.sh
+```
+
+APK は `out/iziAirco.apk` に生成されます。スクリプトはローカルでテスト署名鍵とランダムなパスワードを生成し、Git の管理対象外の `out/` に保存します。独自の PKCS#12 鍵を使用する場合は `AIRCO_SIGNING_KEY` と `AIRCO_KEY_PASSWORD` を設定し、エイリアス `airco` を使用してください。配布 APK の署名鍵はリポジトリに含まれません。異なる鍵で署名した APK は新規インストールが必要です。
+
+## テスト
+
+APK の署名は検証済みです。模擬モジュールで状態取得、2種類のコマンド形式、運転・停止、3つの運転モード、全風量設定、温度の上限・下限、コマンド拒否をテストしました。元のテスト文書では、利用者の Pixel と実際のエアコンでの動作確認は今後の課題とされています。
+
+## 参考資料
+
+[WF-RAC モジュール仕様](https://github.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/blob/main/docs/wf-rac-module-reference.md)。温度変換テーブルは pywfrac 0.1.21 に由来します。[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) を参照してください。
+
+## チャリティーへのご支援
+
+詳細や寄付については [GoFundMe キャンペーン](https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB) をご覧ください。
+
+開発者：Morgan Bateson。三菱重工とは関係のない独立プロジェクトです。
