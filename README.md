@@ -1,7 +1,7 @@
 # iziAirco Android downloads
 
-Latest build: 0.4.6 (version code 11).
+Latest build: 0.4.9 (version code 14).
 
 [Download iziAirco.apk](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)
 
-SHA-256: `302cfbf3ad75865e0bfb05d71b7322628cd00a1eab097b15e3872bafecf493b6`
+SHA-256: `f9f745baca9504d6f810fb56e79362fa03d9e54811dd001d515b0e840029d3c9`
