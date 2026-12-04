@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Screenshots | iziAirco</title>
+  <meta name="description" content="A closer look at iziAirco: home screen, detailed controls and settings.">
+  <meta name="theme-color" content="#174d91">
+  <style>
+    :root{
+      --blue:#174d91;
+      --blue2:#2f6fca;
+      --light:#eef5ff;
+      --text:#183153;
+      --muted:#5d7393;
+      --bg:#f7fbff;
+      --panel:#ffffff;
+      --border:#d6e4f6;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family:Arial, Helvetica, sans-serif;
+      background:linear-gradient(180deg,#f8fbff 0%,#edf5ff 100%);
+      color:var(--text);
+    }
+    header{
+      background:#fff;
+      border-bottom:1px solid var(--border);
+      position:sticky;
+      top:0;
+      z-index:20;
+    }
+    nav{
+      max-width:1100px;
+      margin:auto;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      padding:16px 20px;
+      gap:20px;
+      flex-wrap:wrap;
+    }
+    .brand{
+      color:var(--blue);
+      text-decoration:none;
+      font-weight:700;
+      font-size:28px;
+    }
+    .navlinks{
+      display:flex;
+      gap:18px;
+      flex-wrap:wrap;
+    }
+    .navlinks a{
+      color:var(--text);
+      text-decoration:none;
+      font-weight:600;
+    }
+    .hero{
+      max-width:1100px;
+      margin:0 auto;
+      padding:56px 20px 24px;
+      text-align:center;
+    }
+    .eyebrow{
+      color:var(--blue2);
+      text-transform:uppercase;
+      letter-spacing:.08em;
+      font-weight:700;
+      font-size:13px;
+      margin:0 0 10px;
+    }
+    h1{
+      margin:0 0 10px;
+      font-size:clamp(34px,6vw,60px);
+      color:var(--blue);
+    }
+    .subtitle{
+      margin:0 auto 18px;
+      font-size:clamp(18px,2.5vw,26px);
+      color:#5078b8;
+      max-width:760px;
+    }
+    .intro{
+      max-width:820px;
+      margin:0 auto;
+      font-size:18px;
+      line-height:1.6;
+      color:var(--muted);
+    }
+    .content{
+      max-width:1100px;
+      margin:0 auto;
+      padding:24px 20px 70px;
+    }
+    .panel{
+      background:var(--panel);
+      border:1px solid var(--border);
+      border-radius:22px;
+      padding:22px;
+      box-shadow:0 10px 24px rgba(23,77,145,.07);
+      margin-bottom:28px;
+    }
+    .shot{
+      width:100%;
+      border-radius:18px;
+      display:block;
+    }
+    .grid{
+      display:grid;
+      grid-template-columns:repeat(3,1fr);
+      gap:22px;
+      margin-top:24px;
+    }
+    .card{
+      background:#f8fbff;
+      border:1px solid var(--border);
+      border-radius:20px;
+      padding:20px;
+    }
+    .card h3{
+      margin:0 0 10px;
+      color:var(--blue);
+      font-size:24px;
+    }
+    .card p{
+      margin:0;
+      line-height:1.6;
+      color:var(--muted);
+      font-size:17px;
+    }
+    .actions{
+      display:flex;
+      gap:14px;
+      flex-wrap:wrap;
+      justify-content:center;
+      margin-top:28px;
+    }
+    .btn{
+      display:inline-block;
+      padding:14px 22px;
+      border-radius:14px;
+      text-decoration:none;
+      font-weight:700;
+      border:2px solid transparent;
+    }
+    .btn.primary{
+      background:var(--blue);
+      color:#fff;
+    }
+    .btn.secondary{
+      background:#fff;
+      color:var(--blue);
+      border-color:#b7cdef;
+    }
+    .btn.donate{
+      background:#e5f6ea;
+      color:#12643a;
+    }
+    footer{
+      max-width:1100px;
+      margin:0 auto;
+      padding:10px 20px 50px;
+      text-align:center;
+      color:var(--muted);
+      font-size:15px;
+    }
+    footer a{color:var(--blue)}
+    @media (max-width:900px){
+      .grid{grid-template-columns:1fr}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <nav>
+      <a class="brand" href="index.html">iziAirco</a>
+      <div class="navlinks">
+        <a href="index.html">Features</a>
+        <a href="https://github.com/MorganBateson/iziAirco">GitHub</a>
+        <a href="screenshots.html">Screenshots</a>
+        <a href="beta.html">Beta Testing</a>
+        <a href="https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB">Donate</a>
+      </div>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <p class="eyebrow">A closer look inside the app</p>
+    <h1>App Screenshots</h1>
+    <p class="subtitle">Simple. Intuitive. Designed for everyday comfort.</p>
+    <p class="intro">
+      Here is a quick visual tour of iziAirco: the home overview, detailed climate controls and the settings screen.
+      The example room names shown for the website are <strong>Living room</strong>, <strong>Bedroom</strong> and <strong>Attic</strong>.
+    </p>
+  </section>
+
+  <main class="content">
+    <section class="panel">
+      <img class="shot" src="images/iziAirco-screenshots.png" alt="iziAirco app screenshots">
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h3>Home screen</h3>
+        <p><strong>All your air conditioners at a glance</strong> — Manage multiple units from one simple home screen.</p>
+      </div>
+
+      <div class="card">
+        <h3>Detailed controls</h3>
+        <p><strong>Comfort at your fingertips</strong> — Adjust temperature, operating mode, airflow and monitor external temperature sensors.</p>
+      </div>
+
+      <div class="card">
+        <h3>Settings</h3>
+        <p><strong>Made for an international community</strong> — Choose your language and easily manage diagnostic logs.</p>
+      </div>
+    </section>
+
+    <div class="actions">
+      <a class="btn primary" href="https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk">Download for Android</a>
+      <a class="btn secondary" href="beta.html">Become a beta tester</a>
+      <a class="btn donate" href="https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB">♡ Support a good cause</a>
+    </div>
+  </main>
+
+  <footer>
+    <strong>iziAirco</strong> · Independent software project<br>
+    <a href="index.html">Home</a> ·
+    <a href="https://github.com/MorganBateson/iziAirco">GitHub</a> ·
+    <a href="beta.html">Beta Testing</a> ·
+    <a href="mailto:hagipro@gmail.com">Contact</a>
+  </footer>
+</body>
+</html>
