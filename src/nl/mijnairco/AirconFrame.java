@@ -1,0 +1,189 @@
+package nl.mijnairco;
+
+import java.util.Arrays;
+
+final class AirconFrame {
+    static final int COOL = 8, HEAT = 16, DRY = 4;
+    private static final int[] FAN_CODES = {7, 0, 1, 2, 6};
+    enum Field { POWER, MODE, TEMPERATURE, FAN, VERTICAL, HORIZONTAL }
+
+    private final byte[] state;
+    final int model;
+    final boolean on;
+    final int mode;
+    final double setpoint;
+    final int fan;
+    final int vertical, horizontal;
+    final int indoor;
+    final int outdoor;
+
+    AirconFrame(byte[] frame) {
+        if (frame.length < 42) throw new IllegalArgumentException("Onvolledig aircobericht");
+        int receive = 21 + u(frame[18]) * 4;
+        if (receive + 21 > frame.length) throw new IllegalArgumentException("Ongeldig aircobericht");
+        int segments = u(frame[receive + 18]);
+        if (receive + 21 + segments * 4 != frame.length) {
+            throw new IllegalArgumentException("Ongeldige lengte van aircobericht");
+        }
+        state = Arrays.copyOfRange(frame, receive, receive + 18);
+        model = state[0] & 127;
+        on = (frame[receive + 2] & 3) == 1;
+        mode = frame[receive + 2] & 60;
+        setpoint = (frame[receive + 4] & 127) / 2.0;
+        int code = frame[receive + 3] & 15;
+        int speed = -1;
+        for (int i = 0; i < FAN_CODES.length; i++) {
+            if (FAN_CODES[i] == code) speed = i;
+        }
+        fan = speed;
+        int upDown = state[3] & 0xF0;
+        vertical = (state[2] & 0xC0) == 0x40 ? 0 : upDown <= 0x30 ? upDown / 16 + 1 : -1;
+        int leftRight = state[11] & 0x1F;
+        horizontal = (state[12] & 3) == 1 ? 0 : leftRight <= 6 ? leftRight + 1 : -1;
+        int inside = u(frame[receive + 5]);
+        int outside = -1;
+        for (int i = receive + 19; i < receive + 19 + 4 * segments; i += 4) {
+            if (u(frame[i]) != 128) continue;
+            if (u(frame[i + 1]) == 16) outside = u(frame[i + 2]);
+            if (u(frame[i + 1]) == 32) inside = u(frame[i + 2]);
+        }
+        indoor = inside;
+        outdoor = outside;
+    }
+
+    static byte[] encode(Field field, int value) {
+        validate(field, value);
+        byte[] block = blankBlock();
+        switch (field) {
+            case POWER:
+                block[2] = (byte) (2 | value);
+                break;
+            case MODE:
+                block[2] = (byte) (32 | value);
+                break;
+            case TEMPERATURE:
+                block[4] = (byte) (128 | value * 2);
+                break;
+            case FAN:
+                block[3] = (byte) (8 | FAN_CODES[value]);
+                break;
+            case VERTICAL:
+                block[12] = 8; // Cancel 3D Auto when explicitly setting a direction.
+                block[2] = (byte) (value == 0 ? 0xC0 : 0x80);
+                block[3] = (byte) (0x80 | Math.max(0, value - 1) * 16);
+                break;
+            case HORIZONTAL:
+                block[12] = (byte) (8 | (value == 0 ? 3 : 2));
+                block[11] = (byte) (16 | Math.max(0, value - 1));
+                break;
+        }
+        return combine(block, blankBlock());
+    }
+
+    // Full control and receive blocks, using the current state from the module.
+    byte[] encodeFull(Field field, int value) {
+        return encodeFull(field, value, horizontal);
+    }
+
+    byte[] encodeFull(Field field, int value, int currentHorizontal) {
+        validate(field, value);
+        int nextMode = field == Field.MODE ? value : mode;
+        int nextFan = field == Field.FAN ? value : fan;
+        int nextTemperature = field == Field.TEMPERATURE ? value * 2 : (int) (setpoint * 2);
+        boolean nextPower = field == Field.POWER ? value == 1 : on;
+        if (nextFan < 0 || nextTemperature == 0
+                || (nextMode != 0 && nextMode != COOL && nextMode != HEAT && nextMode != DRY && nextMode != 12)) {
+            throw new IllegalStateException("De module gaf geen bruikbare instellingen voor de opdracht.");
+        }
+
+        byte[] command = blankBlock();
+        byte[] receive = blankBlock();
+        command[2] = (byte) (0x22 | nextMode | (nextPower ? 1 : 0));
+        command[3] = (byte) (8 | FAN_CODES[nextFan]);
+        command[4] = (byte) (128 | nextTemperature);
+        receive[0] = (byte) model;
+        receive[2] = (byte) (nextMode | (nextPower ? 1 : 0));
+        receive[3] = (byte) FAN_CODES[nextFan];
+        receive[4] = (byte) nextTemperature;
+
+        int nextVertical = field == Field.VERTICAL ? value : vertical;
+        if (nextVertical >= 0) {
+            command[2] |= (byte) (nextVertical == 0 ? 0xC0 : 0x80);
+            if (nextVertical == 0) receive[2] |= 0x40;
+            int angle = Math.max(0, nextVertical - 1) * 16;
+            command[3] |= (byte) (0x80 | angle);
+            receive[3] |= (byte) angle;
+        }
+        int nextHorizontal = field == Field.HORIZONTAL ? value : currentHorizontal;
+        if (nextHorizontal >= 0) {
+            int angle = Math.max(0, nextHorizontal - 1);
+            command[11] |= (byte) (16 | angle);
+            command[12] |= (byte) (nextHorizontal == 0 ? 3 : 2);
+            if (nextHorizontal == 0) receive[12] |= 1;
+            else receive[11] |= (byte) angle;
+        }
+        boolean entrust = field != Field.VERTICAL && field != Field.HORIZONTAL && (state[12] & 0x0C) == 4;
+        command[12] |= entrust ? 12 : 8;
+        if (entrust) receive[12] |= 4;
+        command[8] |= state[8] & 8;
+        receive[8] |= state[8] & 8;
+        if (model == 1) {
+            command[10] |= state[10] & 1;
+            receive[10] |= state[10] & 1;
+        }
+        if (model == 1 || model == 2 || model == 3 || model == 4 || model == 6) {
+            int selfClean = (state[15] & 1) != 0 ? 144 : 128;
+            command[12] |= (byte) selfClean;
+            receive[12] |= (byte) selfClean;
+        }
+        return combine(command, receive);
+    }
+
+    private static void validate(Field field, int value) {
+        boolean valid;
+        switch (field) {
+            case POWER: valid = value == 0 || value == 1; break;
+            case MODE: valid = value == COOL || value == HEAT || value == DRY; break;
+            case TEMPERATURE: valid = value >= 18 && value <= 30; break;
+            case FAN: valid = value >= 0 && value <= 4; break;
+            case VERTICAL: valid = value >= 0 && value <= 4; break;
+            case HORIZONTAL: valid = value >= 0 && value <= 7; break;
+            default: valid = false;
+        }
+        if (!valid) throw new IllegalArgumentException("Ongeldige airco-instelling.");
+    }
+
+    private static byte[] blankBlock() {
+        byte[] block = new byte[25];
+        block[5] = (byte) 255;
+        block[18] = 1;
+        Arrays.fill(block, 19, 23, (byte) 255);
+        return block;
+    }
+
+    private static byte[] combine(byte[] command, byte[] receive) {
+        byte[] data = new byte[50];
+        int offset = 0;
+        for (byte[] block : new byte[][] {command, receive}) {
+            int crc = crc16(block, 23);
+            block[23] = (byte) crc;
+            block[24] = (byte) (crc >>> 8);
+            System.arraycopy(block, 0, data, offset, block.length);
+            offset += block.length;
+        }
+        return data;
+    }
+
+    static int crc16(byte[] data, int length) {
+        int crc = 65535;
+        for (int i = 0; i < length; i++) {
+            crc ^= u(data[i]) << 8;
+            for (int bit = 0; bit < 8; bit++) {
+                crc = ((crc << 1) ^ ((crc & 32768) != 0 ? 4129 : 0)) & 65535;
+            }
+        }
+        return crc;
+    }
+
+    private static int u(byte value) { return value & 255; }
+}

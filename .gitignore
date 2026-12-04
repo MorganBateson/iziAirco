@@ -1,0 +1,9 @@
+/out/
+/local.properties
+*.apk
+*.idsig
+*.p12
+*.jks
+*.keystore
+Mijn-airco-log-*.txt
+iziAirco-log-*.txt

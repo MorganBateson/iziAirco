@@ -1,0 +1,1643 @@
+package nl.mijnairco;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.net.Uri;
+import android.net.nsd.NsdManager;
+import android.net.nsd.NsdServiceInfo;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.MediaStore;
+import android.text.InputType;
+import android.text.Editable;
+import android.text.InputFilter;
+import android.text.TextWatcher;
+import android.text.method.PasswordTransformationMethod;
+import android.util.Patterns;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.ProgressBar;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
+import java.text.NumberFormat;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public final class MainActivity extends Activity {
+    private static final int OVERVIEW = -1, DONATIONS = -2, SETTINGS = -3;
+    private static final String SUPPORT_EMAIL = "hagipro@gmail.com";
+    private static final int BLUE = 0xFF688CC8, BLUE_CARD = 0xFFE8EFFA;
+    private static final int NAVY = 0xFF142646, BLUE_LINK = 0xFF365B97;
+    private static final int CARD = Color.rgb(227,237,221), TEAL = Color.rgb(8,125,107);
+    private static final int MUTED = Color.rgb(79,98,88), LINE = Color.rgb(208,211,198);
+    private static final int[] MODES = {AirconFrame.COOL, AirconFrame.HEAT, AirconFrame.DRY};
+    private static final String[] DEFAULT_NAMES = {"room.kitchen", "room.living", "room.bedroom"};
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService io = Executors.newFixedThreadPool(3);
+    private final Unit[] units = {new Unit(), new Unit(), new Unit()};
+    private final LinkedHashMap<String,String> discovered = new LinkedHashMap<>();
+    private final HashMap<String,NsdServiceInfo> activeServices = new HashMap<>();
+    private final ArrayDeque<NsdServiceInfo> resolveQueue = new ArrayDeque<>();
+    private NsdManager nsd;
+    private NsdManager.DiscoveryListener discovery;
+    private boolean resolving;
+    private boolean dragging;
+    private boolean redrawPending;
+    private boolean destroyed;
+    private boolean exporting;
+    private boolean showDirections;
+    private int fanTransition;
+    private static final int DETAIL_TRACK = 0xFFBDCCE1;
+    private static final int[] MODE_BASE = {0xFFDAE6F8, 0xFFFFE9D5, 0xFFDCE5F0};
+    private static final int[] MODE_SELECTED = {0xFFB4CBEF, 0xFFFFC58D, 0xFFBFCDDF};
+    private int page = OVERVIEW;
+    private SharedPreferences prefs;
+    private Translations translations;
+    private String pendingLanguage;
+    private String operator;
+    private ScrollView scroll;
+    private LinearLayout content;
+
+    private final Runnable poll = new Runnable() {
+        @Override public void run() {
+            for (Unit unit : units) refresh(unit);
+            ui.postDelayed(this, 15000);
+        }
+    };
+
+    private static final class Unit {
+        String name, address, error, commandError;
+        LocalAircon client;
+        Diagnostics diagnostics;
+        boolean on, busy, writing;
+        AirconFrame.Field queuedField;
+        int mode, fan, queuedValue;
+        double temperature, indoor, outdoor;
+        int vertical, horizontal = -1;
+        String sensorId, sensorName;
+        double sensorTemperature = Double.NaN;
+        boolean readingSensor;
+        int sensorReadGeneration;
+        AirconFrame frame;
+    }
+
+    @Override public void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        prefs = getSharedPreferences("airco", MODE_PRIVATE);
+        String[] languageFiles;
+        try { languageFiles = getAssets().list("languages"); }
+        catch (IOException error) { languageFiles = new String[0]; }
+        translations = new Translations(languageFiles == null ? new String[0] : languageFiles,
+            name -> getAssets().open("languages/" + name), prefs.getString("app.language", "en"));
+        pendingLanguage = saved == null ? translations.selected().code
+            : saved.getString("pending.language", translations.selected().code);
+        operator = prefs.getString("operator", null);
+        if (operator == null) {
+            operator = UUID.randomUUID().toString();
+            prefs.edit().putString("operator", operator).apply();
+        }
+        nsd = getSystemService(NsdManager.class);
+        for (int i = 0; i < units.length; i++) {
+            Unit unit = units[i];
+            String logKey = "diagnostics." + i;
+            unit.diagnostics = new Diagnostics(getString(R.string.app_version), prefs.getString(logKey, ""),
+                log -> prefs.edit().putString(logKey, log).apply());
+            unit.name = prefs.getString("name." + i, t(DEFAULT_NAMES[i]));
+            unit.sensorId = prefs.getString("sensor.id." + i, null);
+            unit.sensorName = prefs.getString("sensor.name." + i, null);
+            unit.on = i < 2;
+            unit.mode = i == 0 ? AirconFrame.HEAT : AirconFrame.COOL;
+            unit.fan = i == 0 ? 2 : 0;
+            unit.temperature = i == 0 ? 30 : 22;
+            unit.indoor = i == 0 ? 31.5 : Double.NaN;
+            unit.outdoor = 8;
+            configure(unit, prefs.getString("address." + i, ""));
+        }
+        if (saved != null) page = saved.getInt("page", OVERVIEW);
+        draw(false);
+        if (page >= 0) readSensor(page);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putInt("page", page);
+        state.putString("pending.language", pendingLanguage);
+        super.onSaveInstanceState(state);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        ui.post(poll);
+    }
+
+    @Override protected void onPause() {
+        ui.removeCallbacks(poll);
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        destroyed = true;
+        stopDiscovery();
+        ui.removeCallbacksAndMessages(null);
+        io.shutdownNow();
+        super.onDestroy();
+    }
+
+    @Override public void onBackPressed() {
+        if (page != OVERVIEW) navigate(OVERVIEW);
+        else super.onBackPressed();
+    }
+
+    private void configure(Unit unit, String address) {
+        unit.address = address;
+        unit.frame = null;
+        unit.busy = false;
+        unit.writing = false;
+        unit.queuedField = null;
+        unit.error = null;
+        unit.commandError = null;
+        unit.horizontal = -1;
+        unit.client = address.isEmpty() ? null : new LocalAircon(address, operator, prefs, unit.diagnostics);
+    }
+
+    private void refresh(Unit unit) {
+        if (unit.client != null && !unit.busy) submit(unit, null, 0);
+    }
+
+    private void change(Unit unit, AirconFrame.Field field, int value) {
+        if (unit.client == null) {
+            switch (field) {
+                case POWER: unit.on = value != 0; break;
+                case MODE: unit.mode = value; break;
+                case FAN: unit.fan = value; break;
+                case TEMPERATURE: unit.temperature = value; break;
+                case VERTICAL: unit.vertical = value; break;
+                case HORIZONTAL: unit.horizontal = value; break;
+            }
+            update();
+        } else if (available(unit)) {
+            if (unit.busy) {
+                unit.queuedField = field;
+                unit.queuedValue = value;
+                update();
+            } else {
+                submit(unit, field, value);
+            }
+        }
+    }
+
+    private void submit(Unit unit, AirconFrame.Field field, int value) {
+        LocalAircon client = unit.client;
+        unit.busy = true;
+        unit.writing = field != null;
+        if (unit.writing) update();
+        io.execute(() -> {
+            AirconFrame next = null;
+            String error = null;
+            try {
+                next = field == null ? client.read() : client.apply(field, value);
+            } catch (Exception problem) {
+                error = controlError(problem);
+            }
+            AirconFrame result = next;
+            String message = error;
+            ui.post(() -> {
+                if (destroyed || unit.client != client) return;
+                unit.busy = false;
+                unit.writing = false;
+                unit.error = field == null ? message : null;
+                if (field != null) unit.commandError = message;
+                if (result != null) {
+                    unit.frame = result;
+                    if (field == AirconFrame.Field.HORIZONTAL && message == null) unit.horizontal = value;
+                }
+                AirconFrame.Field queued = unit.queuedField;
+                unit.queuedField = null;
+                if (queued != null && result != null) {
+                    submit(unit, queued, unit.queuedValue);
+                    return;
+                }
+                if (queued != null) {
+                    Toast.makeText(this, t("unit.offline_command"), Toast.LENGTH_LONG).show();
+                }
+                if (message != null && field != null) {
+                    update();
+                    showCommandError(unit);
+                    refresh(unit);
+                } else {
+                    update();
+                }
+            });
+        });
+    }
+
+    private void navigate(int destination) {
+        page = destination;
+        if (page == SETTINGS) pendingLanguage = translations.selected().code;
+        showDirections = false;
+        fanTransition = 0;
+        dragging = false;
+        draw(false);
+        if (destination >= 0) readSensor(destination);
+    }
+
+    private void update() {
+        if (page == DONATIONS || page == SETTINGS) return;
+        if (dragging) redrawPending = true;
+        else draw(true);
+    }
+
+    private void draw(boolean preserveScroll) {
+        int position = preserveScroll && scroll != null ? scroll.getScrollY() : 0;
+        scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        int systemBackground = Color.WHITE;
+        getWindow().setStatusBarColor(systemBackground);
+        getWindow().setNavigationBarColor(systemBackground);
+        scroll.setBackground(new LayerDrawable(new Drawable[] {
+            new ColorDrawable(Color.WHITE), getDrawable(R.drawable.waves)
+        }));
+        scroll.setClipToPadding(false);
+        content = column();
+        content.setPadding(dp(16), dp(12), dp(16), dp(12));
+        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+        setContentView(scroll);
+        if (page == SETTINGS) settings();
+        else if (page == DONATIONS) donations();
+        else if (page == OVERVIEW) overview();
+        else detail(units[page]);
+        ScrollView current = scroll;
+        if (position != 0) current.post(() -> current.scrollTo(0, position));
+        redrawPending = false;
+    }
+
+    private String t(String key, Object... args) { return translations.text(key, args); }
+
+    private String releaseLabel() {
+        String date = java.time.LocalDate.parse(getString(R.string.release_date))
+            .format(DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+                .withLocale(translations.locale()));
+        return t("app.version", getString(R.string.app_version), date);
+    }
+
+    private void settings() {
+        add(content, label(t("settings.title"), 30, true, NAVY), -1, -2);
+        gap(content, 16);
+        add(content, label(t("settings.language"), 15, true, BLUE_LINK), -1, -2);
+        gap(content, 8);
+
+        RadioGroup group = new RadioGroup(this);
+        group.setOrientation(LinearLayout.VERTICAL);
+        LinkedHashMap<Integer, Translations.Language> choices = new LinkedHashMap<>();
+        for (Translations.Language language : translations.languages()) {
+            RadioButton radio = new RadioButton(this);
+            radio.setId(View.generateViewId());
+            radio.setText(language.flag + "   " + language.name);
+            radio.setTextLocale(language.locale);
+            radio.setTextColor(NAVY);
+            radio.setTextSize(17);
+            radio.setButtonTintList(ColorStateList.valueOf(BLUE_LINK));
+            radio.setPadding(dp(13), dp(10), dp(13), dp(10));
+            radio.setMinHeight(dp(54));
+            RadioGroup.LayoutParams params = new RadioGroup.LayoutParams(-1, -2);
+            params.bottomMargin = dp(8);
+            group.addView(radio, params);
+            choices.put(radio.getId(), language);
+            if (language.code.equals(pendingLanguage)) group.check(radio.getId());
+        }
+        group.setOnCheckedChangeListener((view, id) -> {
+            Translations.Language selection = choices.get(id);
+            if (selection != null) {
+                pendingLanguage = selection.code;
+                updateLanguageRows(group);
+            }
+        });
+        updateLanguageRows(group);
+        add(content, group, -1, -2);
+
+        gap(content, 12);
+        add(content, label(t("log.title"), 15, true, BLUE_LINK), -1, -2);
+        gap(content, 7);
+        TextView send = button(t("log.send"), 16, BLUE_CARD, NAVY);
+        send.setOnClickListener(v -> sendLog());
+        add(content, send, -1, 48);
+        gap(content, 5);
+        TextView reset = button(t("log.reset"), 16, Color.TRANSPARENT, BLUE_LINK);
+        reset.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(t("log.reset"))
+            .setMessage(t("log.reset_confirm")).setNegativeButton(t("common.cancel"), null)
+            .setPositiveButton(t("log.reset"), (dialog, which) -> {
+                for (Unit unit : units) unit.diagnostics.clear();
+                Toast.makeText(this, t("log.reset_done"), Toast.LENGTH_SHORT).show();
+            }).show());
+        add(content, reset, -1, 48);
+
+        content.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
+        gap(content, 16);
+        TextView version = label(releaseLabel(), 14, false, BLUE_LINK);
+        version.setGravity(Gravity.CENTER);
+        add(content, version, -1, -2);
+        TextView about = button(t("settings.about", SUPPORT_EMAIL), 14, Color.TRANSPARENT, BLUE_LINK);
+        about.setOnClickListener(v -> {
+            try { startActivity(new Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", SUPPORT_EMAIL, null))); }
+            catch (ActivityNotFoundException e) {
+                Toast.makeText(this, t("log.no_mail"), Toast.LENGTH_LONG).show();
+            }
+        });
+        about.setMinHeight(dp(44));
+        about.setPadding(dp(6), dp(6), dp(6), dp(6));
+        add(content, about, -1, -2);
+        TextView close = button(t("common.close"), 16, BLUE, NAVY);
+        close.setOnClickListener(v -> {
+            translations.select(pendingLanguage);
+            prefs.edit().putString("app.language", translations.selected().code).apply();
+            for (int i = 0; i < units.length; i++) {
+                if (!prefs.contains("name." + i)) units[i].name = t(DEFAULT_NAMES[i]);
+            }
+            navigate(OVERVIEW);
+        });
+        add(content, close, -1, 50);
+    }
+
+    private void updateLanguageRows(RadioGroup group) {
+        for (int index = 0; index < group.getChildCount(); index++) {
+            RadioButton item = (RadioButton) group.getChildAt(index);
+            item.setBackground(shape(item.isChecked() ? BLUE_CARD : Color.WHITE, 14,
+                item.isChecked() ? BLUE : DETAIL_TRACK));
+        }
+    }
+
+    private String controlError(Exception error) {
+        if (error instanceof LocalAircon.DeviceError) {
+            LocalAircon.DeviceError failure = (LocalAircon.DeviceError) error;
+            String phase = failure.command.equals("updateAccountInfo") ? "unit.register"
+                : failure.command.equals("setAirconStat") ? "unit.command" : "unit.read";
+            String message = t("unit.refusal", t(phase), failure.code, failure.useV2 ? 2 : 1);
+            if (!failure.firmware.isEmpty()) message += "\n" + failure.firmware;
+            if (failure.command.equals("updateAccountInfo") && failure.code == 2 && !failure.useV2
+                    && failure.accountCount >= 4) message += "\n" + t("unit.full_slots");
+            if (failure.command.equals("setAirconStat") && (failure.code == 1 || failure.code == 11 || failure.code == 12)) {
+                message += "\n" + t("unit.retry_wait");
+            }
+            return message;
+        }
+        if (error instanceof LocalAircon.LinkFailure) return t(((LocalAircon.LinkFailure) error).key);
+        if (error instanceof IllegalStateException) return t("unit.invalid_state");
+        return t("unit.no_connection");
+    }
+
+    private String logText(Unit unit, int room) {
+        String version = getString(R.string.app_version);
+        String time = java.time.OffsetDateTime.now().format(DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss XXX"));
+        String lines = unit.diagnostics.snapshot();
+        return t("log.room_header", version, room) + "\n" + t("log.generated", time) + "\n\n"
+            + (lines.isEmpty() ? t("log.empty") : lines) + "\n";
+    }
+
+    private void sendLog() {
+        if (exporting) return;
+        Intent emailOnly = new Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", SUPPORT_EMAIL, null));
+        if (emailOnly.resolveActivity(getPackageManager()) == null) {
+            Toast.makeText(this, t("log.no_mail"), Toast.LENGTH_LONG).show();
+            return;
+        }
+        exporting = true;
+        String subject = t("log.mail_subject", getString(R.string.app_version));
+        String title = t("log.send");
+        String failure = t("log.save_failed");
+        StringBuilder report = new StringBuilder();
+        for (int i = 0; i < units.length; i++) report.append(logText(units[i], i + 1)).append('\n');
+        byte[] reportBytes = report.toString().getBytes(StandardCharsets.UTF_8);
+        io.execute(() -> {
+            Uri attachment = null;
+            try {
+                File directory = new File(getCacheDir(), LogAttachment.DIRECTORY);
+                if (!directory.exists() && !directory.mkdirs()) throw new IOException();
+                File[] stored = directory.listFiles();
+                if (stored != null) {
+                    // Keep the latest draft available, while pruning older exports.
+                    java.util.Arrays.sort(stored, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+                    for (int i = 0; i < stored.length; i++) {
+                        if (i >= 4 || System.currentTimeMillis() - stored[i].lastModified() > 86400000L) stored[i].delete();
+                    }
+                }
+                String name = "iziAirco-log-" + UUID.randomUUID().toString().replace("-", "") + ".txt";
+                try (OutputStream out = new FileOutputStream(new File(directory, name))) {
+                    out.write(reportBytes);
+                }
+                attachment = new Uri.Builder().scheme("content").authority(getPackageName() + ".logs")
+                    .appendPath(name).build();
+            } catch (IOException ignored) { /* Report a localized error below. */ }
+            Uri uri = attachment;
+            ui.post(() -> {
+                if (destroyed) return;
+                exporting = false;
+                if (uri == null) {
+                    Toast.makeText(this, failure, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                Intent message = new Intent(Intent.ACTION_SEND).setType("text/plain");
+                message.putExtra(Intent.EXTRA_EMAIL, new String[]{SUPPORT_EMAIL});
+                message.putExtra(Intent.EXTRA_SUBJECT, subject);
+                message.putExtra(Intent.EXTRA_STREAM, uri);
+                message.setClipData(ClipData.newRawUri("iziAirco log", uri));
+                message.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                ArrayList<Intent> handlers = new ArrayList<>();
+                java.util.HashSet<String> packages = new java.util.HashSet<>();
+                for (android.content.pm.ResolveInfo info : getPackageManager().queryIntentActivities(emailOnly, 0)) {
+                    String target = info.activityInfo.packageName;
+                    if (!packages.add(target)) continue;
+                    Intent candidate = new Intent(message).setPackage(target);
+                    if (candidate.resolveActivity(getPackageManager()) != null) handlers.add(candidate);
+                }
+                if (handlers.isEmpty()) {
+                    Toast.makeText(this, t("log.no_mail"), Toast.LENGTH_LONG).show();
+                    return;
+                }
+                Intent chooser = Intent.createChooser(handlers.remove(0), title);
+                chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, handlers.toArray(new Intent[0]));
+                chooser.setClipData(message.getClipData());
+                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try { startActivity(chooser); }
+                catch (ActivityNotFoundException e) {
+                    Toast.makeText(this, t("log.no_mail"), Toast.LENGTH_LONG).show();
+                }
+            });
+        });
+    }
+
+    private void overview() {
+        ImageView title = new ImageView(this);
+        title.setImageResource(R.drawable.iziairco_logo);
+        title.setAdjustViewBounds(true);
+        title.setContentDescription(getString(R.string.app_name));
+        LinearLayout header = row();
+        add(header, title, 220, -2);
+        weight(header, new View(this));
+        ImageView gear = new ImageView(this);
+        gear.setImageResource(R.drawable.settings);
+        gear.setPadding(dp(10), dp(10), dp(10), dp(10));
+        gear.setBackground(touch(Color.TRANSPARENT, 12));
+        gear.setContentDescription(t("settings.title"));
+        gear.setFocusable(true);
+        gear.setOnClickListener(v -> navigate(SETTINGS));
+        add(header, gear, 46, 46);
+        add(content, header, -1, -2);
+        gap(content, 17);
+        for (int i = 0; i < units.length; i++) overviewCard(i);
+        TextView settings = button(t("unit.link_all"), 17, Color.TRANSPARENT, BLUE_LINK);
+        settings.setOnClickListener(v -> chooseUnit());
+        gap(content, 5);
+        add(content, settings, -1, 44);
+        gap(content, 8);
+        content.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
+        LinearLayout donation = column();
+        donation.setGravity(Gravity.CENTER_HORIZONTAL);
+        donation.setPadding(dp(12), dp(5), dp(12), dp(10));
+        donation.setBackground(touch(Color.TRANSPARENT, 15));
+        donation.setFocusable(true);
+        donation.setContentDescription(t("donate.prompt"));
+        donation.setOnClickListener(v -> navigate(DONATIONS));
+        ImageView illustration = new ImageView(this);
+        illustration.setImageResource(R.drawable.donation);
+        add(donation, illustration, 100, 58);
+        TextView prompt = label(t("donate.prompt"), 17, true, BLUE_LINK);
+        prompt.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        add(donation, prompt, -2, -2);
+        LinearLayout.LayoutParams donationSize = new LinearLayout.LayoutParams(dp(160), -2);
+        donationSize.gravity = Gravity.CENTER_HORIZONTAL;
+        content.addView(donation, donationSize);
+        String release = releaseLabel();
+        TextView footer = button(release, 14, Color.TRANSPARENT, BLUE_LINK);
+        footer.setContentDescription(t("repository.open", release));
+        footer.setPaintFlags(footer.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
+        footer.setOnClickListener(v -> openRepository());
+        add(content, footer, -1, 48);
+    }
+
+    private void donations() {
+        LinearLayout header = row();
+        TextView back = button("‹", 32, Color.TRANSPARENT, NAVY);
+        back.setContentDescription(t("common.back", getString(R.string.app_name)));
+        back.setOnClickListener(v -> navigate(OVERVIEW));
+        add(header, back, 44, 49);
+        weight(header, label(t("donate.title"), 30, true, NAVY));
+        add(content, header, -1, 49);
+        gap(content, 12);
+
+        addDonationButton();
+        gap(content, 11);
+
+        TextView paragraph = label(t("donate.body"), 16, false, NAVY);
+        paragraph.setTextLocale(translations.locale());
+        paragraph.setLineSpacing(dp(3), 1f);
+        paragraph.setPadding(dp(16), dp(15), dp(16), dp(15));
+        paragraph.setBackground(shape(BLUE_CARD, 18, 0));
+        add(content, paragraph, -1, -2);
+        gap(content, 11);
+        addDonationButton();
+    }
+
+    private void addDonationButton() {
+        TextView donate = button(t("donate.button"), 16, BLUE, NAVY);
+        donate.setOnClickListener(view -> openBrowser(getString(R.string.donation_gofundme_url)));
+        add(content, donate, -1, 48);
+    }
+
+    private void openRepository() {
+        openBrowser(getString(R.string.repository_url));
+    }
+
+    private void openBrowser(String url) {
+        Intent browser = new Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(browser);
+        } catch (ActivityNotFoundException error) {
+            Toast.makeText(this, t("browser.unavailable"), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void overviewCard(int index) {
+        Unit unit = units[index];
+        LinearLayout card = row();
+        card.setPadding(dp(15), dp(9), dp(12), dp(9));
+        card.setBackground(shape(BLUE_CARD, 20, 0));
+
+        LinearLayout left = column();
+        AirconIcon icon = new AirconIcon(power(unit) && online(unit));
+        icon.setContentDescription(t("unit.open", unit.name));
+        icon.setFocusable(true);
+        icon.setOnClickListener(v -> navigate(index));
+        add(left, icon, -1, 54);
+        add(left, powerSwitch(unit), -1, 43);
+        add(card, left, 126, -2);
+
+        LinearLayout info = row();
+        info.setPadding(dp(12), dp(4), dp(1), dp(4));
+        info.setBackground(touch(Color.TRANSPARENT, 12));
+        info.setOnClickListener(v -> navigate(index));
+
+        LinearLayout words = column();
+        add(words, label(unit.name, 24, true, NAVY), -1, -2);
+        if (!online(unit)) {
+            add(words, label(connectionLabel(unit), 15, false, BLUE_LINK), -1, -2);
+        } else if (power(unit)) {
+            add(words, label(modeLabel(mode(unit)), 17, false, BLUE_LINK), -1, -2);
+            add(words, label(format(temperature(unit)), 19, true, NAVY), -1, -2);
+        }
+        if (unit.writing || unit.queuedField != null) {
+            addProgress(words, t("unit.sending"));
+        } else if (online(unit)) {
+            String status = unit.client == null ? t("unit.demo")
+                : unit.commandError == null ? t("unit.wifi") : t("unit.command_denied");
+            add(words, label(status, 13, false, BLUE_LINK), -1, -2);
+        }
+        weight(info, words);
+        TextView arrow = label("›", 32, false, NAVY);
+        arrow.setGravity(Gravity.CENTER);
+        add(info, arrow, 21, -2);
+        weight(card, info);
+        add(content, card, -1, -2);
+        gap(content, 11);
+    }
+
+    private void detail(Unit unit) {
+        LinearLayout header = row();
+        TextView back = button("‹", 32, Color.TRANSPARENT, NAVY);
+        back.setContentDescription(t("common.back", getString(R.string.app_name)));
+        back.setOnClickListener(v -> navigate(-1));
+        add(header, back, 44, 49);
+        TextView name = label(unit.name, 30, true, NAVY);
+        weight(header, name);
+        add(header, powerSwitch(unit), 101, 48);
+        add(content, header, -1, -2);
+        gap(content, 12);
+
+        if (!online(unit)) {
+            add(content, label(connectionLabel(unit), 15, false, BLUE_LINK), -1, -2);
+            if (unit.error != null) {
+                TextView retry = button(t("unit.retry"), 15, BLUE_CARD, BLUE_LINK);
+                retry.setOnClickListener(v -> refresh(unit));
+                add(content, retry, -1, 44);
+            }
+            gap(content, 10);
+        }
+
+        if (unit.writing || unit.queuedField != null || (unit.busy && !online(unit))) {
+            LinearLayout status = column();
+            status.setPadding(dp(7), 0, dp(7), dp(6));
+            addProgress(status, unit.writing || unit.queuedField != null
+                ? t("unit.sending") : t("unit.connecting"));
+            add(content, status, -1, -2);
+        }
+
+        boolean controls = available(unit);
+        LinearLayout modePanel = detailPanel();
+        add(modePanel, label(t("mode.title"), 20, true, NAVY), -1, -2);
+        gap(modePanel, 7);
+        LinearLayout modes = row();
+        String[] glyph = {"❄", "♨", "💧"};
+        for (int i = 0; i < MODES.length; i++) {
+            int value = MODES[i];
+            boolean active = online(unit) && mode(unit) == value;
+            TextView option = button(glyph[i] + "\n" + modeLabel(value), 12,
+                active ? MODE_SELECTED[i] : MODE_BASE[i], NAVY);
+            option.setMinLines(2);
+            option.setSelected(active);
+            option.setContentDescription(modeLabel(value));
+            option.setEnabled(controls);
+            option.setOnClickListener(v -> change(unit, AirconFrame.Field.MODE, value));
+            weight(modes, option, 59);
+            if (i < MODES.length - 1) add(modes, new View(this), 5, 1);
+        }
+        add(modePanel, modes, -1, -2);
+        add(content, modePanel, -1, -2);
+        gap(content, 10);
+
+        LinearLayout tempPanel = detailPanel();
+        add(tempPanel, label(t("temperature.title"), 20, true, NAVY), -1, -2);
+        LinearLayout tempRow = row();
+        double actual = temperature(unit);
+        int target = Math.max(18, Math.min(30, (int) Math.round(actual)));
+        TextView minus = button("−", 28, BLUE_CARD, NAVY);
+        minus.setContentDescription(t("temperature.down"));
+        minus.setEnabled(controls && actual > 18);
+        minus.setOnClickListener(v -> change(unit, AirconFrame.Field.TEMPERATURE,
+            Math.max(18, Math.min(30, (int) Math.ceil(actual) - 1))));
+        add(tempRow, minus, 48, 47);
+        TextView degrees = label(online(unit) ? format(actual) : "—", 41, true, NAVY);
+        degrees.setGravity(Gravity.CENTER);
+        weight(tempRow, degrees);
+        TextView plus = button("+", 28, BLUE_CARD, NAVY);
+        plus.setContentDescription(t("temperature.up"));
+        plus.setEnabled(controls && actual < 30);
+        plus.setOnClickListener(v -> change(unit, AirconFrame.Field.TEMPERATURE,
+            Math.max(18, Math.min(30, (int) Math.floor(actual) + 1))));
+        add(tempRow, plus, 48, 47);
+        add(tempPanel, tempRow, -1, 61);
+        SeekBar temperature = slider(12, target - 18, controls, t("temperature.title"), 4,
+            value -> degrees.setText(format(value + 18)),
+            value -> change(unit, AirconFrame.Field.TEMPERATURE, value + 18));
+        add(tempPanel, temperature, -1, 40);
+        LinearLayout limits = row();
+        weight(limits, label(format(18), 14, false, BLUE_LINK));
+        add(limits, label(format(30), 14, false, BLUE_LINK), -2, -2);
+        add(tempPanel, limits, -1, -2);
+        add(content, tempPanel, -1, -2);
+        gap(content, 10);
+
+        add(content, fanControls(unit, controls), -1, -2);
+        gap(content, 10);
+
+        LinearLayout readings = detailPanel();
+        LinearLayout readingsRow = row();
+        LinearLayout inside = column();
+        LinearLayout outside = column();
+        temperatureReading(inside, t("temperature.inside"), indoor(unit));
+        temperatureReading(outside, t("temperature.outside"), outdoor(unit));
+        weight(readingsRow, inside);
+        weight(readingsRow, outside);
+        add(readings, readingsRow, -1, -2);
+        if (unit.sensorId != null) {
+            gap(readings, 7);
+            String measurement = unit.readingSensor ? t("sensor.reading")
+                : Double.isFinite(unit.sensorTemperature) ? format(unit.sensorTemperature) : t("sensor.unavailable");
+            add(readings, label(t("sensor.measurement", unit.sensorName, measurement), 14, true, BLUE_LINK), -1, -2);
+        }
+        add(content, readings, -1, -2);
+        if (unit.commandError != null) {
+            gap(content, 7);
+            TextView details = button(t("unit.details"), 14, Color.TRANSPARENT, BLUE_LINK);
+            details.setOnClickListener(v -> showCommandError(unit));
+            add(content, details, -1, 42);
+        }
+        if (unit.client == null) {
+            gap(content, 7);
+            TextView demo = button(t("unit.link_demo"), 14, Color.TRANSPARENT, BLUE_LINK);
+            demo.setOnClickListener(v -> setup(page));
+            add(content, demo, -1, 42);
+        }
+
+        gap(content, 7);
+        int room = page;
+        TextView sensor = button(unit.sensorId == null ? t("sensor.link") : t("sensor.unlink"), 15,
+            unit.sensorId == null ? BLUE : 0xFFF8FAFF, NAVY);
+        if (unit.sensorId != null) sensor.setBackground(shape(0xFFF8FAFF, 13, BLUE));
+        sensor.setOnClickListener(v -> {
+            if (unit.sensorId == null) setupSensor(room);
+            else confirmUnlinkSensor(room);
+        });
+        add(content, sensor, -1, 46);
+        gap(content, 7);
+        TextView download = button(t("log.download"), 14, Color.TRANSPARENT, BLUE_LINK);
+        download.setEnabled(!exporting);
+        int unitNumber = page + 1;
+        download.setOnClickListener(v -> exportLog(unit, unitNumber));
+        add(content, download, -1, 48);
+    }
+
+    private void temperatureReading(LinearLayout view, String title, double value) {
+        view.setGravity(Gravity.CENTER_HORIZONTAL);
+        add(view, label(title, 14, false, BLUE_LINK), -2, -2);
+        gap(view, 4);
+        add(view, label(format(value), 21, true, NAVY), -2, -2);
+    }
+
+    private void addProgress(LinearLayout parent, String message) {
+        TextView text = label(message, 13, true, BLUE_LINK);
+        text.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        add(parent, text, -1, -2);
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setIndeterminate(true);
+        bar.setIndeterminateTintList(ColorStateList.valueOf(BLUE));
+        add(parent, bar, -1, 5);
+    }
+
+    private void switchFan() {
+        showDirections = !showDirections;
+        fanTransition = showDirections ? 1 : -1;
+        update();
+    }
+
+    private View fanControls(Unit unit, boolean controls) {
+        SwipePanel container = new SwipePanel(this, this::switchFan);
+        LinearLayout body = showDirections ? directionControls(unit, controls) : speedControls(unit, controls);
+        int slide = fanTransition;
+        if (slide != 0) {
+            fanTransition = 0;
+            View previous = showDirections ? speedControls(unit, controls) : directionControls(unit, controls);
+            previous.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            container.addView(previous, new FrameLayout.LayoutParams(-1, -2));
+            body.setVisibility(View.INVISIBLE);
+            body.post(() -> {
+                int distance = body.getWidth() * slide;
+                body.setTranslationX(distance);
+                body.setVisibility(View.VISIBLE);
+                body.animate().translationX(0).setDuration(245).start();
+                previous.animate().translationX(-distance).setDuration(245)
+                    .withEndAction(() -> container.removeView(previous)).start();
+            });
+        }
+        container.addView(body, new FrameLayout.LayoutParams(-1, -2));
+        return container;
+    }
+
+    private LinearLayout speedControls(Unit unit, boolean controls) {
+        LinearLayout fanPanel = detailPanel();
+        LinearLayout fanHeader = row();
+        weight(fanHeader, label(t("fan.speed"), 18, true, NAVY));
+        int fan = fan(unit);
+        boolean automatic = online(unit) && fan == 0;
+        TextView auto = button(t("fan.auto"), 15, automatic ? BLUE : 0xFFF8FAFF, NAVY);
+        auto.setSelected(automatic);
+        auto.setEnabled(controls);
+        auto.setOnClickListener(v -> change(unit, AirconFrame.Field.FAN, 0));
+        add(fanHeader, auto, 51, 43);
+        add(fanHeader, new View(this), 5, 1);
+        TextView direction = button(t("fan.direction"), 13, 0xFFF8FAFF, BLUE_LINK);
+        direction.setOnClickListener(v -> switchFan());
+        add(fanHeader, direction, 74, 43);
+        add(fanPanel, fanHeader, -1, -2);
+        SeekBar fanSlider = slider(3, Math.max(0, fan - 1), controls, t("fan.slider"), 4,
+            value -> {}, value -> change(unit, AirconFrame.Field.FAN, value + 1));
+        if (fan <= 0) {
+            fanSlider.setThumbTintList(ColorStateList.valueOf(Color.TRANSPARENT));
+            fanSlider.setProgressTintList(ColorStateList.valueOf(LINE));
+        }
+        fanSlider.setTag("fan-slider");
+        add(fanPanel, fanSlider, -1, 43);
+        LinearLayout steps = row();
+        for (int i = 1; i <= 4; i++) {
+            final int speed = i;
+            TextView step = button(String.valueOf(i), 16, fan == i && online(unit) ? 0xFFD3E1F7 : BLUE_CARD, NAVY);
+            step.setSelected(fan == speed && online(unit));
+            step.setContentDescription(t("fan.level", i));
+            step.setEnabled(controls);
+            step.setOnClickListener(v -> change(unit, AirconFrame.Field.FAN, speed));
+            weight(steps, step, 39);
+        }
+        add(fanPanel, steps, -1, 39);
+        return fanPanel;
+    }
+
+    private LinearLayout directionControls(Unit unit, boolean controls) {
+        LinearLayout panel = detailPanel();
+        LinearLayout header = row();
+        weight(header, label(t("direction.title"), 19, true, NAVY));
+        TextView speed = button(t("fan.speed_short"), 13, 0xFFF8FAFF, BLUE_LINK);
+        speed.setOnClickListener(v -> switchFan());
+        add(header, speed, 84, 37);
+        add(panel, header, -1, 43);
+        int vertical = unit.frame == null ? unit.vertical : unit.frame.vertical;
+        boolean reported = unit.frame != null && unit.client != null && unit.client.knowsHorizontalPosition(unit.frame);
+        int horizontal = reported ? unit.frame.horizontal : unit.horizontal;
+        addDirection(panel, unit, t("direction.vertical"), AirconFrame.Field.VERTICAL, 4, vertical, controls);
+        addDirection(panel, unit, t("direction.horizontal"), AirconFrame.Field.HORIZONTAL, 7, horizontal, controls);
+        if (unit.frame != null && !reported) {
+            String status = horizontal < 0 ? t("direction.unknown") : t("direction.last");
+            add(panel, label(status, 12, false, BLUE_LINK), -1, -2);
+        }
+        return panel;
+    }
+
+    private void addDirection(LinearLayout panel, Unit unit, String name, AirconFrame.Field field,
+                              int count, int value, boolean controls) {
+        LinearLayout row = row();
+        weight(row, label(name, 14, true, NAVY));
+        TextView previous = button("‹", 24, 0xFFF8FAFF, BLUE_LINK);
+        previous.setContentDescription(t("direction.previous", name));
+        previous.setEnabled(controls);
+        previous.setOnClickListener(v -> change(unit, field, value < 0 ? count : (value + count) % (count + 1)));
+        add(row, previous, 41, 38);
+        TextView current = label(value < 0 ? "—" : value == 0 ? t("direction.swing") : count == 7 && value >= 6
+            ? t(value == 6 ? "direction.wide" : "direction.spot") : t("direction.position", value, count), 13, true, BLUE_LINK);
+        current.setGravity(Gravity.CENTER);
+        LinearLayout selection = row();
+        add(selection, new DirectionIcon(count, value), 43, 30);
+        add(selection, current, 67, 38);
+        add(row, selection, 110, 38);
+        TextView next = button("›", 24, 0xFFF8FAFF, BLUE_LINK);
+        next.setContentDescription(t("direction.next", name));
+        next.setEnabled(controls);
+        next.setOnClickListener(v -> change(unit, field, value < 0 ? 1 : (value + 1) % (count + 1)));
+        add(row, next, 41, 38);
+        add(panel, row, -1, 42);
+    }
+
+    private final class DirectionIcon extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int count, position;
+
+        DirectionIcon(int count, int position) {
+            super(MainActivity.this);
+            this.count = count;
+            this.position = position;
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            canvas.save();
+            canvas.scale(getWidth() / 43f, getHeight() / 30f);
+            if (count == 7) {
+                drawHorizontal(canvas);
+                canvas.restore();
+                return;
+            }
+            paint.setStrokeWidth(2.5f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setColor(NAVY);
+            canvas.drawLine(12, 6, 34, 6, paint);
+            for (int i = 0; i < count; i++) {
+                double angle = Math.toRadians(count == 4 ? -65 + i * 19 : -58 + i * 19);
+                paint.setColor(position == 0 || position == i + 1 ? BLUE_LINK : DETAIL_TRACK);
+                float fromX = 23 + (float) Math.sin(angle) * 5;
+                float fromY = 8 + (float) Math.cos(angle) * 5;
+                canvas.drawLine(fromX, fromY, 23 + (float) Math.sin(angle) * 17,
+                    8 + (float) Math.cos(angle) * 17, paint);
+            }
+            canvas.restore();
+        }
+
+        private void drawHorizontal(Canvas canvas) {
+            paint.setColor(NAVY);
+            canvas.drawRoundRect(4, 3, 39, 9, 2.5f, 2.5f, paint);
+            paint.setStrokeWidth(2.1f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            for (int group = 0; group < 2; group++) {
+                float centre = group == 0 ? 13 : 30;
+                for (int ray = -1; ray <= 1; ray++) {
+                    int active = position == 6 ? (group == 0 ? -1 : 1)
+                        : position == 7 ? (group == 0 ? 1 : -1) : Integer.compare(position, 3);
+                    boolean selected = position == 0 || (position > 0 && active == ray);
+                    paint.setColor(selected ? BLUE_LINK : DETAIL_TRACK);
+                    float strength = (position == 1 || position == 5) && selected ? 9 : 6;
+                    float x = centre + ray * 2.7f;
+                    canvas.drawLine(x, 12, x + ray * strength, 20, paint);
+                }
+            }
+            if (position == 0) {
+                paint.setColor(BLUE_LINK);
+                paint.setStrokeWidth(1.6f);
+                paint.setStyle(Paint.Style.STROKE);
+                android.graphics.Path sweep = new android.graphics.Path();
+                sweep.moveTo(5, 23);
+                sweep.quadTo(21.5f, 30, 38, 23);
+                canvas.drawPath(sweep, paint);
+                canvas.drawLine(5, 23, 8, 23, paint);
+                canvas.drawLine(5, 23, 6, 26, paint);
+                canvas.drawLine(38, 23, 35, 23, paint);
+                canvas.drawLine(38, 23, 37, 26, paint);
+                paint.setStyle(Paint.Style.FILL);
+            }
+        }
+    }
+
+    private LinearLayout detailPanel() {
+        LinearLayout panel = column();
+        panel.setPadding(dp(14), dp(12), dp(14), dp(12));
+        panel.setBackground(shape(BLUE_CARD, 20, 0));
+        return panel;
+    }
+
+    private void setupSensor(int room) {
+        LinearLayout form = column();
+        form.setPadding(dp(20), dp(12), dp(20), dp(12));
+        EditText email = sensorField(t("sensor.email"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        add(form, email, -1, 49);
+        LinearLayout passwordRow = row();
+        EditText password = sensorField(t("sensor.password"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        password.setSaveEnabled(false);
+        password.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        weight(passwordRow, password, 49);
+        ImageView eye = new ImageView(this);
+        eye.setImageResource(R.drawable.password_eye);
+        eye.setContentDescription(t("sensor.show_password"));
+        eye.setBackground(touch(Color.TRANSPARENT, 12));
+        eye.setPadding(dp(12), dp(12), dp(12), dp(12));
+        eye.setFocusable(true);
+        eye.setOnClickListener(v -> {
+            boolean reveal = password.getTransformationMethod() != null;
+            int selection = password.getSelectionEnd();
+            password.setTransformationMethod(reveal ? null : PasswordTransformationMethod.getInstance());
+            if (selection >= 0) password.setSelection(selection);
+            eye.setContentDescription(reveal ? t("sensor.hide_password") : t("sensor.show_password"));
+            eye.setImageResource(reveal ? R.drawable.password_eye_off : R.drawable.password_eye);
+        });
+        add(passwordRow, eye, 48, 48);
+        add(form, passwordRow, -1, -2);
+        gap(form, 10);
+        add(form, label(t("sensor.hub_ip"), 14, true, NAVY), -1, -2);
+        LinearLayout ipRow = row();
+        EditText[] octets = new EditText[4];
+        for (int i = 0; i < octets.length; i++) {
+            if (i > 0) add(ipRow, label(".", 18, true, NAVY), -2, -2);
+            EditText part = sensorField("", InputType.TYPE_CLASS_NUMBER);
+            part.setContentDescription(t("sensor.ip_part", i + 1));
+            part.setGravity(Gravity.CENTER);
+            part.setFilters(new InputFilter[] {new InputFilter.LengthFilter(3)});
+            octets[i] = part;
+            weight(ipRow, part, 48);
+        }
+        add(form, ipRow, -1, -2);
+        gap(form, 8);
+        LinearLayout status = column();
+        add(form, status, -1, -2);
+        LinearLayout choices = column();
+        add(form, choices, -1, -2);
+        ScrollView viewport = new ScrollView(this);
+        viewport.addView(form);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(t("sensor.setup"))
+            .setView(viewport).setNegativeButton(t("common.cancel"), null).setPositiveButton(t("sensor.save"), null).create();
+        dialog.show();
+        View save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        Runnable check = () -> save.setEnabled(Patterns.EMAIL_ADDRESS.matcher(email.getText().toString().trim()).matches()
+            && password.length() != 0 && sensorAddress(octets) != null);
+        TextWatcher watcher = new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                choices.removeAllViews();
+                check.run();
+            }
+            @Override public void afterTextChanged(Editable value) {}
+        };
+        email.addTextChangedListener(watcher);
+        password.addTextChangedListener(watcher);
+        for (EditText part : octets) part.addTextChangedListener(watcher);
+        io.execute(() -> {
+            TapoSettings stored = null;
+            try { stored = TapoSettings.load(prefs, -1); }
+            catch (Exception ignored) { /* Fresh input is still available if the key is gone. */ }
+            TapoSettings last = stored;
+            ui.post(() -> {
+                if (destroyed || !dialog.isShowing() || last == null || email.length() > 0 || password.length() > 0) return;
+                for (EditText part : octets) if (part.length() > 0) return;
+                email.setText(last.email);
+                password.setText(last.password);
+                String[] parts = last.address.split("\\.");
+                for (int i = 0; i < octets.length; i++) octets[i].setText(parts[i]);
+            });
+        });
+        check.run();
+        save.setOnClickListener(v -> {
+            String address = sensorAddress(octets);
+            if (address == null || password.length() == 0
+                    || !Patterns.EMAIL_ADDRESS.matcher(email.getText().toString().trim()).matches()) return;
+            TapoSettings config = new TapoSettings(address, email.getText().toString().trim(), password.getText().toString());
+            save.setEnabled(false);
+            email.setEnabled(false);
+            password.setEnabled(false);
+            eye.setEnabled(false);
+            for (EditText part : octets) part.setEnabled(false);
+            ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                .hideSoftInputFromWindow(form.getWindowToken(), 0);
+            choices.removeAllViews();
+            status.removeAllViews();
+            addProgress(status, t("sensor.connecting"));
+            Diagnostics diagnostics = units[room].diagnostics;
+            diagnostics.record("Tapo H100 · Sign-in started");
+            io.execute(() -> {
+                List<TapoHub.Sensor> sensors = null;
+                String failure = null;
+                try {
+                    TapoHub hub = config.connect(diagnostics::record);
+                    diagnostics.record("Tapo H100 · Sign-in accepted");
+                    ui.post(() -> {
+                        if (destroyed || !dialog.isShowing()) return;
+                        status.removeAllViews();
+                        addProgress(status, t("sensor.search"));
+                    });
+                    sensors = hub.sensors();
+                    diagnostics.record("Tapo H100 · T310 sensors found: " + sensors.size());
+                    if (!config.save(prefs, -1).commit()) throw new TapoHub.Failure("sensor.store_failed", 0);
+                } catch (java.net.SocketTimeoutException error) {
+                    diagnostics.record("Tapo H100 · Setup timed out");
+                    failure = t("sensor.timeout");
+                } catch (java.net.ConnectException error) {
+                    diagnostics.record("Tapo H100 · No local connection");
+                    failure = t("sensor.unreachable");
+                } catch (TapoHub.Failure error) {
+                    diagnostics.record("Tapo H100 · " + error.key + " · code " + error.status);
+                    failure = t(error.key, error.status);
+                } catch (IOException error) {
+                    diagnostics.record("Tapo H100 · Setup failed · " + error.getClass().getSimpleName());
+                    failure = t("sensor.connection_failed");
+                } catch (Exception error) {
+                    diagnostics.record("Tapo H100 · Setup failed · " + error.getClass().getSimpleName());
+                    failure = t("sensor.lookup_failed");
+                }
+                if (failure != null) diagnostics.record("Tapo H100 · Setup did not complete");
+                List<TapoHub.Sensor> found = failure == null ? sensors : null;
+                String message = failure;
+                ui.post(() -> {
+                    if (destroyed || !dialog.isShowing()) return;
+                    status.removeAllViews();
+                    email.setEnabled(true);
+                    password.setEnabled(true);
+                    eye.setEnabled(true);
+                    for (EditText part : octets) part.setEnabled(true);
+                    check.run();
+                    if (found == null || found.isEmpty()) {
+                        String error = found != null ? t("sensor.none")
+                            : message == null || message.isEmpty() ? t("sensor.connection_failed") : message;
+                        add(status, label(error, 14, false, BLUE_LINK), -1, -2);
+                        return;
+                    }
+                    add(choices, label(t("sensor.choose"), 15, true, NAVY), -1, -2);
+                    gap(choices, 7);
+                    for (TapoHub.Sensor item : found) {
+                        TextView option = button(item.name, 14, BLUE_CARD, NAVY);
+                        add(choices, option, -1, 44);
+                        gap(choices, 5);
+                        option.setOnClickListener(clicked -> nameSensor(dialog, room, config, item));
+                    }
+                });
+            });
+        });
+    }
+
+    private EditText sensorField(String hint, int inputType) {
+        EditText field = new EditText(this);
+        field.setTextSize(15);
+        field.setSingleLine(true);
+        field.setInputType(inputType);
+        field.setHint(hint);
+        field.setTextColor(NAVY);
+        return field;
+    }
+
+    private String sensorAddress(EditText[] octets) {
+        StringBuilder address = new StringBuilder();
+        try {
+            for (EditText part : octets) {
+                String digits = part.getText().toString();
+                if (!digits.matches("[0-9]{1,3}")) return null;
+                int value = Integer.parseInt(digits);
+                if (value > 255) return null;
+                if (address.length() > 0) address.append('.');
+                address.append(value);
+            }
+        } catch (NumberFormatException ignored) { return null; }
+        return LocalAircon.isPrivateAddress(address.toString()) ? address.toString() : null;
+    }
+
+    private void nameSensor(AlertDialog setup, int room, TapoSettings config, TapoHub.Sensor sensor) {
+        LinearLayout form = column();
+        form.setPadding(dp(20), dp(10), dp(20), dp(10));
+        EditText name = sensorField(t("sensor.name_hint"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        name.setText(sensor.name);
+        name.setFilters(new InputFilter[] {new InputFilter.LengthFilter(40)});
+        add(form, name, -1, 49);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(t("sensor.name_title"))
+            .setView(form).setNegativeButton(t("common.cancel"), null).setPositiveButton(t("sensor.link_action"), null).create();
+        dialog.show();
+        View confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        confirm.setOnClickListener(v -> {
+            String alias = name.getText().toString().trim();
+            if (alias.isEmpty()) { name.setError(t("sensor.name_required")); return; }
+            confirm.setEnabled(false);
+            io.execute(() -> {
+                boolean saved = false;
+                try {
+                    saved = config.save(prefs, room).putString("sensor.id." + room, sensor.id)
+                        .putString("sensor.name." + room, alias).commit();
+                } catch (Exception ignored) { /* Do not show credentials or raw transport errors. */ }
+                boolean done = saved;
+                ui.post(() -> {
+                    if (destroyed) return;
+                    if (!done) {
+                        if (!dialog.isShowing()) return;
+                        confirm.setEnabled(true);
+                        name.setError(t("sensor.link_failed"));
+                        return;
+                    }
+                    Unit unit = units[room];
+                    unit.diagnostics.record("Tapo H100 · Sensor linked");
+                    unit.sensorId = sensor.id;
+                    unit.sensorName = alias;
+                    unit.sensorTemperature = Double.NaN;
+                    unit.sensorReadGeneration++;
+                    unit.readingSensor = false;
+                    dialog.dismiss();
+                    setup.dismiss();
+                    readSensor(room);
+                });
+            });
+        });
+    }
+
+    private void readSensor(int room) {
+        Unit unit = units[room];
+        String id = unit.sensorId;
+        if (id == null || unit.readingSensor) return;
+        unit.readingSensor = true;
+        int generation = ++unit.sensorReadGeneration;
+        if (page == room) update();
+        io.execute(() -> {
+            double temperature = Double.NaN;
+            try {
+                TapoSettings config = TapoSettings.load(prefs, room);
+                if (config != null) temperature = config.connect(unit.diagnostics::record).temperature(id);
+            } catch (Exception error) {
+                String reason = error instanceof TapoHub.Failure
+                    ? ((TapoHub.Failure) error).key + " · code " + ((TapoHub.Failure) error).status
+                    : error.getClass().getSimpleName();
+                unit.diagnostics.record("Tapo H100 · Temperature read failed · " + reason);
+            }
+            double result = temperature;
+            ui.post(() -> {
+                if (destroyed || generation != unit.sensorReadGeneration) return;
+                unit.sensorTemperature = result;
+                unit.readingSensor = false;
+                if (page == room) update();
+            });
+        });
+    }
+
+    private void confirmUnlinkSensor(int room) {
+        Unit unit = units[room];
+        new AlertDialog.Builder(this).setTitle(t("sensor.unlink"))
+            .setMessage(t("sensor.unlink_confirm", unit.sensorName, unit.name))
+            .setNegativeButton(t("common.cancel"), null).setPositiveButton(t("sensor.unlink_action"), (dialog, which) -> {
+                TapoSettings.remove(prefs, room).remove("sensor.id." + room).remove("sensor.name." + room).apply();
+                unit.diagnostics.record("Tapo H100 · Sensor unlinked");
+                unit.sensorReadGeneration++;
+                unit.sensorId = null;
+                unit.sensorName = null;
+                unit.sensorTemperature = Double.NaN;
+                unit.readingSensor = false;
+                update();
+            }).show();
+    }
+
+    private void exportLog(Unit unit, int unitNumber) {
+        if (exporting) return;
+        exporting = true;
+        update();
+        String filename = getString(R.string.app_name) + "-log-" + unitNumber + "-"
+            + LocalDateTime.now().format(DateTimeFormatter.ofPattern("uuuuMMdd-HHmmss")) + ".txt";
+        String report = logText(unit, unitNumber);
+        io.execute(() -> {
+            boolean saved;
+            try {
+                saveDownload(filename, report);
+                saved = true;
+            } catch (IOException | RuntimeException error) {
+                saved = false;
+            }
+            boolean success = saved;
+            ui.post(() -> {
+                if (destroyed) return;
+                exporting = false;
+                update();
+                if (success) {
+                    new AlertDialog.Builder(this).setTitle(t("log.saved"))
+                        .setMessage(t("log.saved_path") + "\n\n" + filename)
+                        .setPositiveButton(t("common.close"), null).show();
+                } else {
+                    Toast.makeText(this, t("log.save_failed"), Toast.LENGTH_LONG).show();
+                }
+            });
+        });
+    }
+
+    private void saveDownload(String filename, String text) throws IOException {
+        ContentResolver resolver = getContentResolver();
+        ContentValues metadata = new ContentValues();
+        metadata.put(MediaStore.Downloads.DISPLAY_NAME, filename);
+        metadata.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
+        metadata.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+        metadata.put(MediaStore.Downloads.IS_PENDING, 1);
+        Uri file = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, metadata);
+        if (file == null) throw new IOException("Downloads niet beschikbaar");
+        boolean published = false;
+        try {
+            try (OutputStream output = resolver.openOutputStream(file)) {
+                if (output == null) throw new IOException("Bestand kon niet worden geopend");
+                output.write(text.getBytes(StandardCharsets.UTF_8));
+            }
+            ContentValues complete = new ContentValues();
+            complete.put(MediaStore.Downloads.IS_PENDING, 0);
+            published = resolver.update(file, complete, null, null) == 1;
+            if (!published) throw new IOException("Bestand kon niet worden gepubliceerd");
+        } finally {
+            if (!published) resolver.delete(file, null, null);
+        }
+    }
+
+    private void chooseUnit() {
+        String[] names = new String[units.length];
+        for (int i = 0; i < names.length; i++) names[i] = units[i].name;
+        new AlertDialog.Builder(this).setTitle(t("unit.choose"))
+            .setItems(names, (dialog, index) -> setup(index))
+            .setNegativeButton(t("common.close"), null).show();
+    }
+
+    private void setup(int index) {
+        Unit unit = units[index];
+        LinearLayout form = column();
+        form.setPadding(dp(22), dp(6), dp(22), 0);
+        EditText name = new EditText(this);
+        name.setSingleLine(true);
+        name.setHint(t("common.name"));
+        name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        name.setText(unit.name);
+        add(form, name, -1, 50);
+        EditText address = new EditText(this);
+        address.setSingleLine(true);
+        address.setHint(t("unit.local_ip"));
+        address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        address.setText(unit.address);
+        add(form, address, -1, 50);
+        TextView discoverButton = button(t("unit.scan"), 15, CARD, TEAL);
+        discoverButton.setOnClickListener(v -> showDiscovered(address));
+        add(form, discoverButton, -1, 45);
+        TextView hint = label(t("unit.ip_hint"), 14, false, MUTED);
+        gap(form, 9);
+        add(form, hint, -1, -2);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(t("unit.link"))
+            .setView(form).setNegativeButton(t("common.cancel"), null).setPositiveButton(t("common.save"), null).create();
+        dialog.setOnDismissListener(d -> stopDiscovery());
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String enteredName = name.getText().toString().trim();
+            String ip = address.getText().toString().trim();
+            if (enteredName.isEmpty()) { name.setError(t("sensor.name_required")); return; }
+            if (!ip.isEmpty() && !LocalAircon.isPrivateAddress(ip)) {
+                address.setError(t("unit.invalid_ip"));
+                return;
+            }
+            for (Unit other : units) {
+                if (other != unit && !ip.isEmpty() && other.address.equals(ip)) {
+                    address.setError(t("unit.duplicate_ip", other.name));
+                    return;
+                }
+            }
+            unit.name = enteredName;
+            if (!ip.equals(unit.address)) {
+                unit.diagnostics.record(ip.isEmpty() ? "Koppeling verwijderd. Demostand actief." : "Koppeling ingesteld of gewijzigd.");
+                configure(unit, ip);
+            }
+            prefs.edit().putString("name." + index, enteredName).putString("address." + index, ip).apply();
+            dialog.dismiss();
+            refresh(unit);
+            update();
+        }));
+        dialog.show();
+        startDiscovery();
+    }
+
+    private void showDiscovered(EditText address) {
+        if (discovered.isEmpty()) {
+            Toast.makeText(this, t("unit.none_found"), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ArrayList<String> hosts = new ArrayList<>(discovered.values());
+        String[] choices = new String[hosts.size()];
+        int index = 0;
+        for (String id : discovered.keySet()) {
+            choices[index] = hosts.get(index) + "  ·  " + id;
+            index++;
+        }
+        new AlertDialog.Builder(this).setTitle(t("unit.found"))
+            .setItems(choices, (dialog, selected) -> address.setText(hosts.get(selected)))
+            .setNegativeButton(t("common.close"), null).show();
+    }
+
+    private void startDiscovery() {
+        if (nsd == null || discovery != null) return;
+        discovered.clear();
+        activeServices.clear();
+        resolveQueue.clear();
+        discovery = new NsdManager.DiscoveryListener() {
+            @Override public void onDiscoveryStarted(String type) {}
+            @Override public void onDiscoveryStopped(String type) {}
+            @Override public void onStartDiscoveryFailed(String type, int error) {
+                ui.post(() -> { if (discovery == this) stopDiscovery(); });
+            }
+            @Override public void onStopDiscoveryFailed(String type, int error) {}
+            @Override public void onServiceFound(NsdServiceInfo service) {
+                ui.post(() -> {
+                    if (discovery != this || activeServices.containsKey(service.getServiceName())) return;
+                    activeServices.put(service.getServiceName(), service);
+                    resolveQueue.add(service);
+                    resolveNext();
+                });
+            }
+            @Override public void onServiceLost(NsdServiceInfo service) {
+                ui.post(() -> {
+                    if (discovery != this) return;
+                    activeServices.remove(service.getServiceName());
+                    discovered.remove(service.getServiceName());
+                });
+            }
+        };
+        try {
+            nsd.discoverServices("_beaver._tcp.", NsdManager.PROTOCOL_DNS_SD, discovery);
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException error) {
+            discovery = null;
+        }
+    }
+
+    private void resolveNext() {
+        if (resolving || discovery == null || resolveQueue.isEmpty()) return;
+        NsdServiceInfo service = resolveQueue.remove();
+        if (activeServices.get(service.getServiceName()) != service) {
+            resolveNext();
+            return;
+        }
+        resolving = true;
+        NsdManager.DiscoveryListener origin = discovery;
+        try {
+            nsd.resolveService(service, new NsdManager.ResolveListener() {
+                @Override public void onResolveFailed(NsdServiceInfo info, int error) { finish(null); }
+                @Override public void onServiceResolved(NsdServiceInfo info) { finish(info); }
+                private void finish(NsdServiceInfo info) {
+                    ui.post(() -> {
+                        resolving = false;
+                        if (discovery == origin && info != null && info.getPort() == 51443
+                                && activeServices.get(service.getServiceName()) == service) {
+                            InetAddress host = info.getHost();
+                            if (host != null && LocalAircon.isPrivateAddress(host.getHostAddress())) {
+                                discovered.put(info.getServiceName(), host.getHostAddress());
+                            }
+                        }
+                        resolveNext();
+                    });
+                }
+            });
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException error) {
+            resolving = false;
+            resolveNext();
+        }
+    }
+
+    private void stopDiscovery() {
+        if (discovery == null) return;
+        NsdManager.DiscoveryListener previous = discovery;
+        discovery = null;
+        resolveQueue.clear();
+        try { nsd.stopServiceDiscovery(previous); }
+        catch (IllegalArgumentException | IllegalStateException ignored) {}
+    }
+
+    private View powerSwitch(Unit unit) {
+        LinearLayout control = row();
+        Switch toggle = new Switch(this);
+        toggle.setSwitchMinWidth(dp(46));
+        toggle.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
+        toggle.setTrackTintList(new ColorStateList(
+            new int[][] {{android.R.attr.state_checked}, {}},
+            new int[] {BLUE, 0xFFA7B3C5}));
+        toggle.setContentDescription(t("unit.power", unit.name));
+        boolean isOn = online(unit) && power(unit);
+        toggle.setChecked(isOn);
+        toggle.setEnabled(available(unit));
+        toggle.setOnCheckedChangeListener((button, checked) -> change(unit, AirconFrame.Field.POWER, checked ? 1 : 0));
+        add(control, toggle, 50, -1);
+        TextView state = label(online(unit) ? (isOn ? t("common.on") : t("common.off")) : "—", 15, true, NAVY);
+        state.setPadding(dp(6), 0, 0, 0);
+        state.setGravity(Gravity.CENTER_VERTICAL);
+        state.setOnClickListener(v -> { if (toggle.isEnabled()) toggle.toggle(); });
+        add(control, state, -1, -1);
+        return control;
+    }
+
+    private interface ValueAction { void onValue(int value); }
+
+    private SeekBar slider(int max, int value, boolean enabled, String name, int inset,
+                           ValueAction preview, ValueAction commit) {
+        SeekBar seek = new SeekBar(this) {
+            @Override protected void onSizeChanged(int w, int h, int oldWidth, int oldHeight) {
+                if (max == 3) setPadding(w / 8, 0, w / 8, 0);
+                super.onSizeChanged(w, h, oldWidth, oldHeight);
+            }
+        };
+        seek.setMax(max);
+        seek.setProgress(value);
+        seek.setEnabled(enabled);
+        seek.setPadding(dp(inset + 8), 0, dp(inset + 8), 0);
+        seek.setThumbTintList(ColorStateList.valueOf(BLUE));
+        seek.setProgressTintList(ColorStateList.valueOf(BLUE));
+        seek.setProgressBackgroundTintList(ColorStateList.valueOf(DETAIL_TRACK));
+        seek.setContentDescription(name);
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onStartTrackingTouch(SeekBar bar) { dragging = true; }
+            @Override public void onStopTrackingTouch(SeekBar bar) {
+                dragging = false;
+                commit.onValue(bar.getProgress());
+                if (redrawPending) update();
+            }
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                bar.setThumbTintList(ColorStateList.valueOf(BLUE));
+                bar.setProgressTintList(ColorStateList.valueOf(BLUE));
+                preview.onValue(progress);
+                if (!dragging) commit.onValue(progress);
+            }
+        });
+        return seek;
+    }
+
+    private void showCommandError(Unit unit) {
+        new AlertDialog.Builder(this).setTitle(unit.name)
+            .setMessage(unit.commandError).setPositiveButton(t("common.close"), null).show();
+    }
+
+    private boolean available(Unit unit) { return online(unit) && !unit.writing && unit.queuedField == null; }
+    private boolean online(Unit unit) { return unit.client == null || (unit.frame != null && unit.error == null); }
+    private boolean power(Unit unit) { return unit.client == null ? unit.on : unit.frame != null && unit.frame.on; }
+    private int mode(Unit unit) { return unit.client == null ? unit.mode : unit.frame == null ? -1 : unit.frame.mode; }
+    private int fan(Unit unit) { return unit.client == null ? unit.fan : unit.frame == null ? -1 : unit.frame.fan; }
+    private double temperature(Unit unit) {
+        return unit.client == null ? unit.temperature : unit.frame == null ? 18 : unit.frame.setpoint;
+    }
+    private double indoor(Unit unit) {
+        if (!online(unit)) return Double.NaN;
+        return unit.client == null ? unit.indoor : Temperatures.indoor(unit.frame.indoor);
+    }
+    private double outdoor(Unit unit) {
+        if (!online(unit)) return Double.NaN;
+        return unit.client == null ? unit.outdoor : Temperatures.outdoor(unit.frame.outdoor);
+    }
+    private String connectionLabel(Unit unit) {
+        if (unit.busy || unit.error == null) return t("common.connecting");
+        return page < 0 ? t("common.offline") : t("unit.no_connection_hint");
+    }
+    private String modeLabel(int mode) {
+        switch (mode) {
+            case AirconFrame.COOL: return t("mode.cool");
+            case AirconFrame.HEAT: return t("mode.heat");
+            case AirconFrame.DRY: return t("mode.dry");
+            case 0: return t("mode.auto");
+            case 12: return t("mode.fan");
+            default: return t("mode.unknown");
+        }
+    }
+    private String format(double temperature) {
+        if (!Double.isFinite(temperature)) return "—";
+        NumberFormat format = NumberFormat.getNumberInstance(translations.locale());
+        format.setMaximumFractionDigits(1);
+        return t("temperature.celsius", format.format(temperature));
+    }
+
+    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+    private LinearLayout row() {
+        LinearLayout linear = new LinearLayout(this);
+        linear.setGravity(Gravity.CENTER_VERTICAL);
+        return linear;
+    }
+    private LinearLayout column() {
+        LinearLayout linear = new LinearLayout(this);
+        linear.setOrientation(LinearLayout.VERTICAL);
+        return linear;
+    }
+    private void add(LinearLayout parent, View child, int width, int height) {
+        parent.addView(child, new LinearLayout.LayoutParams(width < 0 ? width : dp(width), height < 0 ? height : dp(height)));
+    }
+    private void gap(LinearLayout parent, int size) { add(parent, new View(this), 1, size); }
+    private void weight(LinearLayout parent, View child) { weight(parent, child, -2); }
+    private void weight(LinearLayout parent, View child, int height) {
+        parent.addView(child, new LinearLayout.LayoutParams(0, height < 0 ? height : dp(height), 1f));
+    }
+    private GradientDrawable shape(int fill, int radius, int stroke) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadius(dp(radius));
+        if (stroke != 0) shape.setStroke(dp(1), stroke);
+        return shape;
+    }
+    private RippleDrawable touch(int fill, int radius) {
+        return new RippleDrawable(ColorStateList.valueOf(0x25087D6B), shape(fill, radius, 0),
+            shape(Color.WHITE, radius, 0));
+    }
+    private TextView label(String text, int size, boolean bold, int color) {
+        TextView label = new TextView(this);
+        label.setText(text);
+        label.setTextLocale(translations.locale());
+        label.setTextSize(size);
+        label.setIncludeFontPadding(false);
+        label.setTextColor(color);
+        if (bold) label.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        return label;
+    }
+    private TextView button(String text, int size, int fill, int color) {
+        TextView button = label(text, size, true, color);
+        button.setGravity(Gravity.CENTER);
+        button.setBackground(touch(fill, 13));
+        button.setFocusable(true);
+        return button;
+    }
+
+    private final class AirconIcon extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final boolean on;
+        AirconIcon(boolean on) { super(MainActivity.this); this.on = on; }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            canvas.save();
+            canvas.scale(getWidth() / 126f, getHeight() / 54f);
+            paint.setColor(0x1C223B68);
+            canvas.drawRoundRect(2, 15, 123, 51, 9, 9, paint);
+            paint.setShader(new LinearGradient(0, 7, 0, 46, 0xFFFBFDFF, 0xFFD7E1EF, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(2, 9, 123, 47, 8, 8, paint);
+            paint.setShader(null);
+            paint.setColor(0xFFA8B7CC);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1);
+            canvas.drawRoundRect(2, 9, 123, 47, 8, 8, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFF263849);
+            canvas.drawRoundRect(8, 38, 117, 44, 3, 3, paint);
+            paint.setColor(0xFF728AA3);
+            canvas.drawRoundRect(9, 42, 116, 44, 1, 1, paint);
+            paint.setColor(on ? BLUE : 0xFFA8B2AB);
+            canvas.drawRoundRect(97, 19, 110, 21, 1, 1, paint);
+            canvas.restore();
+        }
+    }
+}
