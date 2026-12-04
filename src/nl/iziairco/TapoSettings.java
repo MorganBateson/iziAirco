@@ -1,4 +1,4 @@
-package nl.mijnairco;
+package nl.iziairco;
 
 import android.content.SharedPreferences;
 import android.security.keystore.KeyGenParameterSpec;
@@ -28,8 +28,8 @@ final class TapoSettings {
 
     TapoHub connect(Consumer<String> record) throws Exception { return new TapoHub(address, email, password, record); }
 
-    static TapoSettings load(SharedPreferences prefs, int room) throws Exception {
-        String stored = prefs.getString(room < 0 ? KEY : KEY + "." + room, "");
+    static TapoSettings load(SharedPreferences prefs, String unitId) throws Exception {
+        String stored = prefs.getString(unitId == null ? KEY : AirconStore.key(unitId, "sensor.config"), "");
         if (stored.isEmpty()) return null;
         byte[] data = Base64.getDecoder().decode(stored);
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
@@ -38,7 +38,7 @@ final class TapoSettings {
         return new TapoSettings(config.getString("address"), config.getString("email"), config.getString("password"));
     }
 
-    SharedPreferences.Editor save(SharedPreferences prefs, int room) throws Exception {
+    SharedPreferences.Editor save(SharedPreferences prefs, String unitId) throws Exception {
         JSONObject config = new JSONObject().put("address", address).put("email", email).put("password", password);
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, key(true));
@@ -49,11 +49,11 @@ final class TapoSettings {
         System.arraycopy(sealed, 0, data, iv.length, sealed.length);
         String encoded = Base64.getEncoder().encodeToString(data);
         SharedPreferences.Editor editor = prefs.edit().putString(KEY, encoded);
-        return room < 0 ? editor : editor.putString(KEY + "." + room, encoded);
+        return unitId == null ? editor : editor.putString(AirconStore.key(unitId, "sensor.config"), encoded);
     }
 
-    static SharedPreferences.Editor remove(SharedPreferences prefs, int room) {
-        return prefs.edit().remove(KEY + "." + room);
+    static SharedPreferences.Editor remove(SharedPreferences prefs, String unitId) {
+        return prefs.edit().remove(AirconStore.key(unitId, "sensor.config"));
     }
 
     private static synchronized SecretKey key(boolean create) throws Exception {

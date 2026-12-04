@@ -1,4 +1,4 @@
-package nl.mijnairco;
+package nl.iziairco;
 
 import org.json.JSONObject;
 

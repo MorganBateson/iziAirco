@@ -1,4 +1,4 @@
-package nl.mijnairco;
+package nl.iziairco;
 
 import android.content.Context;
 import android.view.MotionEvent;

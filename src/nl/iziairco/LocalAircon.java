@@ -1,6 +1,5 @@
-package nl.mijnairco;
+package nl.iziairco;
 
-import android.content.SharedPreferences;
 import android.os.SystemClock;
 import android.util.Base64;
 import org.json.JSONObject;
@@ -26,7 +25,7 @@ import javax.net.ssl.X509TrustManager;
 final class LocalAircon {
     private final String address;
     private final String operator;
-    private final SharedPreferences preferences;
+    private final AirconStore.Connection expected;
     private final Diagnostics diagnostics;
     private String deviceId;
     private String mac;
@@ -38,13 +37,14 @@ final class LocalAircon {
     private Boolean negotiatedFormat;
     private int accountCount = -1;
     private long nextRequest;
+    private volatile boolean cancelled;
     private volatile boolean horizontalReadbackSeen;
     private int requestedHorizontal = -1;
 
-    LocalAircon(String address, String operator, SharedPreferences preferences, Diagnostics diagnostics) {
+    LocalAircon(String address, String operator, AirconStore.Connection expected, Diagnostics diagnostics) {
         this.address = address;
         this.operator = operator;
-        this.preferences = preferences;
+        this.expected = expected;
         this.diagnostics = diagnostics;
         if (!isPrivateAddress(address)) throw new IllegalArgumentException("Gebruik een lokaal IPv4-adres.");
     }
@@ -223,7 +223,7 @@ final class LocalAircon {
         try {
             info = request("getDeviceInfo", new JSONObject(), false);
         } catch (IOException firstFailure) {
-            if (preferences.contains("tls." + address) || proposedPin != null) throw firstFailure;
+            if (expected.pin != null || proposedPin != null) throw firstFailure;
             scheme = "http";
             info = request("getDeviceInfo", new JSONObject(), false);
         }
@@ -233,20 +233,25 @@ final class LocalAircon {
                 || !observedMac.replace(":", "").matches("(?i)[0-9a-f]{12}")) {
             throw new LinkFailure("unit.unknown_device");
         }
-        String previousId = preferences.getString("device." + address, null);
-        if (previousId != null && !previousId.equalsIgnoreCase(id)) {
+        AirconStore.Connection observed = new AirconStore.Connection(id, observedMac, proposedPin);
+        if (expected.identified() && !expected.sameModule(observed)) {
             throw new LinkFailure("unit.changed_device");
         }
-        SharedPreferences.Editor editor = preferences.edit().putString("device." + address, id);
-        if (proposedPin != null) editor.putString("tls." + address, proposedPin);
-        editor.apply();
         mac = observedMac;
         deviceId = id;
+    }
+
+    void cancel() { cancelled = true; }
+
+    AirconStore.Connection connection() {
+        if (deviceId == null) return expected;
+        return new AirconStore.Connection(deviceId, mac, expected.pin == null ? proposedPin : expected.pin);
     }
 
     private JSONObject request(String command, JSONObject content, boolean useV2) throws Exception {
         long wait = nextRequest - SystemClock.elapsedRealtime();
         if (wait > 0) Thread.sleep(wait);
+        if (cancelled) throw new java.io.InterruptedIOException();
         JSONObject payload = new JSONObject().put("apiVer", useV2 ? "2.0" : "1.0")
             .put("command", command).put("deviceId", operator)
             .put("operatorId", useV2 ? mac : operator)
@@ -307,7 +312,7 @@ final class LocalAircon {
     }
 
     private void configureTls(HttpsURLConnection connection) throws Exception {
-        String known = preferences.getString("tls." + address, proposedPin);
+        String known = expected.pin == null ? proposedPin : expected.pin;
         X509TrustManager trust = new X509TrustManager() {
             @Override public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
 

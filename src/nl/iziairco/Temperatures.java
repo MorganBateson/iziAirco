@@ -1,4 +1,4 @@
-package nl.mijnairco;
+package nl.iziairco;
 
 // Thermistor lookup tables from pywfrac 0.1.21 (MIT).
 final class Temperatures {

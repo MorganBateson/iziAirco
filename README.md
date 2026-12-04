@@ -6,9 +6,9 @@
 
 [![Download APK](https://img.shields.io/badge/Android-Download_APK-1769aa?logo=android&logoColor=white)](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk) [![Website](https://img.shields.io/badge/Website-iziAirco-174d91)](https://morganbateson.github.io/iziAirco/) [![Donate](https://img.shields.io/badge/GoFundMe-Donate-16834b)](https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB)
 
-An independent native Android preview app for local control of up to three Mitsubishi Heavy Industries air conditioners with compatible Smart M-Air (WF-RAC) Wi-Fi modules. No Home Assistant installation is required.
+An independent native Android preview app for local control of Mitsubishi Heavy Industries air conditioners with compatible Smart M-Air (WF-RAC) Wi-Fi modules. No Home Assistant installation is required.
 
-**[Download the latest Android APK](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)** · Version 0.4.6
+**[Download the latest Android APK](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)**
 
 ## Features
 
@@ -16,14 +16,15 @@ An independent native Android preview app for local control of up to three Mitsu
 - Power, operating modes, temperature, fan speed and airflow controls; availability depends on the module and firmware.
 - Sensor readings where provided by the module, and Tapo connection diagnostics.
 - English, Dutch, German and Japanese interface translations. Contributions welcome: [translation guide](TRANSLATING.md).
-- Exportable connection logs and configurable room names.
+- Exportable connection logs and custom air conditioner names.
 
 ## Getting started
 
 1. Download and install `iziAirco.apk` on Android. Android may ask permission to install apps from the application used to open the file.
-2. Open iziAirco. The cards initially run in demo mode and do not control any physical air conditioner.
-3. Connect your phone to your home Wi-Fi. Select the air conditioner pairing option and the Kitchen card (or another room). Search the home network or enter the local IPv4 address shown by your router. Discovered devices show their IP address and module ID. Room names can be changed.
-4. Save and wait for the current status. Test a fan-speed change on one air conditioner before pairing the other two.
+2. Connect your phone to the same Wi-Fi network as your air conditioner and open iziAirco. The list starts empty on a fresh installation.
+3. Choose **Add air conditioner** and give the unit a name. Use **Search home Wi-Fi** to select a discovered module, or enter its local IPv4 address from your router.
+4. Save to check the connection and add the unit. Repeat for each air conditioner you want to control. Scroll the home screen to see more units.
+5. Open a card and choose **Manage air conditioner** to edit the name or address or remove that unit. An update from an older iziAirco installation keeps your paired units and their individual settings.
 
 ## Compatibility and local control
 
@@ -51,7 +52,7 @@ The APK is written to `out/iziAirco.apk`. The script creates a local test signin
 
 ## Testing
 
-The APK signature has been validated. Tests with a simulated module covered status, both command-frame versions, power on/off, three operating modes, all fan speeds, temperature limits and a rejected command. The original test documentation notes that operation on the user's Pixel and connection to actual air conditioners still require verification. Compatibility is not guaranteed for every model.
+The APK signature has been validated. Tests with a simulated module covered status, both command-frame versions, power on/off, three operating modes, all fan speeds, temperature limits and a rejected command. Compatibility is not guaranteed for every model.
 
 ## References
 

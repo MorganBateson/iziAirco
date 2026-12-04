@@ -6,9 +6,9 @@
 
 [![APK herunterladen](https://img.shields.io/badge/Android-Download_APK-1769aa?logo=android&logoColor=white)](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk) [![Website](https://img.shields.io/badge/Website-iziAirco-174d91)](https://morganbateson.github.io/iziAirco/) [![Spenden](https://img.shields.io/badge/GoFundMe-Donate-16834b)](https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB)
 
-Eine unabhängige native Android-Testversion zur lokalen Steuerung von bis zu drei Klimaanlagen von Mitsubishi Heavy Industries mit kompatiblen Smart M-Air (WF-RAC) WLAN-Modulen. Home Assistant ist nicht erforderlich.
+Eine unabhängige native Android-Testversion zur lokalen Steuerung von Klimaanlagen von Mitsubishi Heavy Industries mit kompatiblen Smart M-Air (WF-RAC) WLAN-Modulen. Home Assistant ist nicht erforderlich.
 
-**[Aktuelle Android-APK herunterladen](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)** · Version 0.4.6
+**[Aktuelle Android-APK herunterladen](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)**
 
 ## Funktionen
 
@@ -17,9 +17,10 @@ Lokale WLAN-Steuerung, Gerätesuche oder manuelle IPv4-Konfiguration, Ein-/Aussc
 ## Einrichtung
 
 1. `iziAirco.apk` herunterladen und installieren. Android kann eine Berechtigung zur Installation aus der verwendeten App verlangen.
-2. iziAirco öffnen. Die Karten starten im Demomodus und steuern keine realen Geräte.
-3. Das Smartphone mit dem Heim-WLAN verbinden. Die Kopplung der Klimaanlagen öffnen und einen Raum auswählen. Im Heimnetz suchen oder die lokale IPv4-Adresse aus dem Router eingeben. Gefundene Geräte zeigen IP-Adresse und Modul-ID. Raumnamen lassen sich ändern.
-4. Speichern und auf den aktuellen Status warten. Zunächst an einem Gerät eine Änderung der Lüfterstufe testen, dann die weiteren Geräte koppeln.
+2. Verbinde dein Smartphone mit demselben WLAN wie die Klimaanlage und öffne iziAirco. Bei einer Neuinstallation ist die Liste leer.
+3. Wähle **Klimaanlage hinzufügen** und gib dem Gerät einen Namen. Suche im Heim-WLAN nach dem Modul oder gib dessen lokale IPv4-Adresse aus dem Router ein.
+4. Speichere, um die Verbindung zu prüfen und die Klimaanlage hinzuzufügen. Wiederhole dies für jedes weitere Gerät. Scrolle auf der Startseite, um weitere Geräte anzuzeigen.
+5. Öffne eine Karte und wähle **Klimaanlage verwalten**, um den Namen oder die Adresse zu ändern oder das Gerät zu entfernen. Beim Update bleiben gekoppelte Geräte und ihre jeweiligen Einstellungen erhalten.
 
 ## Kompatibilität
 
@@ -47,7 +48,7 @@ Die APK liegt unter `out/iziAirco.apk`. Das Skript erzeugt lokal einen Testsigna
 
 ## Tests
 
-Die APK-Signatur wurde validiert. Mit einem simulierten Modul wurden Status, beide Befehlsformate, Ein-/Ausschalten, drei Betriebsarten, alle Lüfterstufen, Temperaturgrenzen und ein abgelehnter Befehl getestet. Laut ursprünglicher Testdokumentation müssen Tests auf dem Pixel des Nutzers und mit realen Klimaanlagen noch überprüft werden.
+Die APK-Signatur wurde validiert. Mit einem simulierten Modul wurden Status, beide Befehlsformate, Ein-/Ausschalten, drei Betriebsarten, alle Lüfterstufen, Temperaturgrenzen und ein abgelehnter Befehl getestet.
 
 ## Referenzen
 

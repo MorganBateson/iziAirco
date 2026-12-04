@@ -6,20 +6,19 @@
 
 [![Download APK](https://img.shields.io/badge/Android-Download_APK-1769aa?logo=android&logoColor=white)](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk) [![Website](https://img.shields.io/badge/Website-iziAirco-174d91)](https://morganbateson.github.io/iziAirco/) [![Doneren](https://img.shields.io/badge/GoFundMe-Donate-16834b)](https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB)
 
-Local Android control for Mitsubishi Heavy Industries air conditioners with compatible Smart M-Air (WF-RAC) Wi-Fi modules.
+**[Download de nieuwste Android-APK](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)**
 
-**[Download the latest Android APK](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)** · Version 0.4.6
+Een native Android-proefversie voor Mitsubishi Heavy Industries-airco’s met compatibele Smart M-Air-wifimodules.
 
-Een native Android-proefversie voor maximaal drie Mitsubishi Heavy Industries-airco’s met compatibele Smart M-Air-wifimodules.
-
-Contributions to translations are welcome. See the [translation guide](TRANSLATING.md).
+Hulp met vertalingen is welkom. Zie de [vertaalhandleiding](TRANSLATING.md).
 
 ## In gebruik nemen
 
 1. Open en installeer `iziAirco.apk` op Android. Android kan om toestemming vragen om vanuit de app te installeren waarin je het bestand hebt geopend.
-2. Open **iziAirco**. De kaarten starten als demo. Er wordt dan geen airco aangestuurd.
-3. Verbind de telefoon met je thuiswifi. Kies **Airco’s koppelen → Keuken**. Gebruik **Zoek op thuiswifi** of vul het lokale IPv4-adres in dat je in je router ziet. De automatisch gevonden lijst toont het IP-adres en de module-ID. De kamernaam kun je zelf wijzigen.
-4. Sla op en wacht op de actuele status. Test op één airco of een wijziging van de ventilatorstand doorkomt. Koppel daarna de andere twee.
+2. Verbind je telefoon met hetzelfde wifinetwerk als de airco en open iziAirco. Bij een nieuwe installatie is de lijst leeg.
+3. Kies **Airco toevoegen** en geef de airco een naam. Gebruik **Zoek op thuiswifi** om een gevonden module te kiezen, of vul het lokale IPv4-adres uit je router in.
+4. Bewaar om de verbinding te controleren en de airco toe te voegen. Herhaal dit voor iedere airco die je wilt bedienen. Scrol op het hoofdscherm om meer airco’s te zien.
+5. Open een kaart en kies **Airco beheren** om de naam of het adres te wijzigen of die airco te verwijderen. Bij een update van een oudere versie blijven je gekoppelde airco’s en hun instellingen behouden.
 
 De app gebruikt de lokale WF-RAC-interface. Oudere modules kunnen bij de eerste opdracht een vrije lokale bedieningsplek nodig hebben. Bij een expliciete weigering kan de app zich volgens het passende firmwareprotocol aanmelden en de opdracht eenmaal opnieuw versturen. De foutdetails vermelden de stap, antwoordcode en gemelde firmware. Sensorwaarden verschijnen als de module ze levert. De app stuurt alleen opdrachten via privé-IPv4-adressen, onthoudt het eerste TLS-certificaat bij HTTPS en ondersteunt HTTP voor oudere modules. Bereik en compatibiliteit hangen af van je thuisnetwerk, wifimodule en firmware. De proefversie heeft geen Google Home-accountkoppeling.
 
@@ -47,7 +46,7 @@ De APK staat in `out/iziAirco.apk`. Het script maakt lokaal een testsleutel met 
 
 ## Controle
 
-De APK-handtekening is gevalideerd. Met een gesimuleerde module zijn status, beide versies van het opdrachtformaat, inschakelen, uitschakelen, de drie modi, alle ventilatorstanden, de temperatuurgrenzen en een geweigerde opdracht getest. Het draaien van de app op de Pixel van de gebruiker en de verbinding met diens echte airco’s moeten nog worden gecontroleerd.
+De APK-handtekening is gevalideerd. Met een gesimuleerde module zijn status, beide versies van het opdrachtformaat, inschakelen, uitschakelen, de drie modi, alle ventilatorstanden, de temperatuurgrenzen en een geweigerde opdracht getest.
 
 Het protocol is beschreven in de [WF-RAC-module-referentie](https://github.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/blob/main/docs/wf-rac-module-reference.md). De temperatuurconversietabellen komen uit pywfrac 0.1.21. De licentie staat in `THIRD-PARTY-NOTICES.txt`.
 

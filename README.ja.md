@@ -6,9 +6,9 @@
 
 [![APK ダウンロード](https://img.shields.io/badge/Android-Download_APK-1769aa?logo=android&logoColor=white)](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk) [![ウェブサイト](https://img.shields.io/badge/Website-iziAirco-174d91)](https://morganbateson.github.io/iziAirco/) [![寄付](https://img.shields.io/badge/GoFundMe-Donate-16834b)](https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB)
 
-対応する Smart M-Air（WF-RAC）無線 LAN モジュールを搭載した三菱重工製エアコンを、最大3台までローカル制御する独立した Android 向け試験版アプリです。Home Assistant は不要です。
+対応する Smart M-Air（WF-RAC）無線 LAN モジュールを搭載した三菱重工製エアコンを、ローカル制御する独立した Android 向け試験版アプリです。Home Assistant は不要です。
 
-**[最新の Android APK をダウンロード](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)** · バージョン 0.4.6
+**[最新の Android APK をダウンロード](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)**
 
 ## 主な機能
 
@@ -17,9 +17,10 @@
 ## 使い方
 
 1. `iziAirco.apk` をダウンロードして Android にインストールします。ファイルを開いたアプリからのインストールを許可するよう求められることがあります。
-2. iziAirco を起動します。初期状態ではデモモードで、実際のエアコンは操作されません。
-3. スマートフォンを自宅の Wi-Fi に接続し、エアコンの登録画面で部屋を選択します。ネットワーク内を検索するか、ルーターで確認したローカル IPv4 アドレスを入力します。検出された機器には IP アドレスとモジュール ID が表示されます。部屋名は変更できます。
-4. 保存して現在の状態が表示されるまで待ちます。まず1台で風量の変更を確認し、残りの機器を登録します。
+2. スマートフォンをエアコンと同じ Wi-Fi に接続し、iziAirco を起動します。初回インストール時の一覧は空です。
+3. **エアコンを追加**を選び、エアコンに名前を付けます。Wi-Fi 上で検出されたモジュールを選ぶか、ルーターで確認したローカル IPv4 アドレスを入力します。
+4. 保存すると接続が確認され、エアコンが一覧に追加されます。操作したいエアコンごとに繰り返します。複数台を登録した場合はホーム画面をスクロールできます。
+5. カードを開き、**エアコンを管理**から名前やアドレスの変更、登録の削除ができます。旧バージョンから更新しても、登録済みの機器と個別の設定は引き継がれます。
 
 ## 互換性とローカル制御
 
@@ -47,7 +48,7 @@ APK は `out/iziAirco.apk` に生成されます。スクリプトはローカ�
 
 ## テスト
 
-APK の署名は検証済みです。模擬モジュールで状態取得、2種類のコマンド形式、運転・停止、3つの運転モード、全風量設定、温度の上限・下限、コマンド拒否をテストしました。元のテスト文書では、利用者の Pixel と実際のエアコンでの動作確認は今後の課題とされています。
+APK の署名は検証済みです。模擬モジュールで状態取得、2種類のコマンド形式、運転・停止、3つの運転モード、全風量設定、温度の上限・下限、コマンド拒否をテストしました。
 
 ## 参考資料
 

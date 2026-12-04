@@ -5,16 +5,17 @@ cd "$(dirname "$0")"
 : "${ANDROID_JAR:?Pad naar platforms/android-35/android.jar}"
 : "${ANDROID_BUILD_TOOLS:?Pad naar build-tools/35.0.0}"
 output="${1:-out/iziAirco.apk}"
+rm -rf out/classes out/dex out/generated
 mkdir -p out/classes out/dex out/generated "$(dirname "$output")"
 rm -f out/classes.jar out/resources.zip out/unsigned.apk out/aligned.apk
 "$ANDROID_BUILD_TOOLS/aapt2" compile --dir res -o out/resources.zip
-"$ANDROID_BUILD_TOOLS/aapt2" link -A assets -I "$ANDROID_JAR" --manifest AndroidManifest.xml --java out/generated -o out/unsigned.apk out/resources.zip
+"$ANDROID_BUILD_TOOLS/aapt2" link -A assets -I "$ANDROID_JAR" --manifest AndroidManifest.xml --custom-package nl.iziairco --java out/generated -o out/unsigned.apk out/resources.zip
 if [[ -n "${AIRCO_ECJ_JAR:-}" ]]; then
     cp "$ANDROID_JAR" out/android-compiler.jar
     zip -qd out/android-compiler.jar 'java/*' 'javax/*' 'org/w3c/*' 'org/xml/*' 'org/ietf/*'
-    java -jar "$AIRCO_ECJ_JAR" -1.8 -proc:none -classpath out/android-compiler.jar -d out/classes out/generated/nl/mijnairco/R.java src/nl/mijnairco/*.java
+    java -jar "$AIRCO_ECJ_JAR" -1.8 -proc:none -classpath out/android-compiler.jar -d out/classes out/generated/nl/iziairco/R.java src/nl/iziairco/*.java
 else
-    javac --release 8 -proc:none -classpath "$ANDROID_JAR" -d out/classes out/generated/nl/mijnairco/R.java src/nl/mijnairco/*.java
+    javac --release 8 -proc:none -classpath "$ANDROID_JAR" -d out/classes out/generated/nl/iziairco/R.java src/nl/iziairco/*.java
 fi
 jar_path="$PWD/out/classes.jar"
 (cd out/classes && zip -q -r "$jar_path" .)
