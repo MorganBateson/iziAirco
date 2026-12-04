@@ -1,0 +1,60 @@
+<p align="center"><img src="res/mipmap-xxxhdpi/iziairco_launcher.png" width="112" alt="iziAirco logo"></p>
+
+# iziAirco — Smart M-Air Alternative für Android | Mitsubishi Heavy Industries WF-RAC
+
+[🇬🇧 English](README.md) · [🇳🇱 Nederlands](README.nl.md) · [🇩🇪 Deutsch](README.de.md) · [🇯🇵 日本語](README.ja.md)
+
+[![APK herunterladen](https://img.shields.io/badge/Android-Download_APK-1769aa?logo=android&logoColor=white)](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk) [![Website](https://img.shields.io/badge/Website-iziAirco-174d91)](https://morganbateson.github.io/iziAirco/) [![Spenden](https://img.shields.io/badge/GoFundMe-Donate-16834b)](https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB)
+
+Eine unabhängige native Android-Testversion zur lokalen Steuerung von bis zu drei Klimaanlagen von Mitsubishi Heavy Industries mit kompatiblen Smart M-Air (WF-RAC) WLAN-Modulen. Home Assistant ist nicht erforderlich.
+
+**[Aktuelle Android-APK herunterladen](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)** · Version 0.4.6
+
+## Funktionen
+
+Lokale WLAN-Steuerung, Gerätesuche oder manuelle IPv4-Konfiguration, Ein-/Ausschalten, Betriebsarten, Temperatur, Lüfter und Luftstrom. Die verfügbaren Funktionen hängen vom Modul und der Firmware ab. Sensorwerte werden angezeigt, sofern das Modul sie liefert. Verbindungsprotokolle können exportiert werden. Übersetzungen sind willkommen: [Übersetzungsanleitung](TRANSLATING.md).
+
+## Einrichtung
+
+1. `iziAirco.apk` herunterladen und installieren. Android kann eine Berechtigung zur Installation aus der verwendeten App verlangen.
+2. iziAirco öffnen. Die Karten starten im Demomodus und steuern keine realen Geräte.
+3. Das Smartphone mit dem Heim-WLAN verbinden. Die Kopplung der Klimaanlagen öffnen und einen Raum auswählen. Im Heimnetz suchen oder die lokale IPv4-Adresse aus dem Router eingeben. Gefundene Geräte zeigen IP-Adresse und Modul-ID. Raumnamen lassen sich ändern.
+4. Speichern und auf den aktuellen Status warten. Zunächst an einem Gerät eine Änderung der Lüfterstufe testen, dann die weiteren Geräte koppeln.
+
+## Kompatibilität
+
+Die App verwendet die lokale WF-RAC-Schnittstelle. Ältere Module benötigen möglicherweise einen freien lokalen Steuerungsplatz. Bei einer ausdrücklichen Ablehnung kann sich die App mit dem passenden Firmwareprotokoll anmelden und den Befehl einmal wiederholen. Fehlerdetails enthalten Schritt, Antwortcode und gemeldete Firmware. Befehle werden nur an private IPv4-Adressen gesendet. Bei HTTPS merkt sich die App das erste TLS-Zertifikat; ältere Module können HTTP verwenden. Reichweite und Kompatibilität hängen vom Heimnetz, Modul und Firmware ab. Die Testversion bietet keine Google-Home-Kontoverknüpfung.
+
+## Version und Quellcode
+
+Laut ursprünglicher Dokumentation werden Version und Veröffentlichungsdatum unten auf dem Startbildschirm angezeigt; ein Antippen öffnet das Repository. Seit Version 0.4.1 bleiben Schrägstriche in Base64-Befehlen im ausgehenden JSON unverändert. [AirLAN](https://github.com/erdtsieck/airlan#development) beschreibt, dass WF-RAC-Module Anfragen mit maskierten Schrägstrichen ablehnen können.
+
+## Verbindungsprotokoll
+
+Am unteren Rand der Gerätesteuerung das Verbindungsprotokoll herunterladen. Android speichert es unter Downloads. Es enthält die letzten 480 Ereignisse je Karte seit Version 0.3, einschließlich Befehlswerten, Statusbestätigungen, HTTP- und Gerätecodes, Protokollen und Firmwareversionen. Laut Dokumentation enthält der Export keine IP- oder MAC-Adressen, Konto-IDs, Zugangsdaten oder rohen Netzwerkdaten. Tapo-Einträge enthalten relevante Verbindungsschritte und Fehlercodes. In den Einstellungen können alle Protokolle gelöscht oder ein E-Mail-Entwurf mit Anhang geöffnet werden. Die App versendet die Datei nicht selbst.
+
+## Kompilieren
+
+Erforderlich: JDK, Android SDK Platform 35, Android SDK Build Tools 35.0.0, Bash und zip. Im Repository-Hauptverzeichnis ausführen:
+
+```bash
+export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+export ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+./build.sh
+```
+
+Die APK liegt unter `out/iziAirco.apk`. Das Skript erzeugt lokal einen Testsignaturschlüssel mit zufälligem Passwort; beide liegen im ignorierten Ordner `out/`. Für einen eigenen PKCS#12-Schlüssel `AIRCO_SIGNING_KEY` und `AIRCO_KEY_PASSWORD` setzen; Alias `airco` verwenden. Der Schlüssel der angebotenen APK ist nicht im Repository enthalten. Eine selbst erstellte APK mit anderem Schlüssel erfordert eine Neuinstallation.
+
+## Tests
+
+Die APK-Signatur wurde validiert. Mit einem simulierten Modul wurden Status, beide Befehlsformate, Ein-/Ausschalten, drei Betriebsarten, alle Lüfterstufen, Temperaturgrenzen und ein abgelehnter Befehl getestet. Laut ursprünglicher Testdokumentation müssen Tests auf dem Pixel des Nutzers und mit realen Klimaanlagen noch überprüft werden.
+
+## Referenzen
+
+[WF-RAC-Modulreferenz](https://github.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/blob/main/docs/wf-rac-module-reference.md). Temperaturumrechnungstabellen stammen aus pywfrac 0.1.21; siehe [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+## Einen guten Zweck unterstützen
+
+Weitere Informationen und Spenden über die [GoFundMe-Kampagne](https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB).
+
+Entwickelt von Morgan Bateson. Unabhängiges Projekt ohne Verbindung zu Mitsubishi Heavy Industries.
