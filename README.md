@@ -1,35 +1,45 @@
-# iziAirco
+<p align="center"><img src="res/mipmap-xxxhdpi/iziairco_launcher.png" width="112" alt="iziAirco logo"></p>
 
-Local Android control for Mitsubishi Heavy Industries air conditioners with compatible Smart M-Air (WF-RAC) Wi-Fi modules.
+# iziAirco — Smart M-Air alternative for Android | Mitsubishi Heavy Industries WF-RAC
+
+[🇬🇧 English](README.md) · [🇳🇱 Nederlands](README.nl.md) · [🇩🇪 Deutsch](README.de.md) · [🇯🇵 日本語](README.ja.md)
+
+[![Download APK](https://img.shields.io/badge/Android-Download_APK-1769aa?logo=android&logoColor=white)](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk) [![Website](https://img.shields.io/badge/Website-iziAirco-174d91)](https://morganbateson.github.io/iziAirco/) [![Donate](https://img.shields.io/badge/GoFundMe-Donate-16834b)](https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB)
+
+An independent native Android preview app for local control of up to three Mitsubishi Heavy Industries air conditioners with compatible Smart M-Air (WF-RAC) Wi-Fi modules. No Home Assistant installation is required.
 
 **[Download the latest Android APK](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)** · Version 0.4.6
 
-Een native Android-proefversie voor maximaal drie Mitsubishi Heavy Industries-airco’s met compatibele Smart M-Air-wifimodules.
+## Features
 
-Contributions to translations are welcome. See the [translation guide](TRANSLATING.md).
+- Local Wi-Fi control and device discovery, or manual IPv4 configuration.
+- Power, operating modes, temperature, fan speed and airflow controls; availability depends on the module and firmware.
+- Sensor readings where provided by the module, and Tapo connection diagnostics.
+- English, Dutch, German and Japanese interface translations. Contributions welcome: [translation guide](TRANSLATING.md).
+- Exportable connection logs and configurable room names.
 
-## In gebruik nemen
+## Getting started
 
-1. Open en installeer `iziAirco.apk` op Android. Android kan om toestemming vragen om vanuit de app te installeren waarin je het bestand hebt geopend.
-2. Open **iziAirco**. De kaarten starten als demo. Er wordt dan geen airco aangestuurd.
-3. Verbind de telefoon met je thuiswifi. Kies **Airco’s koppelen → Keuken**. Gebruik **Zoek op thuiswifi** of vul het lokale IPv4-adres in dat je in je router ziet. De automatisch gevonden lijst toont het IP-adres en de module-ID. De kamernaam kun je zelf wijzigen.
-4. Sla op en wacht op de actuele status. Test op één airco of een wijziging van de ventilatorstand doorkomt. Koppel daarna de andere twee.
+1. Download and install `iziAirco.apk` on Android. Android may ask permission to install apps from the application used to open the file.
+2. Open iziAirco. The cards initially run in demo mode and do not control any physical air conditioner.
+3. Connect your phone to your home Wi-Fi. Select the air conditioner pairing option and the Kitchen card (or another room). Search the home network or enter the local IPv4 address shown by your router. Discovered devices show their IP address and module ID. Room names can be changed.
+4. Save and wait for the current status. Test a fan-speed change on one air conditioner before pairing the other two.
 
-De app gebruikt de lokale WF-RAC-interface. Oudere modules kunnen bij de eerste opdracht een vrije lokale bedieningsplek nodig hebben. Bij een expliciete weigering kan de app zich volgens het passende firmwareprotocol aanmelden en de opdracht eenmaal opnieuw versturen. De foutdetails vermelden de stap, antwoordcode en gemelde firmware. Sensorwaarden verschijnen als de module ze levert. De app stuurt alleen opdrachten via privé-IPv4-adressen, onthoudt het eerste TLS-certificaat bij HTTPS en ondersteunt HTTP voor oudere modules. Bereik en compatibiliteit hangen af van je thuisnetwerk, wifimodule en firmware. De proefversie heeft geen Google Home-accountkoppeling.
+## Compatibility and local control
 
-## Versie en broncode
+The app uses the local WF-RAC interface. Older modules may require a free local control slot for the first command. If a command is explicitly rejected, the app may register using the appropriate firmware protocol and retry once. Error details identify the step, response code and reported firmware. Sensor readings are displayed when the module provides them. The app sends commands only to private IPv4 addresses, remembers the first TLS certificate for HTTPS and supports HTTP for older modules. Availability and compatibility depend on your network, Wi-Fi module and firmware. This preview does not link a Google Home account.
 
-Onderaan het startscherm staan het versienummer en de releasedatum. Tik daarop om [MorganBateson/iziAirco](https://github.com/MorganBateson/iziAirco) te openen.
+## Version and source code
 
-Versie 0.4.1 laat de schuine strepen in Base64-opdrachten intact in de uitgaande JSON. [AirLAN beschrijft](https://github.com/erdtsieck/airlan#development) dat WF-RAC-modules verzoeken met een escape voor een schuine streep kunnen weigeren.
+The version and release date appear at the bottom of the home screen according to the original documentation; tapping them opens the [repository](https://github.com/MorganBateson/iziAirco). Version 0.4.1 preserves forward slashes in Base64 commands in outgoing JSON. [AirLAN](https://github.com/erdtsieck/airlan#development) documents that WF-RAC modules may reject requests with escaped forward slashes.
 
-## Verbindingslog
+## Connection logs
 
-Tik onderaan het bedieningsscherm van een airco op **Download verbindingslog**. Android slaat het tekstbestand op in **Downloads**. Het bevat de laatste 480 gebeurtenissen voor die aircokaart vanaf versie 0.3, waaronder opdrachtwaarden, statusbevestigingen, HTTP- en aircocodes, protocollen en gemelde firmwareversies. Het exportbestand bevat geen IP-adressen, MAC-adressen, account-ID’s, inloggegevens of ruwe netwerkberichten. Tapo-meldingen vermelden relevante verbindingsstappen en foutcodes. In **Instellingen** kun je alle verbindingslogs wissen of een e-mailconcept met een logbijlage openen. De app verstuurt het bestand niet.
+Select **Download connection log** at the bottom of an air conditioner's control screen. Android saves the text file in **Downloads**. The export contains the last 480 events for that card since version 0.3, including command values, status confirmations, HTTP and air conditioner codes, protocols and reported firmware versions. The documented export excludes IP addresses, MAC addresses, account IDs, credentials and raw network messages. Tapo entries record relevant connection steps and error codes. Settings allows clearing all connection logs or opening an email draft with a log attachment. The app does not send the file itself.
 
-## Bouwen
+## Build from source
 
-Vereist JDK, Android SDK Platform 35, Android SDK Build Tools 35.0.0, Bash en zip. Voer op een machine met die SDK het volgende uit vanuit deze map.
+Requires a JDK, Android SDK Platform 35, Android SDK Build Tools 35.0.0, Bash and zip. Run from the repository root:
 
 ```bash
 export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
@@ -37,10 +47,18 @@ export ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
 ./build.sh
 ```
 
-De APK staat in `out/iziAirco.apk`. Het script maakt lokaal een testsleutel met een willekeurig wachtwoord aan en bewaart beide in de genegeerde map `out/`. Geef bij gebruik van je eigen PKCS#12-sleutel `AIRCO_SIGNING_KEY` en `AIRCO_KEY_PASSWORD` op. Gebruik alias `airco`. De sleutel van de aangeboden APK zit buiten deze broncode. Een zelfgebouwde APK met een andere sleutel vereist een verse installatie.
+The APK is written to `out/iziAirco.apk`. The script creates a local test signing key and random password, storing both in the ignored `out/` directory. For your own PKCS#12 key, set `AIRCO_SIGNING_KEY` and `AIRCO_KEY_PASSWORD`. Use the alias `airco`. The distributed APK's signing key is not included in this repository. A self-built APK signed with a different key requires a fresh installation.
 
-## Controle
+## Testing
 
-De APK-handtekening is gevalideerd. Met een gesimuleerde module zijn status, beide versies van het opdrachtformaat, inschakelen, uitschakelen, de drie modi, alle ventilatorstanden, de temperatuurgrenzen en een geweigerde opdracht getest. Het draaien van de app op de Pixel van de gebruiker en de verbinding met diens echte airco’s moeten nog worden gecontroleerd.
+The APK signature has been validated. Tests with a simulated module covered status, both command-frame versions, power on/off, three operating modes, all fan speeds, temperature limits and a rejected command. The original test documentation notes that operation on the user's Pixel and connection to actual air conditioners still require verification. Compatibility is not guaranteed for every model.
 
-Het protocol is beschreven in de [WF-RAC-module-referentie](https://github.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/blob/main/docs/wf-rac-module-reference.md). De temperatuurconversietabellen komen uit pywfrac 0.1.21. De licentie staat in `THIRD-PARTY-NOTICES.txt`.
+## References
+
+The protocol is documented in the [WF-RAC module reference](https://github.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/blob/main/docs/wf-rac-module-reference.md). Temperature conversion tables are from pywfrac 0.1.21; see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+## Support a good cause
+
+If iziAirco is useful to you, consider visiting the [GoFundMe charity campaign](https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB) to learn more or donate.
+
+Developed by Morgan Bateson. Independent project, not affiliated with Mitsubishi Heavy Industries.
