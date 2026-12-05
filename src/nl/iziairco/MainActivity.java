@@ -78,6 +78,7 @@ public final class MainActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newFixedThreadPool(3);
+    private final ExecutorService recoveryIo = Executors.newSingleThreadExecutor();
     private final LinkedHashMap<String, Unit> units = new LinkedHashMap<>();
     private final LinkedHashMap<String,String> discovered = new LinkedHashMap<>();
     private final HashMap<String,NsdServiceInfo> activeServices = new HashMap<>();
@@ -85,6 +86,9 @@ public final class MainActivity extends Activity {
     private NsdManager nsd;
     private NsdManager.DiscoveryListener discovery;
     private boolean resolving;
+    private boolean pairing, foreground;
+    private android.net.wifi.WifiManager.MulticastLock multicast;
+    private android.net.Network verifiedLan;
     private boolean dragging;
     private boolean redrawPending;
     private boolean destroyed;
@@ -99,8 +103,10 @@ public final class MainActivity extends Activity {
     private final Runnable redrawOverview = () -> { if (OVERVIEW.equals(page)) update(); };
     private AirconStore store;
     private SharedPreferences prefs;
-    private Diagnostics tapoDiagnostics;
+    private Diagnostics tapoDiagnostics, discoveryDiagnostics;
     private Translations translations;
+    private AppUpdates appUpdates;
+    private long appVersionCode;
     private String pendingLanguage;
     private String operator;
     private ScrollView scroll;
@@ -108,7 +114,11 @@ public final class MainActivity extends Activity {
 
     private final Runnable poll = new Runnable() {
         @Override public void run() {
-            for (Unit unit : units.values()) refresh(unit);
+            long now = android.os.SystemClock.elapsedRealtime();
+            for (Unit unit : units.values()) {
+                // A just-verified or recently operated module already has a fresh status.
+                if (unit.lastStatusAt == 0 || now - unit.lastStatusAt >= 10000) refresh(unit);
+            }
             ui.postDelayed(this, 15000);
         }
     };
@@ -120,21 +130,30 @@ public final class MainActivity extends Activity {
         LocalAircon client;
         Diagnostics diagnostics;
         boolean busy, writing;
-        AirconFrame.Field queuedField;
-        int queuedValue;
+        boolean recovering;
+        int reachabilityFailures, recoveryAttempts;
+        long nextRecovery;
+        android.net.Network recoveryLan;
+        final LinkedHashMap<AirconFrame.Field, Integer> pending = new LinkedHashMap<>();
+        Runnable temperatureFlush;
         int horizontal = -1;
         String sensorId, sensorName;
         double sensorTemperature = Double.NaN;
         boolean readingSensor;
         int sensorReadGeneration;
         AirconFrame frame;
+        long lastStatusAt;
     }
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         prefs = getSharedPreferences("airco", MODE_PRIVATE);
+        try { appVersionCode = getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode(); }
+        catch (android.content.pm.PackageManager.NameNotFoundException failure) { throw new IllegalStateException(failure); }
         tapoDiagnostics = new Diagnostics(getString(R.string.app_version), prefs.getString("diagnostics.tapo", ""),
             log -> prefs.edit().putString("diagnostics.tapo", log).apply());
+        discoveryDiagnostics = new Diagnostics(getString(R.string.app_version), prefs.getString("diagnostics.wfrac", ""),
+            log -> prefs.edit().putString("diagnostics.wfrac", log).apply());
         String[] languageFiles;
         try { languageFiles = getAssets().list("languages"); }
         catch (IOException error) { languageFiles = new String[0]; }
@@ -142,6 +161,7 @@ public final class MainActivity extends Activity {
             name -> getAssets().open("languages/" + name), prefs.getString("app.language", "en"));
         pendingLanguage = saved == null ? translations.selected().code
             : saved.getString("pending.language", translations.selected().code);
+        appUpdates = new AppUpdates(this, prefs);
         operator = prefs.getString("operator", null);
         if (operator == null) {
             operator = UUID.randomUUID().toString();
@@ -175,6 +195,7 @@ public final class MainActivity extends Activity {
                 if (destroyed || units.get(id) != unit) return;
                 prefs.edit().putString(AirconStore.key(id, "diagnostics"), unit.diagnostics.snapshot()).apply();
             }));
+        unit.diagnostics.network(() -> LanScope.describe(this));
         configure(unit, store.get(id, "address"), store.connection(id));
         return unit;
     }
@@ -189,19 +210,25 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        foreground = true;
         ui.post(poll);
+        appUpdates.resume();
     }
 
     @Override protected void onPause() {
+        foreground = false;
+        appUpdates.pause();
         ui.removeCallbacks(poll);
         super.onPause();
     }
 
     @Override protected void onDestroy() {
         destroyed = true;
+        appUpdates.close();
         stopDiscovery();
         ui.removeCallbacksAndMessages(null);
         io.shutdownNow();
+        recoveryIo.shutdownNow();
         super.onDestroy();
     }
 
@@ -210,12 +237,25 @@ public final class MainActivity extends Activity {
         else super.onBackPressed();
     }
 
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        appUpdates.finishInstall(request, result);
+    }
+
+    String updateText(String key, Object... args) { return t(key, args); }
+    java.util.Locale updateLocale() { return translations.selected().locale; }
+
     private void configure(Unit unit, String address, AirconStore.Connection connection) {
         unit.address = address;
         unit.frame = null;
+        unit.lastStatusAt = 0;
         unit.busy = false;
+        unit.recovering = false;
+        unit.reachabilityFailures = unit.recoveryAttempts = 0;
+        unit.nextRecovery = 0;
+        unit.recoveryLan = null;
         unit.writing = false;
-        unit.queuedField = null;
+        clearPending(unit);
         unit.error = null;
         unit.commandError = null;
         unit.horizontal = -1;
@@ -223,19 +263,180 @@ public final class MainActivity extends Activity {
     }
 
     private void refresh(Unit unit) {
-        if (!unit.busy) submit(unit, null, 0);
+        if (!unit.busy && !unit.recovering && unit.pending.isEmpty() && !unit.client.throttled()) submit(unit, null, 0);
+    }
+
+    private void recoverAddress(Unit unit) {
+        AirconStore.Connection saved = store.connection(unit.id);
+        if (!foreground || unit.recovering || !saved.identified() || saved.scheme == null
+                || ("https".equals(saved.scheme) && saved.pin == null)) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now < unit.nextRecovery) return;
+        LanScope lan = LanScope.current(this);
+        if (lan == null) {
+            unit.nextRecovery = now + 120000;
+            unit.diagnostics.record("WF-RAC · IP recovery skipped · unsuitable LAN · " + LanScope.describe(this));
+            return;
+        }
+        if (!lan.network.equals(unit.recoveryLan)) {
+            unit.recoveryLan = lan.network;
+            unit.recoveryAttempts = 0;
+        }
+        if (unit.recoveryAttempts >= 3) return;
+        unit.recoveryAttempts++;
+        unit.nextRecovery = now + 120000;
+        unit.recovering = true;
+        unit.diagnostics.recovery();
+        unit.diagnostics.record("WF-RAC · Endpoint unavailable · IP recovery started · mDNS · "
+            + LanScope.describe(this));
+        LocalAircon previous = unit.client;
+        String oldAddress = unit.address;
+        startDiscovery();
+        ui.postDelayed(() -> {
+            if (destroyed || units.get(unit.id) != unit || unit.client != previous) {
+                stopRecoveryDiscovery();
+                return;
+            }
+            if (!foreground || !sameLan(lan)) {
+                finishRecovery(unit, previous, lan, null, null, null);
+                return;
+            }
+            java.util.LinkedHashSet<String> hosts = new java.util.LinkedHashSet<>();
+            discovered.forEach((service, host) -> {
+                if (matchesAnnouncement(service, saved)) hosts.add(host);
+            });
+            hosts.addAll(discovered.values());
+            java.util.Set<String> used = new java.util.HashSet<>();
+            for (Unit existing : units.values()) if (existing != unit) used.add(existing.address);
+            hosts.removeIf(host -> !lan.contains(host) || host.equals(oldAddress) || used.contains(host));
+            ArrayList<String> candidates = new ArrayList<>();
+            for (String host : hosts) if (candidates.size() < 5) candidates.add(host);
+            if (lan.network.equals(verifiedLan) && lan.contains(oldAddress)) {
+                for (String host : nearbyAddresses(oldAddress)) {
+                    if (lan.contains(host) && !used.contains(host) && !candidates.contains(host)) candidates.add(host);
+                }
+            } else {
+                unit.diagnostics.record("WF-RAC · Nearby addresses skipped · LAN not previously verified");
+            }
+            recoveryIo.execute(() -> {
+                for (String host : candidates) {
+                    LanScope active = LanScope.current(this);
+                    if (active == null || !active.network.equals(lan.network)
+                            || Thread.currentThread().isInterrupted() || previous.throttled()) break;
+                    if (!active.contains(host)) continue;
+                    unit.diagnostics.record("WF-RAC · Recovery candidate found · "
+                        + (hosts.contains(host) ? "mDNS" : "nearby address"));
+                    LocalAircon candidate = new LocalAircon(host, operator, saved, unit.diagnostics);
+                    candidate.recoveryNetwork(url -> (java.net.HttpURLConnection)
+                        lan.network.openConnection(url, java.net.Proxy.NO_PROXY));
+                    try {
+                        AirconFrame status = candidate.verify();
+                        candidate.recoveryNetwork(null);
+                        ui.post(() -> finishRecovery(unit, previous, lan, host, candidate, status));
+                        return;
+                    } catch (LocalAircon.RateLimited limited) {
+                        break;
+                    } catch (LocalAircon.LinkFailure failure) {
+                        unit.diagnostics.record("WF-RAC · Candidate rejected · " + failure.key);
+                    } catch (Exception failure) {
+                        unit.diagnostics.record("WF-RAC · Candidate unavailable · " + failure.getClass().getSimpleName());
+                    }
+                }
+                ui.post(() -> finishRecovery(unit, previous, lan, null, null, null));
+            });
+        }, 4000);
+    }
+
+    private boolean sameLan(LanScope original) {
+        LanScope current = LanScope.current(this);
+        return current != null && original.network.equals(current.network);
+    }
+
+    private static boolean matchesAnnouncement(String service, AirconStore.Connection known) {
+        String name = service.replaceAll("[^A-Fa-f0-9]", "").toLowerCase(java.util.Locale.ROOT);
+        return java.util.stream.Stream.of(known.mac, known.device).filter(java.util.Objects::nonNull)
+            .anyMatch(id -> name.endsWith(id.replace(":", "").toLowerCase(java.util.Locale.ROOT)));
+    }
+
+    static List<String> nearbyAddresses(String address) {
+        int dot = address.lastIndexOf('.');
+        int last = Integer.parseInt(address.substring(dot + 1));
+        List<String> nearby = new ArrayList<>();
+        for (int delta : new int[]{1, -1, 2, -2}) {
+            int candidate = last + delta;
+            if (candidate > 0 && candidate < 255) nearby.add(address.substring(0, dot + 1) + candidate);
+        }
+        return nearby;
+    }
+
+    private void finishRecovery(Unit unit, LocalAircon previous, LanScope lan, String address,
+                                LocalAircon candidate, AirconFrame status) {
+        if (destroyed) return;
+        if (units.get(unit.id) == unit && unit.client == previous) {
+            unit.recovering = false;
+            LanScope current = LanScope.current(this);
+            if (candidate != null && current != null && current.network.equals(lan.network)
+                    && current.contains(address) && matchingUnit(unit, address, candidate.connection()) == null
+                    && store.relocate(unit.id, unit.address, address, candidate.connection())) {
+                previous.cancel();
+                configure(unit, address, candidate.connection());
+                unit.client = candidate;
+                unit.frame = status;
+                updateEntrustEvidence(unit, status);
+                unit.lastStatusAt = android.os.SystemClock.elapsedRealtime();
+                verifiedLan = lan.network;
+                unit.diagnostics.record("WF-RAC · Identity verified · IP changed · status refreshed");
+            } else {
+                unit.diagnostics.record("WF-RAC · IP recovery unsuccessful");
+            }
+            update();
+        }
+        stopRecoveryDiscovery();
+    }
+
+    private void stopRecoveryDiscovery() {
+        if (!pairing && units.values().stream().noneMatch(unit -> unit.recovering)) stopDiscovery();
     }
 
     private void change(Unit unit, AirconFrame.Field field, int value) {
-        if (available(unit)) {
-            if (unit.busy) {
-                unit.queuedField = field;
-                unit.queuedValue = value;
-                update();
-            } else {
-                submit(unit, field, value);
-            }
+        if (!available(unit)) return;
+        unit.pending.remove(field);
+        unit.pending.put(field, value);
+        if (field == AirconFrame.Field.TEMPERATURE && unit.pending.size() == 1) {
+            if (unit.temperatureFlush != null) ui.removeCallbacks(unit.temperatureFlush);
+            unit.temperatureFlush = () -> {
+                unit.temperatureFlush = null;
+                if (!destroyed && units.get(unit.id) == unit) sendPending(unit);
+            };
+            ui.postDelayed(unit.temperatureFlush, 300);
+        } else {
+            if (unit.temperatureFlush != null) ui.removeCallbacks(unit.temperatureFlush);
+            unit.temperatureFlush = null;
+            sendPending(unit);
         }
+        update();
+    }
+
+    private void sendPending(Unit unit) {
+        if (unit.busy || unit.temperatureFlush != null || unit.pending.isEmpty()) return;
+        if (!available(unit)) {
+            clearPending(unit);
+            Toast.makeText(this, t("unit.offline_command"), Toast.LENGTH_LONG).show();
+            update();
+            return;
+        }
+        java.util.Iterator<java.util.Map.Entry<AirconFrame.Field, Integer>> queue = unit.pending.entrySet().iterator();
+        java.util.Map.Entry<AirconFrame.Field, Integer> next = queue.next();
+        AirconFrame.Field field = next.getKey();
+        int value = next.getValue();
+        queue.remove();
+        submit(unit, field, value);
+    }
+
+    private void clearPending(Unit unit) {
+        if (unit.temperatureFlush != null) ui.removeCallbacks(unit.temperatureFlush);
+        unit.temperatureFlush = null;
+        unit.pending.clear();
     }
 
     private void submit(Unit unit, AirconFrame.Field field, int value) {
@@ -246,11 +447,22 @@ public final class MainActivity extends Activity {
         io.execute(() -> {
             AirconFrame next = null;
             String error = null;
+            boolean uncertain = false;
+            boolean lostEndpoint = false;
+            boolean changedOwner = false;
+            LanScope before = LanScope.current(this);
             try {
                 next = field == null ? client.read() : client.apply(field, value);
             } catch (Exception problem) {
                 error = controlError(problem);
+                lostEndpoint = LocalAircon.lostEndpoint(problem);
+                changedOwner = problem instanceof LocalAircon.LinkFailure
+                    && "unit.changed_device".equals(((LocalAircon.LinkFailure) problem).key);
+                uncertain = !(problem instanceof LocalAircon.DeviceError || problem instanceof LocalAircon.WriteLocked);
             }
+            boolean stale = uncertain;
+            boolean lost = lostEndpoint;
+            boolean differentDevice = changedOwner;
             AirconFrame result = next;
             AirconStore.Connection connection = client.connection();
             String message = error;
@@ -259,26 +471,33 @@ public final class MainActivity extends Activity {
                 store.remember(unit.id, connection);
                 unit.busy = false;
                 unit.writing = false;
-                unit.error = field == null ? message : null;
+                if (field == null || result != null || stale) unit.error = message;
                 if (field != null) unit.commandError = message;
                 if (result != null) {
+                    unit.reachabilityFailures = unit.recoveryAttempts = 0;
+                    unit.nextRecovery = 0;
+                    LanScope after = LanScope.current(this);
+                    if (connection.identified() && before != null && after != null
+                            && before.network.equals(after.network) && after.contains(unit.address)) {
+                        verifiedLan = after.network;
+                    }
                     unit.frame = result;
+                    if (field == null || field == AirconFrame.Field.ENTRUST) updateEntrustEvidence(unit, result);
+                    unit.lastStatusAt = android.os.SystemClock.elapsedRealtime();
                     if (field == AirconFrame.Field.HORIZONTAL && message == null) unit.horizontal = value;
                 }
-                AirconFrame.Field queued = unit.queuedField;
-                unit.queuedField = null;
-                if (queued != null && result != null) {
-                    submit(unit, queued, unit.queuedValue);
-                    return;
-                }
-                if (queued != null) {
-                    Toast.makeText(this, t("unit.offline_command"), Toast.LENGTH_LONG).show();
+                if (differentDevice || (field == null && lost && ++unit.reachabilityFailures >= 2)) recoverAddress(unit);
+                if (field == null && !lost) unit.reachabilityFailures = 0;
+                if (!unit.pending.isEmpty() && result == null) {
+                    clearPending(unit);
+                    if (field == null) Toast.makeText(this, t("unit.offline_command"), Toast.LENGTH_LONG).show();
                 }
                 if (message != null && field != null) {
                     update();
                     if (page.equals(unit.id)) showCommandError(unit);
                     refresh(unit);
                 } else {
+                    sendPending(unit);
                     update();
                 }
             });
@@ -378,6 +597,10 @@ public final class MainActivity extends Activity {
         });
         updateLanguageRows(group);
         add(content, group, -1, -2);
+        gap(content, 8);
+        TextView updates = button(t("update.check"), 16, BLUE_CARD, NAVY);
+        updates.setOnClickListener(v -> appUpdates.check(true));
+        add(content, updates, -1, 48);
 
         gap(content, 12);
         add(content, label(t("log.title"), 15, true, BLUE_LINK), -1, -2);
@@ -392,6 +615,7 @@ public final class MainActivity extends Activity {
             .setPositiveButton(t("log.reset"), (dialog, which) -> {
                 for (Unit unit : units.values()) unit.diagnostics.clear();
                 tapoDiagnostics.clear();
+                discoveryDiagnostics.clear();
                 Toast.makeText(this, t("log.reset_done"), Toast.LENGTH_SHORT).show();
             }).show());
         add(content, reset, -1, 48);
@@ -499,6 +723,8 @@ public final class MainActivity extends Activity {
             }
             return message;
         }
+        if (error instanceof LocalAircon.RateLimited) return t("unit.rate_limited");
+        if (error instanceof LocalAircon.WriteLocked) return t("unit.write_locked", ((LocalAircon.WriteLocked) error).seconds);
         if (error instanceof LocalAircon.LinkFailure) return t(((LocalAircon.LinkFailure) error).key);
         if (error instanceof IllegalStateException) return t("unit.invalid_state");
         return t("unit.no_connection");
@@ -509,6 +735,11 @@ public final class MainActivity extends Activity {
         String time = java.time.OffsetDateTime.now().format(DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss XXX"));
         String lines = unit.diagnostics.snapshot();
         return t("log.unit_header", version, number) + "\n" + t("log.generated", time) + "\n\n"
+            + "Version code: " + appVersionCode + " · Android " + android.os.Build.VERSION.RELEASE
+            + " · API " + android.os.Build.VERSION.SDK_INT + "\n"
+            + "WF-RAC: " + (unit.client.profile().isEmpty() ? "—" : unit.client.profile())
+            + "\nCurrent status: " + (online(unit) ? "current" : unit.frame == null ? "unknown" : "stale")
+            + "\n" + unit.diagnostics.summary() + "\n\n"
             + (lines.isEmpty() ? t("log.empty") : lines) + "\n";
     }
 
@@ -528,7 +759,9 @@ public final class MainActivity extends Activity {
         for (Unit unit : units.values()) report.append(logText(unit, number++)).append('\n');
         String tapoEvents = tapoDiagnostics.snapshot();
         if (!tapoEvents.isEmpty()) report.append(t("tapo.title")).append('\n').append(tapoEvents).append('\n');
-        else if (units.isEmpty()) report.append(t("log.empty")).append('\n');
+        String discoveryEvents = discoveryDiagnostics.snapshot();
+        if (!discoveryEvents.isEmpty()) report.append(t("unit.verifying")).append('\n').append(discoveryEvents).append('\n');
+        if (units.isEmpty() && tapoEvents.isEmpty() && discoveryEvents.isEmpty()) report.append(t("log.empty")).append('\n');
         byte[] reportBytes = report.toString().getBytes(StandardCharsets.UTF_8);
         io.execute(() -> {
             Uri attachment = null;
@@ -709,7 +942,7 @@ public final class MainActivity extends Activity {
         card.setBackground(shape(BLUE_CARD, 20, 0));
 
         LinearLayout left = column();
-        AirconIcon icon = new AirconIcon(power(unit) && online(unit));
+        AirconIcon icon = new AirconIcon(power(unit));
         icon.setContentDescription(t("unit.open", unitName(unit)));
         icon.setFocusable(true);
         icon.setOnClickListener(v -> navigate(unit.id));
@@ -724,13 +957,12 @@ public final class MainActivity extends Activity {
 
         LinearLayout words = column();
         add(words, label(unitName(unit), 24, true, NAVY), -1, -2);
-        if (!online(unit)) {
-            add(words, label(connectionLabel(unit), 15, false, BLUE_LINK), -1, -2);
-        } else if (power(unit)) {
+        if (!online(unit)) add(words, label(connectionLabel(unit), 15, false, BLUE_LINK), -1, -2);
+        if (power(unit)) {
             add(words, label(modeLabel(mode(unit)), 17, false, BLUE_LINK), -1, -2);
             add(words, label(format(temperature(unit)), 19, true, NAVY), -1, -2);
         }
-        if (unit.writing || unit.queuedField != null) {
+        if (unit.writing || !unit.pending.isEmpty()) {
             addProgress(words, t("unit.sending"));
         } else if (online(unit)) {
             String status = unit.commandError == null ? t("unit.wifi") : t("unit.command_denied");
@@ -763,17 +995,19 @@ public final class MainActivity extends Activity {
         if (!online(unit)) {
             add(content, label(connectionLabel(unit), 15, false, BLUE_LINK), -1, -2);
             if (unit.error != null) {
+                if (unit.frame != null) add(content, label(unit.error, 14, false, BLUE_LINK), -1, -2);
                 TextView retry = button(t("unit.retry"), 15, BLUE_CARD, BLUE_LINK);
+                retry.setEnabled(!unit.client.throttled());
                 retry.setOnClickListener(v -> refresh(unit));
                 add(content, retry, -1, 44);
             }
             gap(content, 10);
         }
 
-        if (unit.writing || unit.queuedField != null || (unit.busy && !online(unit))) {
+        if (unit.writing || !unit.pending.isEmpty() || (unit.busy && unit.frame == null)) {
             LinearLayout status = column();
             status.setPadding(dp(7), 0, dp(7), dp(6));
-            addProgress(status, unit.writing || unit.queuedField != null
+            addProgress(status, unit.writing || !unit.pending.isEmpty()
                 ? t("unit.sending") : t("unit.connecting"));
             add(content, status, -1, -2);
         }
@@ -784,7 +1018,7 @@ public final class MainActivity extends Activity {
         gap(modePanel, 7);
         LinearLayout modes = row();
         String[] glyph = {"❄", "♨", "💧"};
-        int activeMode = online(unit) && power(unit) ? mode(unit) : -1;
+        int activeMode = power(unit) ? mode(unit) : -1;
         for (int i = 0; i < MODES.length; i++) {
             int value = MODES[i];
             boolean active = activeMode == value;
@@ -805,7 +1039,8 @@ public final class MainActivity extends Activity {
         LinearLayout tempPanel = detailPanel();
         add(tempPanel, label(t("temperature.title"), 20, true, NAVY), -1, -2);
         LinearLayout tempRow = row();
-        double actual = temperature(unit);
+        Integer pendingTemperature = unit.pending.get(AirconFrame.Field.TEMPERATURE);
+        double actual = pendingTemperature == null ? temperature(unit) : pendingTemperature;
         int target = Math.max(18, Math.min(30, (int) Math.round(actual)));
         TextView minus = button("−", 28, BLUE_CARD, NAVY);
         minus.setContentDescription(t("temperature.down"));
@@ -813,7 +1048,7 @@ public final class MainActivity extends Activity {
         minus.setOnClickListener(v -> change(unit, AirconFrame.Field.TEMPERATURE,
             Math.max(18, Math.min(30, (int) Math.ceil(actual) - 1))));
         add(tempRow, minus, 48, 47);
-        TextView degrees = label(online(unit) ? format(actual) : "—", 41, true, NAVY);
+        TextView degrees = label(unit.frame != null ? format(actual) : "—", 41, true, NAVY);
         degrees.setGravity(Gravity.CENTER);
         weight(tempRow, degrees);
         TextView plus = button("+", 28, BLUE_CARD, NAVY);
@@ -927,7 +1162,7 @@ public final class MainActivity extends Activity {
         LinearLayout fanHeader = row();
         weight(fanHeader, label(t("fan.speed"), 18, true, NAVY));
         int fan = fan(unit);
-        boolean automatic = online(unit) && fan == 0;
+        boolean automatic = unit.frame != null && fan == 0;
         TextView auto = button(t("fan.auto"), 15, automatic ? BLUE : 0xFFF8FAFF, NAVY);
         auto.setSelected(automatic);
         auto.setEnabled(controls);
@@ -949,8 +1184,8 @@ public final class MainActivity extends Activity {
         LinearLayout steps = row();
         for (int i = 1; i <= 4; i++) {
             final int speed = i;
-            TextView step = button(String.valueOf(i), 16, fan == i && online(unit) ? 0xFFD3E1F7 : BLUE_CARD, NAVY);
-            step.setSelected(fan == speed && online(unit));
+            TextView step = button(String.valueOf(i), 16, fan == i && unit.frame != null ? 0xFFD3E1F7 : BLUE_CARD, NAVY);
+            step.setSelected(fan == speed && unit.frame != null);
             step.setContentDescription(t("fan.level", i));
             step.setEnabled(controls);
             step.setOnClickListener(v -> change(unit, AirconFrame.Field.FAN, speed));
@@ -968,16 +1203,77 @@ public final class MainActivity extends Activity {
         speed.setOnClickListener(v -> switchFan());
         add(header, speed, 84, 37);
         add(panel, header, -1, 43);
-        int vertical = unit.frame == null ? -1 : unit.frame.vertical;
+        boolean automatic = unit.frame != null && entrustVerified(unit) && online(unit) && Boolean.TRUE.equals(unit.frame.entrust);
+        int vertical = unit.frame == null || automatic ? -1 : unit.frame.vertical;
         boolean reported = unit.frame != null && unit.client.knowsHorizontalPosition(unit.frame);
-        int horizontal = reported ? unit.frame.horizontal : unit.horizontal;
+        int horizontal = automatic ? -1 : reported ? unit.frame.horizontal : unit.horizontal;
         addDirection(panel, unit, t("direction.vertical"), AirconFrame.Field.VERTICAL, 4, vertical, controls);
         addDirection(panel, unit, t("direction.horizontal"), AirconFrame.Field.HORIZONTAL, 7, horizontal, controls);
-        if (unit.frame != null && !reported) {
+        if (unit.frame != null && !reported && !automatic) {
             String status = horizontal < 0 ? t("direction.unknown") : t("direction.last");
             add(panel, label(status, 12, false, BLUE_LINK), -1, -2);
         }
+        if (entrustVerified(unit)) addEntrust(panel, unit, controls);
         return panel;
+    }
+
+    private void updateEntrustEvidence(Unit unit, AirconFrame status) {
+        String profile = unit.client.capabilityProfile();
+        if (!profile.isEmpty() && Boolean.TRUE.equals(status.entrust) && !entrustVerified(unit)) {
+            prefs.edit().putString(AirconStore.key(unit.id, "entrust.profile"), profile).apply();
+            unit.diagnostics.record("WF-RAC · 3D Auto verified by active state with valid frame checksum");
+        }
+        unit.client.trustEntrust(entrustVerified(unit) ? profile : null);
+    }
+
+    private boolean entrustVerified(Unit unit) {
+        String profile = unit.client.capabilityProfile();
+        return !profile.isEmpty() && profile.equals(store.get(unit.id, "entrust.profile"));
+    }
+
+    private void addEntrust(LinearLayout panel, Unit unit, boolean controls) {
+        gap(panel, 8);
+        Boolean confirmed = online(unit) ? unit.frame.entrust : null;
+        boolean active = Boolean.TRUE.equals(confirmed);
+        LinearLayout row = row();
+        View icon = new AirflowIcon();
+        add(row, icon, 44, 44);
+        weight(row, label(t("direction.entrust"), 16, true, NAVY));
+        TextView action = button(t(confirmed == null ? "direction.entrust_unknown" : active
+            ? "direction.entrust_on" : "direction.entrust_off"), 14, active ? BLUE_CARD : 0xFFF8FAFF, BLUE_LINK);
+        action.setSelected(active);
+        action.setContentDescription(t("direction.entrust") + " · " + action.getText());
+        action.setEnabled(controls && confirmed != null && (active || LocalAircon.entrustCanStart(unit.frame)));
+        action.setOnClickListener(v -> change(unit, AirconFrame.Field.ENTRUST, active ? 0 : 1));
+        add(row, action, -2, 44);
+        add(panel, row, -1, -2);
+        add(panel, label(t("direction.entrust_help"), 12, false, BLUE_LINK), -1, -2);
+    }
+
+    private final class AirflowIcon extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        AirflowIcon() { super(MainActivity.this); setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            canvas.save();
+            canvas.scale(getWidth() / 44f, getHeight() / 44f);
+            paint.setColor(BLUE_LINK);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.7f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            canvas.drawRoundRect(10, 7, 34, 17, 3, 3, paint);
+            for (int i = -1; i <= 1; i++) {
+                float end = 22 + i * 13;
+                android.graphics.Path arrow = new android.graphics.Path();
+                arrow.moveTo(22 + i * 6, 21);
+                arrow.quadTo(22 + i * 7, 28, end, 35);
+                arrow.moveTo(end - 4, 33);
+                arrow.lineTo(end, 35);
+                arrow.lineTo(end + 1, 31);
+                canvas.drawPath(arrow, paint);
+            }
+            canvas.restore();
+        }
     }
 
     private void addDirection(LinearLayout panel, Unit unit, String name, AirconFrame.Field field,
@@ -1459,10 +1755,16 @@ public final class MainActivity extends Activity {
         add(form, status, -1, -2);
         ScrollView formScroll = new ScrollView(this);
         formScroll.addView(form);
+        LocalAircon[] activeProbe = new LocalAircon[1];
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(t(unit == null ? "unit.add" : "unit.edit"))
             .setView(formScroll).setNegativeButton(t("common.cancel"), null)
             .setPositiveButton(t("common.save"), null).create();
-        dialog.setOnDismissListener(d -> stopDiscovery());
+        pairing = true;
+        dialog.setOnDismissListener(d -> {
+            pairing = false;
+            stopRecoveryDiscovery();
+            if (activeProbe[0] != null) activeProbe[0].cancel();
+        });
         dialog.show();
         View save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         save.setOnClickListener(v -> {
@@ -1491,26 +1793,39 @@ public final class MainActivity extends Activity {
             AirconStore.Connection expected = unit == null
                 ? new AirconStore.Connection(null, null, null) : store.connection(unit.id);
             Diagnostics probeLog = new Diagnostics(getString(R.string.app_version), "", log -> {});
+            probeLog.network(() -> LanScope.describe(this));
             LocalAircon probe = new LocalAircon(ip, operator, expected, probeLog);
+            activeProbe[0] = probe;
             io.execute(() -> {
                 AirconFrame frame = null;
                 Exception failure = null;
-                try { frame = probe.read(); }
+                try { frame = probe.verify(); }
                 catch (Exception problem) { failure = problem; }
                 AirconFrame verified = frame;
                 Exception failed = failure;
                 AirconStore.Connection connection = probe.connection();
                 ui.post(() -> {
-                    if (destroyed || !dialog.isShowing()) return;
+                    if (destroyed) return;
+                    if (!dialog.isShowing()) {
+                        discoveryDiagnostics.appendTrace(probeLog.snapshot());
+                        discoveryDiagnostics.record("WF-RAC · Verification cancelled");
+                        return;
+                    }
+                    activeProbe[0] = null;
                     status.removeAllViews();
                     if (failed != null) {
+                        discoveryDiagnostics.appendTrace(probeLog.snapshot());
                         add(status, label(controlError(failed), 14, false, BLUE_LINK), -1, -2);
                     } else {
                         Unit conflict = matchingUnit(unit, ip, connection);
                         if (conflict != null) {
+                            discoveryDiagnostics.appendTrace(probeLog.snapshot());
+                            discoveryDiagnostics.record("WF-RAC · Verification rejected · module already paired");
                             address.setError(t("unit.duplicate_module", unitName(conflict)));
                         } else if (unit != null && store.connection(unit.id).identified()
                                 && !store.connection(unit.id).sameModule(connection)) {
+                            discoveryDiagnostics.appendTrace(probeLog.snapshot());
+                            discoveryDiagnostics.record("WF-RAC · Verification rejected · module identity changed");
                             address.setError(t("unit.changed_device"));
                         } else {
                             String id = unit == null ? UUID.randomUUID().toString() : unit.id;
@@ -1522,8 +1837,11 @@ public final class MainActivity extends Activity {
                             }
                             saved.name = enteredName;
                             saved.frame = verified;
+                            saved.lastStatusAt = android.os.SystemClock.elapsedRealtime();
+                            probe.keepVerificationLog(saved.diagnostics);
+                            saved.client = probe;
+                            updateEntrustEvidence(saved, verified);
                             units.put(id, saved);
-                            saved.diagnostics.record("WF-RAC · Connection verified");
                             dialog.dismiss();
                             update();
                             return;
@@ -1585,9 +1903,15 @@ public final class MainActivity extends Activity {
             }
         };
         try {
+            android.net.wifi.WifiManager wifi = getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
+            if (wifi != null && android.os.Build.VERSION.SDK_INT <= 33) {
+                multicast = wifi.createMulticastLock("iziairco:discovery");
+                multicast.setReferenceCounted(false);
+                multicast.acquire();
+            }
             nsd.discoverServices("_beaver._tcp.", NsdManager.PROTOCOL_DNS_SD, discovery);
         } catch (IllegalArgumentException | IllegalStateException | SecurityException error) {
-            discovery = null;
+            stopDiscovery();
         }
     }
 
@@ -1625,6 +1949,10 @@ public final class MainActivity extends Activity {
     }
 
     private void stopDiscovery() {
+        if (multicast != null) {
+            if (multicast.isHeld()) multicast.release();
+            multicast = null;
+        }
         if (discovery == null) return;
         NsdManager.DiscoveryListener previous = discovery;
         discovery = null;
@@ -1642,12 +1970,12 @@ public final class MainActivity extends Activity {
             new int[][] {{android.R.attr.state_checked}, {}},
             new int[] {BLUE, 0xFFA7B3C5}));
         toggle.setContentDescription(t("unit.power", unitName(unit)));
-        boolean isOn = online(unit) && power(unit);
+        boolean isOn = power(unit);
         toggle.setChecked(isOn);
         toggle.setEnabled(available(unit));
         toggle.setOnCheckedChangeListener((button, checked) -> change(unit, AirconFrame.Field.POWER, checked ? 1 : 0));
         add(control, toggle, 50, -1);
-        TextView state = label(online(unit) ? (isOn ? t("common.on") : t("common.off")) : "—", 15, true, NAVY);
+        TextView state = label(unit.frame != null ? (isOn ? t("common.on") : t("common.off")) : "—", 15, true, NAVY);
         state.setPadding(dp(6), 0, 0, 0);
         state.setGravity(Gravity.CENTER_VERTICAL);
         state.setOnClickListener(v -> { if (toggle.isEnabled()) toggle.toggle(); });
@@ -1696,7 +2024,7 @@ public final class MainActivity extends Activity {
             .setMessage(unit.commandError).setPositiveButton(t("common.close"), null).show();
     }
 
-    private boolean available(Unit unit) { return online(unit) && !unit.writing && unit.queuedField == null; }
+    private boolean available(Unit unit) { return online(unit) && !unit.recovering && !unit.client.throttled() && !unit.writing; }
     private boolean online(Unit unit) { return unit.frame != null && unit.error == null; }
     private boolean power(Unit unit) { return unit.frame != null && unit.frame.on; }
     private int mode(Unit unit) { return unit.frame == null ? -1 : unit.frame.mode; }
@@ -1705,16 +2033,18 @@ public final class MainActivity extends Activity {
         return unit.frame == null ? 18 : unit.frame.setpoint;
     }
     private double indoor(Unit unit) {
-        if (!online(unit)) return Double.NaN;
+        if (unit.frame == null) return Double.NaN;
         return Temperatures.indoor(unit.frame.indoor);
     }
     private double outdoor(Unit unit) {
-        if (!online(unit)) return Double.NaN;
+        if (unit.frame == null) return Double.NaN;
         return Temperatures.outdoor(unit.frame.outdoor);
     }
     private String connectionLabel(Unit unit) {
+        if (unit.recovering) return t("unit.recovering");
+        if (unit.frame != null && unit.error != null) return t("unit.stale");
         if (unit.busy || unit.error == null) return t("common.connecting");
-        return OVERVIEW.equals(page) ? t("common.offline") : t("unit.no_connection_hint");
+        return OVERVIEW.equals(page) ? t("common.offline") : unit.error;
     }
     private String modeLabel(int mode) {
         switch (mode) {

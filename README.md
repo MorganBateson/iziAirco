@@ -32,7 +32,7 @@ The app uses the local WF-RAC interface. Older modules may require a free local 
 
 ## Version and source code
 
-The version and release date appear at the bottom of the home screen according to the original documentation; tapping them opens the [repository](https://github.com/MorganBateson/iziAirco). Version 0.4.1 preserves forward slashes in Base64 commands in outgoing JSON. [AirLAN](https://github.com/erdtsieck/airlan#development) documents that WF-RAC modules may reject requests with escaped forward slashes.
+The version and release date appear at the bottom of the home screen according to the original documentation; tapping them opens the [repository](https://github.com/MorganBateson/iziAirco). Version 0.4.1 preserves forward slashes in Base64 commands in outgoing JSON.
 
 ## Connection logs
 

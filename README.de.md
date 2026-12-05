@@ -28,7 +28,7 @@ Die App verwendet die lokale WF-RAC-Schnittstelle. Ältere Module benötigen mö
 
 ## Version und Quellcode
 
-Laut ursprünglicher Dokumentation werden Version und Veröffentlichungsdatum unten auf dem Startbildschirm angezeigt; ein Antippen öffnet das Repository. Seit Version 0.4.1 bleiben Schrägstriche in Base64-Befehlen im ausgehenden JSON unverändert. [AirLAN](https://github.com/erdtsieck/airlan#development) beschreibt, dass WF-RAC-Module Anfragen mit maskierten Schrägstrichen ablehnen können.
+Laut ursprünglicher Dokumentation werden Version und Veröffentlichungsdatum unten auf dem Startbildschirm angezeigt; ein Antippen öffnet das Repository. Seit Version 0.4.1 bleiben Schrägstriche in Base64-Befehlen im ausgehenden JSON unverändert.
 
 ## Verbindungsprotokoll
 

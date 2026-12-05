@@ -5,7 +5,7 @@ import java.util.Arrays;
 final class AirconFrame {
     static final int COOL = 8, HEAT = 16, DRY = 4;
     private static final int[] FAN_CODES = {7, 0, 1, 2, 6};
-    enum Field { POWER, MODE, TEMPERATURE, FAN, VERTICAL, HORIZONTAL }
+    enum Field { POWER, MODE, TEMPERATURE, FAN, VERTICAL, HORIZONTAL, ENTRUST }
 
     private final byte[] state;
     final int model;
@@ -16,6 +16,7 @@ final class AirconFrame {
     final int vertical, horizontal;
     final int indoor;
     final int outdoor;
+    final Boolean entrust;
 
     AirconFrame(byte[] frame) {
         if (frame.length < 42) throw new IllegalArgumentException("Onvolledig aircobericht");
@@ -40,6 +41,9 @@ final class AirconFrame {
         vertical = (state[2] & 0xC0) == 0x40 ? 0 : upDown <= 0x30 ? upDown / 16 + 1 : -1;
         int leftRight = state[11] & 0x1F;
         horizontal = (state[12] & 3) == 1 ? 0 : leftRight <= 6 ? leftRight + 1 : -1;
+        int flags = state[12] & 0x0C;
+        entrust = u(state[12]) != 1 && (flags == 0 || flags == 4) && verifiedReceive(frame, receive)
+            ? Boolean.valueOf(flags == 4) : null;
         int inside = u(frame[receive + 5]);
         int outside = -1;
         for (int i = receive + 19; i < receive + 19 + 4 * segments; i += 4) {
@@ -76,6 +80,9 @@ final class AirconFrame {
                 block[12] = (byte) (8 | (value == 0 ? 3 : 2));
                 block[11] = (byte) (16 | Math.max(0, value - 1));
                 break;
+            case ENTRUST:
+                block[12] = (byte) (8 | (value == 1 ? 4 : 0));
+                break;
         }
         return combine(block, blankBlock());
     }
@@ -106,8 +113,11 @@ final class AirconFrame {
         receive[3] = (byte) FAN_CODES[nextFan];
         receive[4] = (byte) nextTemperature;
 
+        boolean automatic = field == Field.ENTRUST ? value == 1
+            : field != Field.VERTICAL && field != Field.HORIZONTAL && (state[12] & 0x0C) == 4
+                && !(field == Field.MODE && value != mode);
         int nextVertical = field == Field.VERTICAL ? value : vertical;
-        if (nextVertical >= 0) {
+        if (nextVertical >= 0 && field != Field.ENTRUST && !automatic) {
             command[2] |= (byte) (nextVertical == 0 ? 0xC0 : 0x80);
             if (nextVertical == 0) receive[2] |= 0x40;
             int angle = Math.max(0, nextVertical - 1) * 16;
@@ -115,16 +125,15 @@ final class AirconFrame {
             receive[3] |= (byte) angle;
         }
         int nextHorizontal = field == Field.HORIZONTAL ? value : currentHorizontal;
-        if (nextHorizontal >= 0) {
+        if (nextHorizontal >= 0 && field != Field.ENTRUST && !automatic) {
             int angle = Math.max(0, nextHorizontal - 1);
             command[11] |= (byte) (16 | angle);
             command[12] |= (byte) (nextHorizontal == 0 ? 3 : 2);
             if (nextHorizontal == 0) receive[12] |= 1;
             else receive[11] |= (byte) angle;
         }
-        boolean entrust = field != Field.VERTICAL && field != Field.HORIZONTAL && (state[12] & 0x0C) == 4;
-        command[12] |= entrust ? 12 : 8;
-        if (entrust) receive[12] |= 4;
+        command[12] |= automatic ? 12 : 8;
+        if (automatic) receive[12] |= 4;
         command[8] |= state[8] & 8;
         receive[8] |= state[8] & 8;
         if (model == 1) {
@@ -148,6 +157,7 @@ final class AirconFrame {
             case FAN: valid = value >= 0 && value <= 4; break;
             case VERTICAL: valid = value >= 0 && value <= 4; break;
             case HORIZONTAL: valid = value >= 0 && value <= 7; break;
+            case ENTRUST: valid = value == 0 || value == 1; break;
             default: valid = false;
         }
         if (!valid) throw new IllegalArgumentException("Ongeldige airco-instelling.");
@@ -175,8 +185,24 @@ final class AirconFrame {
     }
 
     static int crc16(byte[] data, int length) {
+        return crc16(data, 0, length);
+    }
+
+    private static boolean verifiedReceive(byte[] frame, int receive) {
+        if (crc16(frame, receive - 2) != littleEndian(frame, receive - 2)) return false;
+        int crcOffset = frame.length - 2;
+        int received = littleEndian(frame, crcOffset);
+        return received == crc16(frame, receive, crcOffset)
+            || (receive == 25 && received == crc16(frame, 23, crcOffset - 2));
+    }
+
+    private static int littleEndian(byte[] frame, int start) {
+        return u(frame[start]) | (u(frame[start + 1]) << 8);
+    }
+
+    private static int crc16(byte[] data, int start, int end) {
         int crc = 65535;
-        for (int i = 0; i < length; i++) {
+        for (int i = start; i < end; i++) {
             crc ^= u(data[i]) << 8;
             for (int bit = 0; bit < 8; bit++) {
                 crc = ((crc << 1) ^ ((crc & 32768) != 0 ? 4129 : 0)) & 65535;

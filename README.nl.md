@@ -26,7 +26,7 @@ De app gebruikt de lokale WF-RAC-interface. Oudere modules kunnen bij de eerste 
 
 Onderaan het startscherm staan het versienummer en de releasedatum. Tik daarop om [MorganBateson/iziAirco](https://github.com/MorganBateson/iziAirco) te openen.
 
-Versie 0.4.1 laat de schuine strepen in Base64-opdrachten intact in de uitgaande JSON. [AirLAN beschrijft](https://github.com/erdtsieck/airlan#development) dat WF-RAC-modules verzoeken met een escape voor een schuine streep kunnen weigeren.
+Versie 0.4.1 laat de schuine strepen in Base64-opdrachten intact in de uitgaande JSON.
 
 ## Verbindingslog
 

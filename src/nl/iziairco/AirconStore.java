@@ -23,12 +23,17 @@ final class AirconStore {
     }
 
     static final class Connection {
-        final String device, mac, pin;
+        final String device, mac, pin, scheme;
 
         Connection(String device, String mac, String pin) {
+            this(device, mac, pin, null);
+        }
+
+        Connection(String device, String mac, String pin, String scheme) {
             this.device = device;
             this.mac = mac;
             this.pin = pin;
+            this.scheme = pin != null || "https".equals(scheme) ? "https" : "http".equals(scheme) ? "http" : null;
         }
 
         boolean sameModule(Connection other) {
@@ -92,7 +97,7 @@ final class AirconStore {
     }
 
     Connection connection(String id) {
-        return new Connection(get(id, "device"), get(id, "mac"), get(id, "tls"));
+        return new Connection(get(id, "device"), get(id, "mac"), get(id, "tls"), get(id, "scheme"));
     }
 
     void save(String id, String name, String address, Connection connection) {
@@ -107,11 +112,21 @@ final class AirconStore {
         prefs.edit().putString(key(id, "name"), name).apply();
     }
 
+    boolean relocate(String id, String oldAddress, String newAddress, Connection verified) {
+        Connection previous = connection(id);
+        if (!java.util.Objects.equals(oldAddress, get(id, "address")) || !previous.sameModule(verified)
+                || !java.util.Objects.equals(previous.pin, verified.pin)
+                || !java.util.Objects.equals(previous.scheme, verified.scheme)) return false;
+        prefs.edit().putString(key(id, "address"), newAddress).apply();
+        return true;
+    }
+
     void remember(String id, Connection connection) {
         Connection previous = connection(id);
         if (!java.util.Objects.equals(previous.device, connection.device)
                 || !java.util.Objects.equals(previous.mac, connection.mac)
-                || !java.util.Objects.equals(previous.pin, connection.pin)) {
+                || !java.util.Objects.equals(previous.pin, connection.pin)
+                || !java.util.Objects.equals(previous.scheme, connection.scheme)) {
             putConnection(prefs.edit(), id, connection).apply();
         }
     }
@@ -119,7 +134,8 @@ final class AirconStore {
     private SharedPreferences.Editor putConnection(SharedPreferences.Editor edit, String id, Connection connection) {
         return edit.putString(key(id, "device"), connection.device)
             .putString(key(id, "mac"), connection.mac)
-            .putString(key(id, "tls"), connection.pin);
+            .putString(key(id, "tls"), connection.pin)
+            .putString(key(id, "scheme"), connection.scheme);
     }
 
     void remove(String id) {

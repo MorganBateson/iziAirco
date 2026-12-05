@@ -13,6 +13,9 @@ final class Diagnostics {
     private final Consumer<String> save;
     private final String appVersion;
     private long lastRoutineStatus;
+    private java.util.function.Supplier<String> network;
+    private OffsetDateTime period = OffsetDateTime.now(), lastSuccess;
+    private long attempts, successes, duration, limited, timeouts, recoveries;
 
     Diagnostics(String appVersion, String saved, Consumer<String> save) {
         this.appVersion = appVersion;
@@ -27,9 +30,19 @@ final class Diagnostics {
         save.accept(String.join("\n", entries));
     }
 
+    synchronized void appendTrace(String trace) {
+        for (String line : trace.split("\n")) {
+            if (!line.isEmpty()) append(line);
+        }
+        save.accept(String.join("\n", entries));
+    }
+
     synchronized void clear() {
         entries.clear();
         lastRoutineStatus = 0;
+        attempts = successes = duration = limited = timeouts = recoveries = 0;
+        period = OffsetDateTime.now();
+        lastSuccess = null;
         save.accept("");
     }
 
@@ -41,6 +54,31 @@ final class Diagnostics {
     }
 
     synchronized String snapshot() { return String.join("\n", entries); }
+
+    synchronized void network(java.util.function.Supplier<String> source) { network = source; }
+
+    synchronized String networkAtStart() { return network == null ? "unknown" : network.get(); }
+
+    synchronized void request(boolean success, boolean rateLimited, boolean timeout, long millis) {
+        attempts++;
+        if (success) {
+            successes++;
+            duration += millis;
+            lastSuccess = OffsetDateTime.now();
+        }
+        if (rateLimited) limited++;
+        if (timeout) timeouts++;
+    }
+
+    synchronized void recovery() { recoveries++; }
+
+    synchronized String summary() {
+        return "Measurements since " + period.format(TIMESTAMP)
+            + "\nRequests: " + attempts + " · successful: " + successes + " · failed: " + (attempts - successes)
+            + "\nMean successful request: " + (successes == 0 ? "—" : duration / successes + " ms")
+            + " · HTTP 429: " + limited + " · timeouts: " + timeouts + " · IP recovery attempts: " + recoveries
+            + "\nLast successful request: " + (lastSuccess == null ? "—" : lastSuccess.format(TIMESTAMP));
+    }
 
     synchronized String export(int unitNumber) {
         return "iziAirco " + appVersion + " — verbindingslog airco " + unitNumber
