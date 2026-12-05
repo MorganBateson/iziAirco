@@ -212,7 +212,13 @@
     "airflow.requested": "Requested: %1$s",
     "airflow.verifying": "Verifying requested setting: %1$s",
     "airflow.confirmed": "Confirmed: %1$s",
-    "transport.recommend_verified": "Recommended: HTTPS, the verified connection in this test."
+    "transport.recommend_verified": "Recommended: HTTPS, the verified connection in this test.",
+    "command.queued": "Change pending…",
+    "command.verifying": "Verifying change…",
+    "command.cooldown": "Waiting for the module’s request limit…",
+    "command.unconfirmed": "The air conditioner did not confirm the requested change.",
+    "command.waiting_status": "Waiting for current status…",
+    "log.version_code": "Version code: %1$d"
   },
   "order": 1
 }

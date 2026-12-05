@@ -212,7 +212,13 @@
     "airflow.requested": "Aangevraagd: %1$s",
     "airflow.verifying": "Aangevraagde instelling verifiëren: %1$s",
     "airflow.confirmed": "Bevestigd: %1$s",
-    "transport.recommend_verified": "Aanbevolen: HTTPS, de geverifieerde verbinding in deze test."
+    "transport.recommend_verified": "Aanbevolen: HTTPS, de geverifieerde verbinding in deze test.",
+    "command.queued": "Wijziging in wachtrij…",
+    "command.verifying": "Wijziging verifiëren…",
+    "command.cooldown": "Wachten tot de verzoeklimiet voorbij is…",
+    "command.unconfirmed": "De airco heeft de aangevraagde wijziging niet bevestigd.",
+    "command.waiting_status": "Wachten op actuele status…",
+    "log.version_code": "Versiecode: %1$d"
   },
   "order": 2
 }

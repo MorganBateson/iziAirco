@@ -99,15 +99,21 @@ final class UpdateSource {
         return selected;
     }
 
+    private static final Pattern CANDIDATE = Pattern.compile("(.+) RC([1-9][0-9]{0,8})");
+
     static int compare(String first, String second) {
-        Matcher a = VERSION.matcher(first), b = VERSION.matcher(second);
+        Matcher firstCandidate = CANDIDATE.matcher(first), secondCandidate = CANDIDATE.matcher(second);
+        int aRank = firstCandidate.matches() ? Integer.parseInt(firstCandidate.group(2)) : Integer.MAX_VALUE;
+        int bRank = secondCandidate.matches() ? Integer.parseInt(secondCandidate.group(2)) : Integer.MAX_VALUE;
+        Matcher a = VERSION.matcher(aRank == Integer.MAX_VALUE ? first : firstCandidate.group(1));
+        Matcher b = VERSION.matcher(bRank == Integer.MAX_VALUE ? second : secondCandidate.group(1));
         if (!a.matches() || !b.matches()) throw new IllegalArgumentException("Invalid stable version");
         String[] x = a.group(1).split("\\."), y = b.group(1).split("\\.");
         for (int i = 0; i < 3; i++) {
             int order = Integer.compare(Integer.parseInt(x[i]), Integer.parseInt(y[i]));
             if (order != 0) return order;
         }
-        return 0;
+        return Integer.compare(aRank, bRank);
     }
 
     static boolean safeUrl(URL url) {

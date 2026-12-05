@@ -57,7 +57,7 @@ final class LocalAircon {
     private String scheme;
     private String proposedPin;
     private boolean registered;
-    private boolean v2;
+    private volatile boolean v2;
     private String firmwareSummary = "";
     private Boolean negotiatedFormat;
     private int accountCount = -1;
@@ -67,7 +67,6 @@ final class LocalAircon {
     private long requestTimestamp;
     private long identityCheckedAt;
     private long lastStatusMillis;
-    private Runnable verifyingWrite;
     private long writeLockedUntil;
     private int uncheckedRefusal = -1;
     private ConnectionFactory recoveryNetwork;
@@ -137,6 +136,10 @@ final class LocalAircon {
         destination.appendTrace(diagnostics.snapshot());
         diagnostics = destination;
     }
+
+    boolean canCombine() { return v2; }
+
+    long cooldownRemaining() { return Math.max(0, blockedUntil() - SystemClock.elapsedRealtime()); }
 
     boolean throttled() {
         return SystemClock.elapsedRealtime() < blockedUntil();
@@ -249,67 +252,45 @@ final class LocalAircon {
     }
 
     AirconFrame apply(AirconFrame.Field field, int value, Runnable verifying) throws Exception {
-        String setting = setting(field, value);
-        diagnostics.record("WF-RAC · Command requested · " + setting);
+        return apply(java.util.Collections.singletonMap(field, value), verifying);
+    }
+
+    AirconFrame apply(java.util.Map<AirconFrame.Field, Integer> settings, Runnable verifying) throws Exception {
+        diagnostics.record("WF-RAC · Command requested · " + settings);
         try {
-            AirconFrame result = run(() -> {
-                verifyingWrite = verifying;
-                try { return sendCommand(field, value); }
-                finally { verifyingWrite = null; }
-            });
-            if (result.horizontal > 0) horizontalReadbackSeen = true;
-            if (field == AirconFrame.Field.HORIZONTAL) requestedHorizontal = value;
-            diagnostics.record(matches(result, field, value)
-                ? "WF-RAC · Requested state confirmed · " + setting
-                : "WF-RAC · Requested state not confirmed · " + setting);
+            AirconFrame result = run(() -> sendCommand(settings, verifying));
+            diagnostics.record("WF-RAC · Desired state confirmed · " + settings);
             return result;
         } catch (Exception error) {
-            diagnostics.record("WF-RAC · " + (error instanceof Unconfirmed ? "Requested state not confirmed"
+            diagnostics.record("WF-RAC · " + (error instanceof Unconfirmed ? "Desired state not confirmed"
                 : error instanceof DeviceError ? "Command refused by module" : "Command stopped")
                 + " · " + errorName(error));
             throw error;
         }
     }
 
-    private AirconFrame sendCommand(AirconFrame.Field field, int value) throws Exception {
-        AirconFrame fresh = null;
-        if (deviceId == null) fresh = readStatus();
+    private AirconFrame sendCommand(java.util.Map<AirconFrame.Field, Integer> settings, Runnable verifying) throws Exception {
+        AirconFrame current = null;
+        if (deviceId == null) current = readStatus();
         else if (!("https".equals(scheme) && connection().pin != null
                 && SystemClock.elapsedRealtime() - identityCheckedAt < 30000)) checkIdentity();
-        AirconFrame entrustStatus = field == AirconFrame.Field.ENTRUST
-            ? (fresh == null ? readStatus() : fresh) : null;
-        if (entrustStatus != null) checkEntrust(entrustStatus, value);
+        if (current == null && (v2 || settings.containsKey(AirconFrame.Field.ENTRUST))) current = readStatus();
+        Integer entrust = settings.get(AirconFrame.Field.ENTRUST);
+        if (entrust != null) checkEntrust(current, entrust);
         checkWriteLock();
-        boolean justRegistered = !v2 && !registered;
-        if (justRegistered || (!registered && negotiatedFormat != null)) registerWithFallback();
+        if (settings.size() > 1 && !v2) throw new SeparateCommands();
+        if ((!v2 || negotiatedFormat != null) && !registered) registerWithFallback();
+        if (settings.size() > 1 && !v2) throw new SeparateCommands();
 
         try {
-            return write(field, value, entrustStatus);
+            return write(settings, current, verifying);
         } catch (DeviceError error) {
             if (error.isPossibleWriteLock()) uncheckedRefusal = error.code;
-            if (field == AirconFrame.Field.ENTRUST) {
-                if (error.isFormatRefusal() || error.code == 2) {
-                    registered = false;
-                    negotiatedFormat = error.isFormatRefusal() ? !v2 : null;
-                    if (negotiatedFormat != null) v2 = negotiatedFormat;
-                }
-                throw error;
+            if (error.isFormatRefusal() || error.code == 2) {
+                registered = false;
+                if (error.isFormatRefusal()) v2 = !v2;
+                negotiatedFormat = v2;
             }
-            if (error.isFormatRefusal()) {
-                // A definite protocol refusal means the command was not applied.
-                register(!v2);
-            } else if (error.code == 2 && !justRegistered) {
-                registerWithFallback();
-            } else {
-                if (error.code == 2) registered = false;
-                throw error;
-            }
-        }
-        try {
-            return write(field, value, null);
-        } catch (DeviceError error) {
-            if (error.isPossibleWriteLock()) uncheckedRefusal = error.code;
-            if (error.code == 2) registered = false;
             throw error;
         }
     }
@@ -317,19 +298,6 @@ final class LocalAircon {
     private void checkIdentity() throws Exception {
         confirmedIdentity(request("getDeviceInfo", new JSONObject(), false), connection());
         identityCheckedAt = SystemClock.elapsedRealtime();
-    }
-
-    private static String setting(AirconFrame.Field field, int value) {
-        switch (field) {
-            case POWER: return value == 0 ? "Uitschakelen" : "Inschakelen";
-            case MODE: return value == AirconFrame.COOL ? "Koelen" : value == AirconFrame.HEAT ? "Verwarmen" : "Ontvochtigen";
-            case TEMPERATURE: return "Temperatuur " + value + " °C";
-            case FAN: return "Ventilator " + (value == 0 ? "Auto" : value);
-            case VERTICAL: return "Verticaal " + (value == 0 ? "zwenken" : value);
-            case HORIZONTAL: return "Horizontaal " + (value == 0 ? "zwenken" : value);
-            case ENTRUST: return "3D Auto " + (value == 1 ? "on" : "off");
-            default: throw new IllegalArgumentException();
-        }
     }
 
     boolean knowsHorizontalPosition(AirconFrame frame) {
@@ -355,44 +323,58 @@ final class LocalAircon {
         return error.getClass().getSimpleName();
     }
 
-    private AirconFrame write(AirconFrame.Field field, int value, AirconFrame current) throws Exception {
-        if (current == null && (v2 || field == AirconFrame.Field.ENTRUST)) current = readStatus();
+    private AirconFrame write(java.util.Map<AirconFrame.Field, Integer> settings,
+                              AirconFrame current, Runnable verifying) throws Exception {
         checkWriteLock();
-        if (field == AirconFrame.Field.ENTRUST) checkEntrust(current, value);
         byte[] command;
-        if (!v2) {
-            command = AirconFrame.encode(field, value);
-        } else {
-            // Some modules always report horizontal auto. Reuse an accepted request
-            // when sending a full command, so adjusting temperature does not reset it.
+        if (v2) {
+            if (current == null) current = readStatus();
+            checkWriteLock();
             int horizontal = knowsHorizontalPosition(current) || requestedHorizontal < 0
                 ? current.horizontal : requestedHorizontal;
-            command = current.encodeFull(field, value, horizontal);
+            command = current.encodeFull(settings, horizontal);
+        } else {
+            java.util.Map.Entry<AirconFrame.Field, Integer> setting = settings.entrySet().iterator().next();
+            command = AirconFrame.encode(setting.getKey(), setting.getValue());
         }
-        diagnostics.record(v2 ? "Opdrachtframe: volledige status · model " + current.model
-            : "Opdrachtframe: alleen gewijzigde instelling");
+        diagnostics.record(v2 ? "WF-RAC · Full command frame · model " + current.model
+            : "WF-RAC · Single-setting command frame");
         JSONObject body = new JSONObject().put("airconId", deviceId)
             .put("airconStat", Base64.encodeToString(command, Base64.NO_WRAP));
         JSONObject contents;
         try {
             contents = request("setAirconStat", body, v2);
         } catch (UncertainWrite error) {
-            if (field == AirconFrame.Field.ENTRUST) return verifyEntrust(value);
-            throw error;
+            return verifySettings(settings, verifying, null);
         }
         observeWriteLock(contents);
-        if (field == AirconFrame.Field.ENTRUST) return verifyEntrust(value);
-        return decode(contents);
+        Integer horizontal = settings.get(AirconFrame.Field.HORIZONTAL);
+        if (horizontal != null) requestedHorizontal = horizontal;
+        AirconFrame observed = null;
+        try { observed = decode(contents); }
+        catch (Exception invalidFrame) {
+            diagnostics.record("WF-RAC · Command reply had no usable status frame");
+        }
+        if (!settings.containsKey(AirconFrame.Field.ENTRUST) && matchesAll(observed, settings)) return observed;
+        return verifySettings(settings, verifying, observed);
     }
 
-    private AirconFrame verifyEntrust(int value) throws Unconfirmed {
-        diagnostics.record("WF-RAC · Status verification started · " + setting(AirconFrame.Field.ENTRUST, value));
-        if (verifyingWrite != null) verifyingWrite.run();
-        AirconFrame last = null;
+    private boolean matchesAll(AirconFrame frame, java.util.Map<AirconFrame.Field, Integer> settings) {
+        if (frame == null || !frame.verifiedStatus) return false;
+        if (frame.horizontal > 0) horizontalReadbackSeen = true;
+        return settings.entrySet().stream().allMatch(entry -> matches(frame, entry.getKey(), entry.getValue()));
+    }
+
+    private AirconFrame verifySettings(java.util.Map<AirconFrame.Field, Integer> settings,
+                                       Runnable verifying, AirconFrame observed) throws Unconfirmed {
+        diagnostics.record("WF-RAC · Status verification started · " + settings);
+        verifying.run();
+        AirconFrame last = observed != null && observed.verifiedStatus ? observed : null;
         for (int attempt = 0; attempt < 3; attempt++) {
             try {
-                last = readStatus();
-                if (matches(last, AirconFrame.Field.ENTRUST, value)) return last;
+                AirconFrame fresh = readStatus();
+                if (fresh.verifiedStatus) last = fresh;
+                if (matchesAll(fresh, settings)) return fresh;
             } catch (Exception error) {
                 diagnostics.record("WF-RAC · Status verification read stopped · " + errorName(error));
                 if (error instanceof RateLimited || error instanceof LinkFailure || lostEndpoint(error)
@@ -599,7 +581,7 @@ final class LocalAircon {
                 throw new LinkFailure("unit.tls_error", error);
             }
             if (write && sent && !(error instanceof DeviceError) && !(error instanceof LinkFailure)
-                    && (status == 200 || (status < 0 && error instanceof java.net.SocketTimeoutException))) {
+                    && (status == 200 || status >= 500 || (status < 0 && error instanceof IOException))) {
                 diagnostics.record("WF-RAC · " + (error instanceof java.net.SocketTimeoutException
                     ? "Timeout while processing command response" : "Invalid command response") + " · outcome uncertain");
                 throw new UncertainWrite(error);
@@ -651,6 +633,10 @@ final class LocalAircon {
                 || message.contains("wrong version number");
         }
         return plaintext;
+    }
+
+    static final class SeparateCommands extends IOException {
+        private static final long serialVersionUID = 1L;
     }
 
     static final class Unconfirmed extends IOException {

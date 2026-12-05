@@ -68,6 +68,14 @@ final class AirconFrame {
         outdoorQuiet = ambiguousQuiet ? null : quiet;
     }
 
+    boolean sameDisplay(AirconFrame other) {
+        return other != null && on == other.on && mode == other.mode && setpoint == other.setpoint
+            && fan == other.fan && vertical == other.vertical && horizontal == other.horizontal
+            && indoor == other.indoor && outdoor == other.outdoor && verifiedStatus == other.verifiedStatus
+            && java.util.Objects.equals(entrust, other.entrust)
+            && java.util.Objects.equals(outdoorQuiet, other.outdoorQuiet);
+    }
+
     static byte[] encode(Field field, int value) {
         validate(field, value);
         byte[] block = blankBlock();
@@ -106,11 +114,16 @@ final class AirconFrame {
     }
 
     byte[] encodeFull(Field field, int value, int currentHorizontal) {
-        validate(field, value);
-        int nextMode = field == Field.MODE ? value : mode;
-        int nextFan = field == Field.FAN ? value : fan;
-        int nextTemperature = field == Field.TEMPERATURE ? value * 2 : (int) (setpoint * 2);
-        boolean nextPower = field == Field.POWER ? value == 1 : on;
+        return encodeFull(java.util.Collections.singletonMap(field, value), currentHorizontal);
+    }
+
+    byte[] encodeFull(java.util.Map<Field, Integer> settings, int currentHorizontal) {
+        settings.forEach(AirconFrame::validate);
+        int nextMode = settings.getOrDefault(Field.MODE, mode);
+        int nextFan = settings.getOrDefault(Field.FAN, fan);
+        int nextTemperature = settings.containsKey(Field.TEMPERATURE)
+            ? settings.get(Field.TEMPERATURE) * 2 : (int) (setpoint * 2);
+        boolean nextPower = settings.getOrDefault(Field.POWER, on ? 1 : 0) == 1;
         if (nextFan < 0 || nextTemperature == 0
                 || (nextMode != 0 && nextMode != COOL && nextMode != HEAT && nextMode != DRY && nextMode != 12)) {
             throw new IllegalStateException("De module gaf geen bruikbare instellingen voor de opdracht.");
@@ -126,19 +139,20 @@ final class AirconFrame {
         receive[3] = (byte) FAN_CODES[nextFan];
         receive[4] = (byte) nextTemperature;
 
-        boolean automatic = field == Field.ENTRUST ? value == 1
-            : field != Field.VERTICAL && field != Field.HORIZONTAL && (state[12] & 0x0C) == 4
-                && !(field == Field.MODE && value != mode);
-        int nextVertical = field == Field.VERTICAL ? value : vertical;
-        if (nextVertical >= 0 && field != Field.ENTRUST && !automatic) {
+        boolean entrustCommand = settings.containsKey(Field.ENTRUST);
+        boolean automatic = entrustCommand ? settings.get(Field.ENTRUST) == 1
+            : !settings.containsKey(Field.VERTICAL) && !settings.containsKey(Field.HORIZONTAL)
+                && (state[12] & 0x0C) == 4 && nextMode == mode;
+        int nextVertical = settings.getOrDefault(Field.VERTICAL, vertical);
+        if (nextVertical >= 0 && !entrustCommand && !automatic) {
             command[2] |= (byte) (nextVertical == 0 ? 0xC0 : 0x80);
             if (nextVertical == 0) receive[2] |= 0x40;
             int angle = Math.max(0, nextVertical - 1) * 16;
             command[3] |= (byte) (0x80 | angle);
             receive[3] |= (byte) angle;
         }
-        int nextHorizontal = field == Field.HORIZONTAL ? value : currentHorizontal;
-        if (nextHorizontal >= 0 && field != Field.ENTRUST && !automatic) {
+        int nextHorizontal = settings.getOrDefault(Field.HORIZONTAL, currentHorizontal);
+        if (nextHorizontal >= 0 && !entrustCommand && !automatic) {
             int angle = Math.max(0, nextHorizontal - 1);
             command[11] |= (byte) (16 | angle);
             command[12] |= (byte) (nextHorizontal == 0 ? 3 : 2);

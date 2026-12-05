@@ -212,7 +212,13 @@
     "airflow.requested": "Angefordert: %1$s",
     "airflow.verifying": "Angeforderte Einstellung wird geprüft: %1$s",
     "airflow.confirmed": "Bestätigt: %1$s",
-    "transport.recommend_verified": "Empfehlung: HTTPS, die in diesem Test bestätigte Verbindung."
+    "transport.recommend_verified": "Empfehlung: HTTPS, die in diesem Test bestätigte Verbindung.",
+    "command.queued": "Änderung vorgemerkt…",
+    "command.verifying": "Änderung wird überprüft…",
+    "command.cooldown": "Warte auf das Ende des Anfragelimits…",
+    "command.unconfirmed": "Das Klimagerät hat die angeforderte Änderung nicht bestätigt.",
+    "command.waiting_status": "Warte auf den aktuellen Status…",
+    "log.version_code": "Versionscode: %1$d"
   },
   "order": 3
 }

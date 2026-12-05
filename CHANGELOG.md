@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.15 RC1 · 2026-12-05
+
+- Show requested control changes immediately while keeping confirmation separate.
+- Buffer changes per unit for two seconds, discard changes with no net effect, and combine temperature and fan settings in compatible full frames.
+- Verify ambiguous write outcomes by reading status, and preserve newer selections while an earlier command finishes.
+- Skip detail redraws when a background read leaves the displayed state unchanged.
+- Display candidate versions in the app and logs while continuing to check stable releases.
+
 ## 0.4.14 · 2026-12-05 · release candidate 2
 
 - Always show 3D Auto and offer explicit on and off controls, including when support is unknown.

@@ -212,7 +212,13 @@
     "airflow.requested": "要求：%1$s",
     "airflow.verifying": "要求した設定を確認中：%1$s",
     "airflow.confirmed": "確認済み：%1$s",
-    "transport.recommend_verified": "推奨：このテストで確認できたHTTPS接続。"
+    "transport.recommend_verified": "推奨：このテストで確認できたHTTPS接続。",
+    "command.queued": "変更を送信待ち…",
+    "command.verifying": "変更を確認中…",
+    "command.cooldown": "機器の待機時間が終わるのを待っています…",
+    "command.unconfirmed": "エアコンで要求した変更を確認できませんでした。",
+    "command.waiting_status": "現在の状態を取得待ち…",
+    "log.version_code": "バージョンコード：%1$d"
   },
   "order": 4
 }
