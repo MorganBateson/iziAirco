@@ -4,7 +4,14 @@ set -euo pipefail
 cd "$(dirname "$0")"
 : "${ANDROID_JAR:?Pad naar platforms/android-35/android.jar}"
 : "${ANDROID_BUILD_TOOLS:?Pad naar build-tools/35.0.0}"
-output="${1:-out/iziAirco.apk}"
+unsigned=false
+if [[ "${1:-}" == "--unsigned" ]]; then
+    unsigned=true
+    shift
+fi
+default_output=out/iziAirco.apk
+if "$unsigned"; then default_output=out/iziAirco-unsigned.apk; fi
+output="${1:-$default_output}"
 rm -rf out/classes out/dex out/generated
 mkdir -p out/classes out/dex out/generated "$(dirname "$output")"
 rm -f out/classes.jar out/resources.zip out/unsigned.apk out/aligned.apk
@@ -22,6 +29,11 @@ jar_path="$PWD/out/classes.jar"
 "$ANDROID_BUILD_TOOLS/d8" --min-api 29 --lib "$ANDROID_JAR" --output out/dex "$jar_path"
 (cd out/dex && zip -q -0 ../unsigned.apk classes.dex)
 "$ANDROID_BUILD_TOOLS/zipalign" -f -p 4 out/unsigned.apk out/aligned.apk
+
+if "$unsigned"; then
+    cp out/aligned.apk "$output"
+    exit 0
+fi
 
 if [[ -n "${AIRCO_SIGNING_KEY:-}" ]]; then
     signing_key="$AIRCO_SIGNING_KEY"

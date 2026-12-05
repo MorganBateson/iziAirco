@@ -24,16 +24,27 @@ final class AirconStore {
 
     static final class Connection {
         final String device, mac, pin, scheme;
+        final boolean preferHttp;
 
         Connection(String device, String mac, String pin) {
             this(device, mac, pin, null);
         }
 
         Connection(String device, String mac, String pin, String scheme) {
+            this(device, mac, pin, scheme, false);
+        }
+
+        Connection(String device, String mac, String pin, String scheme, boolean preferHttp) {
             this.device = device;
             this.mac = mac;
             this.pin = pin;
-            this.scheme = pin != null || "https".equals(scheme) ? "https" : "http".equals(scheme) ? "http" : null;
+            this.preferHttp = preferHttp;
+            this.scheme = "http".equals(scheme) && (preferHttp || pin == null) ? "http"
+                : pin != null || "https".equals(scheme) ? "https" : null;
+        }
+
+        Connection transport(String value, boolean preferHttp) {
+            return new Connection(device, mac, pin, value, preferHttp);
         }
 
         boolean sameModule(Connection other) {
@@ -97,7 +108,7 @@ final class AirconStore {
     }
 
     Connection connection(String id) {
-        return new Connection(get(id, "device"), get(id, "mac"), get(id, "tls"), get(id, "scheme"));
+        return new Connection(get(id, "device"), get(id, "mac"), get(id, "tls"), get(id, "scheme"), prefs.getBoolean(key(id, "prefer.http"), false));
     }
 
     void save(String id, String name, String address, Connection connection) {
@@ -116,7 +127,8 @@ final class AirconStore {
         Connection previous = connection(id);
         if (!java.util.Objects.equals(oldAddress, get(id, "address")) || !previous.sameModule(verified)
                 || !java.util.Objects.equals(previous.pin, verified.pin)
-                || !java.util.Objects.equals(previous.scheme, verified.scheme)) return false;
+                || !java.util.Objects.equals(previous.scheme, verified.scheme)
+                || previous.preferHttp != verified.preferHttp) return false;
         prefs.edit().putString(key(id, "address"), newAddress).apply();
         return true;
     }
@@ -126,7 +138,8 @@ final class AirconStore {
         if (!java.util.Objects.equals(previous.device, connection.device)
                 || !java.util.Objects.equals(previous.mac, connection.mac)
                 || !java.util.Objects.equals(previous.pin, connection.pin)
-                || !java.util.Objects.equals(previous.scheme, connection.scheme)) {
+                || !java.util.Objects.equals(previous.scheme, connection.scheme)
+                || previous.preferHttp != connection.preferHttp) {
             putConnection(prefs.edit(), id, connection).apply();
         }
     }
@@ -135,7 +148,8 @@ final class AirconStore {
         return edit.putString(key(id, "device"), connection.device)
             .putString(key(id, "mac"), connection.mac)
             .putString(key(id, "tls"), connection.pin)
-            .putString(key(id, "scheme"), connection.scheme);
+            .putString(key(id, "scheme"), connection.scheme)
+            .putBoolean(key(id, "prefer.http"), connection.preferHttp);
     }
 
     void remove(String id) {

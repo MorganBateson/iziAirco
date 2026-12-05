@@ -16,6 +16,7 @@ final class Diagnostics {
     private java.util.function.Supplier<String> network;
     private OffsetDateTime period = OffsetDateTime.now(), lastSuccess;
     private long attempts, successes, duration, limited, timeouts, recoveries;
+    private final long[] transportDuration = new long[2], transportSuccesses = new long[2];
 
     Diagnostics(String appVersion, String saved, Consumer<String> save) {
         this.appVersion = appVersion;
@@ -41,6 +42,8 @@ final class Diagnostics {
         entries.clear();
         lastRoutineStatus = 0;
         attempts = successes = duration = limited = timeouts = recoveries = 0;
+        java.util.Arrays.fill(transportDuration, 0);
+        java.util.Arrays.fill(transportSuccesses, 0);
         period = OffsetDateTime.now();
         lastSuccess = null;
         save.accept("");
@@ -68,6 +71,18 @@ final class Diagnostics {
         }
         if (rateLimited) limited++;
         if (timeout) timeouts++;
+    }
+
+    synchronized void statusTiming(String scheme, long millis) {
+        int transport = "https".equals(scheme) ? 0 : 1;
+        transportDuration[transport] += millis;
+        transportSuccesses[transport]++;
+    }
+
+    synchronized Long meanStatusMillis(String scheme) {
+        if (scheme == null) return null;
+        int transport = "https".equals(scheme) ? 0 : 1;
+        return transportSuccesses[transport] == 0 ? null : transportDuration[transport] / transportSuccesses[transport];
     }
 
     synchronized void recovery() { recoveries++; }
