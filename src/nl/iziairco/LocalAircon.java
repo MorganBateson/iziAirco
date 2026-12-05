@@ -87,7 +87,7 @@ final class LocalAircon {
     void recoveryNetwork(ConnectionFactory source) { recoveryNetwork = source; }
     String profile() { return profile; }
     long lastStatusMillis() { return lastStatusMillis; }
-    boolean hasTlsCertificate() { return expected.pin != null || proposedPin != null; }
+    boolean sawSecureEndpoint() { return deviceId != null || expected.pin != null || proposedPin != null; }
     String capabilityProfile() { return capabilityProfile; }
 
     static boolean lostEndpoint(Throwable error) {

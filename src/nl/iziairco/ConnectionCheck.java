@@ -102,8 +102,7 @@ final class ConnectionCheck {
 
     private boolean legacyPlaintext(Exception failure) {
         LocalAircon client = active;
-        return expected.pin == null && client != null && !client.connection().identified()
-            && !client.hasTlsCertificate() && LocalAircon.plaintextResponse(failure);
+        return client != null && !client.sawSecureEndpoint() && LocalAircon.plaintextResponse(failure);
     }
 
     private Verified sample(AirconStore.Connection reference, Sample sample) {

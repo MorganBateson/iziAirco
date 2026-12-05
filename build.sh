@@ -27,7 +27,9 @@ fi
 jar_path="$PWD/out/classes.jar"
 (cd out/classes && zip -q -r "$jar_path" .)
 "$ANDROID_BUILD_TOOLS/d8" --min-api 29 --lib "$ANDROID_JAR" --output out/dex "$jar_path"
-(cd out/dex && zip -q -0 ../unsigned.apk classes.dex)
+# Use a fixed ZIP timestamp to reproduce the unsigned APK.
+TZ=UTC0 touch -t 200001010000 out/dex/classes.dex
+(cd out/dex && TZ=UTC0 zip -X -q -0 ../unsigned.apk classes.dex)
 "$ANDROID_BUILD_TOOLS/zipalign" -f -p 4 out/unsigned.apk out/aligned.apk
 
 if "$unsigned"; then
