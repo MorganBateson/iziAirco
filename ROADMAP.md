@@ -4,15 +4,15 @@ Controleer deze agenda bij elke ontwikkelopdracht. Bewaar de vaste ID’s en wer
 
 | ID | Onderwerp | Prioriteit | Status | Versie |
 | --- | --- | --- | --- | --- |
-| IZ-001 | Automatisch IP-herstel | Absolute voorrang | Wacht op praktijktest | 0.4.13 |
-| IZ-002 | Automatische app-updates | Hoog | Wacht op praktijktest | 0.4.13 |
+| IZ-001 | Automatisch IP-herstel | Absolute voorrang | Gepubliceerd | 0.4.13 |
+| IZ-002 | Automatische app-updates | Hoog | Gepubliceerd | 0.4.13 |
 | IZ-003 | Demo-airco | Hoog | Gepland | — |
 | IZ-004 | Tijdschema’s | Hoog | Gepland | — |
 | IZ-005 | Uitstel van geplande acties bij onbereikbaarheid | Hoog | Gepland | — |
 | IZ-006 | Handmatige acties boven geplande acties | Hoog | Gepland | — |
 | IZ-007 | Zichtbare netwerk- en bereikbaarheidsstatus | Hoog | Gepland | — |
-| IZ-008 | Uitgebreidere verbindingslogs | Hoog | Wacht op praktijktest | 0.4.13 |
-| IZ-009 | 3D Auto | Ondersteuning onderzoeken en implementeren | Wacht op praktijktest | 0.4.13 |
+| IZ-008 | Uitgebreidere verbindingslogs | Hoog | Gepubliceerd | 0.4.13 |
+| IZ-009 | 3D Auto | Ondersteuning onderzoeken en implementeren | Gepubliceerd | 0.4.13 |
 | IZ-010 | Zelfstandige fake-WF-RAC-testmodule | Hoog | Gepland | — |
 
 - **IZ-001.** Herstel een opgeslagen adres via lokale detectie, gevolgd door identiteits- en certificaatcontrole. Een Android-emulator met nagebootste mDNS-kandidaat bevestigde de nieuwe adresopslag en het behoud van de gekoppelde unit en sensorverwijzing. Praktijktest op wifi met een echte DHCP-adreswijziging en meerdere gekoppelde modules.
