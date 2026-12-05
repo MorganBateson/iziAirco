@@ -70,7 +70,7 @@ final class LocalAircon {
     private int uncheckedRefusal = -1;
     private ConnectionFactory recoveryNetwork;
     private volatile String profile = "";
-    private volatile String capabilityProfile = "", verifiedEntrust;
+    private volatile String capabilityProfile = "";
 
     LocalAircon(String address, String operator, AirconStore.Connection expected, Diagnostics diagnostics) {
         this.address = address;
@@ -85,7 +85,6 @@ final class LocalAircon {
     void recoveryNetwork(ConnectionFactory source) { recoveryNetwork = source; }
     String profile() { return profile; }
     String capabilityProfile() { return capabilityProfile; }
-    void trustEntrust(String profile) { verifiedEntrust = profile; }
 
     static boolean lostEndpoint(Throwable error) {
         return error instanceof java.net.ConnectException || error instanceof java.net.NoRouteToHostException
@@ -363,7 +362,7 @@ final class LocalAircon {
     }
 
     private void checkEntrust(AirconFrame current, int value) throws LinkFailure {
-        if (!capabilityProfile.equals(verifiedEntrust) || current.entrust == null || value == 1 && !entrustCanStart(current)) {
+        if (((v2 || value == 1) && !current.verifiedStatus) || (value == 1 && !entrustCanStart(current))) {
             throw new LinkFailure("direction.entrust_unavailable");
         }
     }

@@ -17,6 +17,8 @@ final class AirconFrame {
     final int indoor;
     final int outdoor;
     final Boolean entrust;
+    final Boolean outdoorQuiet;
+    final boolean verifiedStatus;
 
     AirconFrame(byte[] frame) {
         if (frame.length < 42) throw new IllegalArgumentException("Onvolledig aircobericht");
@@ -42,17 +44,28 @@ final class AirconFrame {
         int leftRight = state[11] & 0x1F;
         horizontal = (state[12] & 3) == 1 ? 0 : leftRight <= 6 ? leftRight + 1 : -1;
         int flags = state[12] & 0x0C;
-        entrust = u(state[12]) != 1 && (flags == 0 || flags == 4) && verifiedReceive(frame, receive)
+        int checkedThrough = checkedReceiveEnd(frame, receive);
+        verifiedStatus = checkedThrough != 0;
+        entrust = u(state[12]) != 1 && (flags == 0 || flags == 4) && verifiedStatus
             ? Boolean.valueOf(flags == 4) : null;
         int inside = u(frame[receive + 5]);
         int outside = -1;
+        Boolean quiet = null;
+        boolean ambiguousQuiet = false;
         for (int i = receive + 19; i < receive + 19 + 4 * segments; i += 4) {
+            if (u(frame[i]) == 0xDD && i + 3 < checkedThrough && u(frame[i + 1]) == 0x80
+                    && (u(frame[i + 2]) == 0 || u(frame[i + 2]) == 0x20) && frame[i + 3] == 0) {
+                boolean candidate = frame[i + 2] != 0;
+                ambiguousQuiet |= quiet != null && quiet != candidate;
+                quiet = candidate;
+            }
             if (u(frame[i]) != 128) continue;
             if (u(frame[i + 1]) == 16) outside = u(frame[i + 2]);
             if (u(frame[i + 1]) == 32) inside = u(frame[i + 2]);
         }
         indoor = inside;
         outdoor = outside;
+        outdoorQuiet = ambiguousQuiet ? null : quiet;
     }
 
     static byte[] encode(Field field, int value) {
@@ -188,12 +201,12 @@ final class AirconFrame {
         return crc16(data, 0, length);
     }
 
-    private static boolean verifiedReceive(byte[] frame, int receive) {
-        if (crc16(frame, receive - 2) != littleEndian(frame, receive - 2)) return false;
+    private static int checkedReceiveEnd(byte[] frame, int receive) {
+        if (crc16(frame, receive - 2) != littleEndian(frame, receive - 2)) return 0;
         int crcOffset = frame.length - 2;
         int received = littleEndian(frame, crcOffset);
-        return received == crc16(frame, receive, crcOffset)
-            || (receive == 25 && received == crc16(frame, 23, crcOffset - 2));
+        if (received == crc16(frame, receive, crcOffset)) return crcOffset;
+        return receive == 25 && received == crc16(frame, 23, crcOffset - 2) ? crcOffset - 2 : 0;
     }
 
     private static int littleEndian(byte[] frame, int start) {

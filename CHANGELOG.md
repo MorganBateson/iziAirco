@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.14 · 2026-12-05 · test build
+
+- Always show 3D Auto and offer explicit on and off controls, including when support is unknown.
+- Always show the outdoor quiet-mode status. Use the air conditioner's remote to change quiet mode on models where iziAirco cannot safely send a command.
+
 ## 0.4.13 · 2026-12-05 · test build
 
 - Recover a known WF-RAC module's IP address after verifying its identity and existing TLS pin.

@@ -142,6 +142,8 @@ public final class MainActivity extends Activity {
         boolean readingSensor;
         int sensorReadGeneration;
         AirconFrame frame;
+        Boolean lastEntrust, lastOutdoorQuiet;
+        String airflowProfile;
         long lastStatusAt;
     }
 
@@ -382,7 +384,7 @@ public final class MainActivity extends Activity {
                 configure(unit, address, candidate.connection());
                 unit.client = candidate;
                 unit.frame = status;
-                updateEntrustEvidence(unit, status);
+                rememberAirflow(unit, status);
                 unit.lastStatusAt = android.os.SystemClock.elapsedRealtime();
                 verifiedLan = lan.network;
                 unit.diagnostics.record("WF-RAC · Identity verified · IP changed · status refreshed");
@@ -482,7 +484,7 @@ public final class MainActivity extends Activity {
                         verifiedLan = after.network;
                     }
                     unit.frame = result;
-                    if (field == null || field == AirconFrame.Field.ENTRUST) updateEntrustEvidence(unit, result);
+                    rememberAirflow(unit, result);
                     unit.lastStatusAt = android.os.SystemClock.elapsedRealtime();
                     if (field == AirconFrame.Field.HORIZONTAL && message == null) unit.horizontal = value;
                 }
@@ -1071,6 +1073,8 @@ public final class MainActivity extends Activity {
 
         add(content, fanControls(unit, controls), -1, -2);
         gap(content, 10);
+        add(content, additionalAirflowControls(unit), -1, -2);
+        gap(content, 10);
 
         LinearLayout readings = detailPanel();
         LinearLayout readingsRow = row();
@@ -1203,7 +1207,7 @@ public final class MainActivity extends Activity {
         speed.setOnClickListener(v -> switchFan());
         add(header, speed, 84, 37);
         add(panel, header, -1, 43);
-        boolean automatic = unit.frame != null && entrustVerified(unit) && online(unit) && Boolean.TRUE.equals(unit.frame.entrust);
+        boolean automatic = Boolean.TRUE.equals(confirmedEntrust(unit));
         int vertical = unit.frame == null || automatic ? -1 : unit.frame.vertical;
         boolean reported = unit.frame != null && unit.client.knowsHorizontalPosition(unit.frame);
         int horizontal = automatic ? -1 : reported ? unit.frame.horizontal : unit.horizontal;
@@ -1213,17 +1217,21 @@ public final class MainActivity extends Activity {
             String status = horizontal < 0 ? t("direction.unknown") : t("direction.last");
             add(panel, label(status, 12, false, BLUE_LINK), -1, -2);
         }
-        if (entrustVerified(unit)) addEntrust(panel, unit, controls);
         return panel;
     }
 
-    private void updateEntrustEvidence(Unit unit, AirconFrame status) {
+    private void rememberAirflow(Unit unit, AirconFrame status) {
         String profile = unit.client.capabilityProfile();
+        if (!profile.isEmpty() && !profile.equals(unit.airflowProfile)) {
+            unit.airflowProfile = profile;
+            unit.lastEntrust = unit.lastOutdoorQuiet = null;
+        }
         if (!profile.isEmpty() && Boolean.TRUE.equals(status.entrust) && !entrustVerified(unit)) {
             prefs.edit().putString(AirconStore.key(unit.id, "entrust.profile"), profile).apply();
             unit.diagnostics.record("WF-RAC · 3D Auto verified by active state with valid frame checksum");
         }
-        unit.client.trustEntrust(entrustVerified(unit) ? profile : null);
+        if (entrustVerified(unit) && status.entrust != null) unit.lastEntrust = status.entrust;
+        if (status.outdoorQuiet != null) unit.lastOutdoorQuiet = status.outdoorQuiet;
     }
 
     private boolean entrustVerified(Unit unit) {
@@ -1231,9 +1239,12 @@ public final class MainActivity extends Activity {
         return !profile.isEmpty() && profile.equals(store.get(unit.id, "entrust.profile"));
     }
 
-    private void addEntrust(LinearLayout panel, Unit unit, boolean controls) {
-        gap(panel, 8);
-        Boolean confirmed = online(unit) ? unit.frame.entrust : null;
+    private Boolean confirmedEntrust(Unit unit) {
+        return online(unit) && entrustVerified(unit) ? unit.frame.entrust : null;
+    }
+
+    private void addEntrust(LinearLayout panel, Unit unit) {
+        Boolean confirmed = confirmedEntrust(unit);
         boolean active = Boolean.TRUE.equals(confirmed);
         LinearLayout row = row();
         View icon = new AirflowIcon();
@@ -1243,11 +1254,107 @@ public final class MainActivity extends Activity {
             ? "direction.entrust_on" : "direction.entrust_off"), 14, active ? BLUE_CARD : 0xFFF8FAFF, BLUE_LINK);
         action.setSelected(active);
         action.setContentDescription(t("direction.entrust") + " · " + action.getText());
-        action.setEnabled(controls && confirmed != null && (active || LocalAircon.entrustCanStart(unit.frame)));
-        action.setOnClickListener(v -> change(unit, AirconFrame.Field.ENTRUST, active ? 0 : 1));
+        action.setOnClickListener(v -> showEntrustChoices(unit));
         add(row, action, -2, 44);
         add(panel, row, -1, -2);
         add(panel, label(t("direction.entrust_help"), 12, false, BLUE_LINK), -1, -2);
+    }
+
+    private void showEntrustChoices(Unit unit) {
+        Boolean confirmed = confirmedEntrust(unit);
+        String detail = t("direction.entrust_help") + "\n\n"
+            + t("airflow.current", airflowState(confirmed));
+        if (confirmed == null && unit.lastEntrust != null) {
+            detail += "\n" + t("airflow.last_confirmed", airflowState(unit.lastEntrust));
+        }
+        if (!available(unit)) detail += "\n\n" + t("airflow.connect_first");
+        else if (!LocalAircon.entrustCanStart(unit.frame)) detail += "\n\n" + t("direction.entrust_mode");
+        AlertDialog choices = new AlertDialog.Builder(this).setTitle(t("direction.entrust"))
+            .setMessage(detail).setNeutralButton(t("common.close"), null)
+            .setPositiveButton(t("airflow.enable"), (dialog, button) -> commandEntrust(unit, 1))
+            .setNegativeButton(t("airflow.disable"), (dialog, button) -> commandEntrust(unit, 0)).show();
+        choices.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(available(unit) && LocalAircon.entrustCanStart(unit.frame));
+        choices.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(available(unit));
+    }
+
+    private void commandEntrust(Unit unit, int value) {
+        if (available(unit)) change(unit, AirconFrame.Field.ENTRUST, value);
+        else Toast.makeText(this, t("airflow.connect_first"), Toast.LENGTH_SHORT).show();
+    }
+
+    private String airflowState(Boolean active) {
+        return t(active == null ? "direction.entrust_unknown" : active
+            ? "direction.entrust_on" : "direction.entrust_off");
+    }
+
+    private View additionalAirflowControls(Unit unit) {
+        LinearLayout panel = detailPanel();
+        addEntrust(panel, unit);
+        gap(panel, 8);
+        Boolean confirmed = online(unit) ? unit.frame.outdoorQuiet : null;
+        LinearLayout row = row();
+        add(row, new QuietIcon(confirmed), 44, 44);
+        weight(row, label(t("quiet.title"), 16, true, NAVY));
+        TextView status = button(quietState(confirmed), 13,
+            Boolean.TRUE.equals(confirmed) ? BLUE_CARD : 0xFFF8FAFF, BLUE_LINK);
+        status.setContentDescription(t("quiet.title") + " · " + status.getText());
+        status.setOnClickListener(v -> showOutdoorQuiet(unit));
+        add(row, status, -2, 44);
+        add(panel, row, -1, -2);
+        return panel;
+    }
+
+    private String quietState(Boolean active) {
+        return active == null ? airflowState(null) : t(active ? "quiet.active" : "quiet.normal");
+    }
+
+    private void showOutdoorQuiet(Unit unit) {
+        Boolean confirmed = online(unit) ? unit.frame.outdoorQuiet : null;
+        String detail = t("quiet.help") + "\n\n" + t("airflow.current", quietState(confirmed));
+        if (confirmed == null && unit.lastOutdoorQuiet != null) {
+            detail += "\n" + t("airflow.last_confirmed", quietState(unit.lastOutdoorQuiet));
+        }
+        // The operation-data path can change indoor-unit settings on some models.
+        // Keep this control informational until there is a safe, confirmable command.
+        new AlertDialog.Builder(this).setTitle(t("quiet.title"))
+            .setMessage(detail + "\n\n" + t("quiet.remote_only"))
+            .setPositiveButton(t("common.close"), null).show();
+    }
+
+    private final class QuietIcon extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int waves;
+
+        QuietIcon(Boolean confirmed) {
+            super(MainActivity.this);
+            waves = confirmed == null ? 0 : confirmed ? 1 : 3;
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            canvas.save();
+            canvas.scale(getWidth() / 44f, getHeight() / 44f);
+            paint.setColor(waves == 0 ? MUTED : BLUE_LINK);
+            paint.setStyle(Paint.Style.FILL);
+            android.graphics.Path speaker = new android.graphics.Path();
+            speaker.moveTo(6, 18);
+            speaker.lineTo(12, 18);
+            speaker.lineTo(20, 11);
+            speaker.lineTo(20, 33);
+            speaker.lineTo(12, 26);
+            speaker.lineTo(6, 26);
+            speaker.close();
+            canvas.drawPath(speaker, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.7f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            for (int i = 0; i < waves; i++) {
+                int radius = 8 + i * 5;
+                canvas.drawArc(19 - radius, 22 - radius, 19 + radius, 22 + radius, -42, 84, false, paint);
+            }
+            canvas.restore();
+        }
     }
 
     private final class AirflowIcon extends View {
@@ -1840,7 +1947,7 @@ public final class MainActivity extends Activity {
                             saved.lastStatusAt = android.os.SystemClock.elapsedRealtime();
                             probe.keepVerificationLog(saved.diagnostics);
                             saved.client = probe;
-                            updateEntrustEvidence(saved, verified);
+                            rememberAirflow(saved, verified);
                             units.put(id, saved);
                             dialog.dismiss();
                             update();
