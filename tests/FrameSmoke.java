@@ -5,7 +5,7 @@ public final class FrameSmoke {
         int c = AirconFrame.crc16(b,19);
         b[19]=(byte)c;b[20]=(byte)(c>>>8);
         b[21]=(byte)0x81;b[22]=4;b[23]=17;b[24]=7;b[25]=44;
-        if(!reduced){b[26]=140; b[30]=(byte)flags;}
+        if(!reduced){b[26]=(byte)140; b[30]=(byte)flags;}
         byte[] recv=java.util.Arrays.copyOfRange(b,21,40);
         c=AirconFrame.crc16(recv,recv.length);b[40]=(byte)c;b[41]=(byte)(c>>>8);
         return b;
