@@ -56,7 +56,7 @@ final class AirconFrame {
         compressorRunning = verifiedStatus && !reduced ? (state[9] & 2) != 0 : null;
         defrosting = verifiedStatus && !reduced ? (state[9] & 1) != 0 : null;
         faultCode = verifiedStatus && !reduced ? u(state[6]) : null;
-        entrust = u(state[12]) != 1 && (flags == 0 || flags == 4) && verifiedStatus
+        entrust = !reducedStatus && u(state[12]) != 1 && (flags == 0 || flags == 4) && verifiedStatus
             ? Boolean.valueOf(flags == 4) : null;
         int inside = u(frame[receive + 5]);
         int outside = -1;
@@ -92,10 +92,31 @@ final class AirconFrame {
         }
         indoor = inside;
         outdoor = outside;
-        outdoorQuiet = ambiguousQuiet ? null : quiet;
+        outdoorQuiet = !verifiedStatus || reducedStatus || ambiguousQuiet ? null : quiet;
         energyQuarters = verifiedStatus && !energyConflict ? energy : null;
         compressorHz = Boolean.TRUE.equals(compressorRunning) && hz != null && hz == 0 ? null : hz;
         operatingAmps = Boolean.TRUE.equals(compressorRunning) && amps != null && amps == 0 ? null : amps;
+    }
+
+    static AirconFrame demo(AirconFrame old, java.util.Map<Field,Integer> settings) {
+        boolean on = settings.getOrDefault(Field.POWER, old == null || old.on ? 1 : 0) == 1;
+        int mode = settings.getOrDefault(Field.MODE, old == null ? HEAT : old.mode);
+        int fan = settings.getOrDefault(Field.FAN, old == null ? 0 : old.fan);
+        int temp = settings.getOrDefault(Field.TEMPERATURE, old == null ? 22 : (int)old.setpoint);
+        int v = settings.getOrDefault(Field.VERTICAL, old == null ? 1 : old.vertical);
+        int h = settings.getOrDefault(Field.HORIZONTAL, old == null ? 1 : old.horizontal);
+        boolean e = settings.getOrDefault(Field.ENTRUST, old != null && Boolean.TRUE.equals(old.entrust) ? 1 : 0) == 1;
+        boolean q = settings.getOrDefault(Field.SILENT, old != null && Boolean.TRUE.equals(old.outdoorQuiet) ? 1 : 0) == 1;
+        if (settings.containsKey(Field.VERTICAL) || settings.containsKey(Field.HORIZONTAL)) e = false;
+        byte[] b = new byte[46];
+        b[21]=(byte)0x81; b[22]=4; b[23]=(byte)(mode | (on?1:0) | (v==0?64:0));
+        b[24]=(byte)(FAN_CODES[fan] | Math.max(0,v-1)*16);
+        b[25]=(byte)(temp*2); b[26]=(byte)143; b[30]=(byte)(on?2:0);
+        b[32]=(byte)Math.max(0,h-1); b[33]=(byte)((h==0?1:0)|(e?4:0));
+        b[39]=1; b[40]=(byte)0xDD; b[41]=(byte)0x80; b[42]=(byte)(q?32:0);
+        int c=crc16(b,19); b[19]=(byte)c;b[20]=(byte)(c>>>8);
+        c=crc16(b,21,44);b[44]=(byte)c;b[45]=(byte)(c>>>8);
+        return new AirconFrame(b);
     }
 
     boolean sameDisplay(AirconFrame other) {

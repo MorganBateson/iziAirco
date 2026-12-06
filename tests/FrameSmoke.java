@@ -18,6 +18,10 @@ public final class FrameSmoke {
         try { b.encodeQuietSegment(true,1); throw new AssertionError("unsafe query"); } catch(IllegalStateException expected){}
         byte[] bad=frame(false,3);bad[41]^=1;
         if(new AirconFrame(bad).verifiedStatus) throw new AssertionError("crc");
+        AirconFrame demo=AirconFrame.demo(null,java.util.Collections.emptyMap());
+        if(!demo.verifiedStatus || !demo.on || !Boolean.TRUE.equals(demo.compressorRunning)) throw new AssertionError("demo");
+        AirconFrame off=AirconFrame.demo(demo,java.util.Collections.singletonMap(AirconFrame.Field.POWER,0));
+        if(off.on || Boolean.TRUE.equals(off.compressorRunning)) throw new AssertionError("demo off");
         System.out.println("Frame smoke tests passed");
     }
 }

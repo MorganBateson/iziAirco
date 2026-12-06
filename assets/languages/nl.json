@@ -234,7 +234,15 @@
     "info.current": "Bedrijfsstroom",
     "info.defrost": "Ontdooicyclus actief",
     "info.reconnecting": "Opnieuw verbinden…",
-    "info.external": "Externe bediening waargenomen. Bediening gepauzeerd: %1$d s."
+    "info.external": "Externe bediening waargenomen\nBediening hervat over %1$d seconden",
+    "info.compressor_time": "Waargenomen compressordraaitijd vandaag",
+    "demo.add": "Demo-airco toevoegen",
+    "demo.name": "Demo-airco",
+    "demo.no_new": "Geen nieuwe airco’s gevonden",
+    "log.clear_after": "Huidige log wissen?",
+    "log.clear_after_note": "Geëxporteerde logregels wissen? Nieuwe regels blijven bewaard. E-mailbezorging kan niet worden gecontroleerd.",
+    "common.yes": "Ja",
+    "common.no": "Nee"
   },
   "order": 2
 }

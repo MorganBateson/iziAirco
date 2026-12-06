@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.15 RC5 · 2026-12-06
+
+- Avoid inferred external locks after own commands; verify ambiguous refusals without replay.
+- Demo unit, filter paired addresses, observed compressor runtime, log export reset confirmation, reconnect message cleanup.
+- Additional reduced-status guard; SILENT remains experimental.
+
 ## 0.4.15 RC4 · 2026-12-06
 
 - Verified normal-frame compressor and defrost indicators; fault code logging and passive service data display.

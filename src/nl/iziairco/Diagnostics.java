@@ -38,6 +38,13 @@ final class Diagnostics {
         save.accept(String.join("\n", entries));
     }
 
+    synchronized void clearExported(String exported) {
+        java.util.ArrayList<String> old = new java.util.ArrayList<>(java.util.Arrays.asList(exported.split("\\n")));
+        for (String line : old) if (!line.isEmpty()) entries.removeFirstOccurrence(line);
+        lastRoutineStatus = 0;
+        save.accept(String.join("\n", entries));
+    }
+
     synchronized void clear() {
         entries.clear();
         lastRoutineStatus = 0;

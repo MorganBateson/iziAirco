@@ -45,7 +45,10 @@ final class LocalAircon {
         int refusals;
     }
 
+    static final String DEMO = "demo-local";
     private final String address;
+    private final boolean demo;
+    private AirconFrame demoFrame;
     private final String operator;
     private final AirconStore.Connection expected;
     private Diagnostics diagnostics;
@@ -78,10 +81,12 @@ final class LocalAircon {
 
     LocalAircon(String address, String operator, AirconStore.Connection expected, Diagnostics diagnostics) {
         this.address = address;
+        this.demo = DEMO.equals(address);
+        if (demo) { demoFrame = AirconFrame.demo(null, java.util.Collections.emptyMap()); profile = "DEMO · simulated"; capabilityProfile = "demo"; v2 = true; }
         this.operator = operator;
         this.expected = expected;
         this.diagnostics = diagnostics;
-        if (!isPrivateAddress(address)) throw new IllegalArgumentException("Gebruik een lokaal IPv4-adres.");
+        if (!demo && !isPrivateAddress(address)) throw new IllegalArgumentException("Gebruik een lokaal IPv4-adres.");
         channel = CHANNELS.computeIfAbsent(address, key -> new Channel());
         moduleChannel = moduleChannel(expected.device == null ? expected.mac : expected.device);
     }
@@ -112,6 +117,7 @@ final class LocalAircon {
     }
 
     AirconFrame read() throws Exception {
+        if (demo) return demoFrame;
         try {
             return run(() -> {
                 if (deviceId != null && SystemClock.elapsedRealtime() - identityCheckedAt >= 120000) checkIdentity();
@@ -124,6 +130,7 @@ final class LocalAircon {
     }
 
     AirconFrame verify() throws Exception {
+        if (demo) return demoFrame;
         diagnostics.record("WF-RAC · Verification started");
         try {
             AirconFrame frame = run(this::readStatus);
@@ -234,7 +241,8 @@ final class LocalAircon {
         long remaining = lockRemainingSeconds(contents.optLong("expires", 0), requestTimestamp);
         String writer = contents.optString("updatedBy");
         boolean anotherClient = writer.matches("(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
-            && !writer.equalsIgnoreCase(operator);
+            && !writer.equalsIgnoreCase(operator)
+            && (mac == null || !writer.replace(":", "").equalsIgnoreCase(mac.replace(":", "")));
         long previous = writeLockedUntil;
         long now = SystemClock.elapsedRealtime();
         writeLockedUntil = anotherClient && remaining > 0 ? now + remaining * 1000 : 0;
@@ -261,6 +269,7 @@ final class LocalAircon {
     }
 
     AirconFrame apply(java.util.Map<AirconFrame.Field, Integer> settings, Runnable verifying) throws Exception {
+        if (demo) { demoFrame = AirconFrame.demo(demoFrame, settings); diagnostics.record("DEMO · simulated command " + settings); return demoFrame; }
         diagnostics.record("WF-RAC · Command requested · " + settings);
         try {
             AirconFrame result = run(() -> sendCommand(settings, verifying));
@@ -317,7 +326,7 @@ final class LocalAircon {
         try {
             quietExchange(current, false, value);
         } catch (DeviceError error) {
-            if (error.code != 11) throw error;
+            if (error.code != 11 && error.code != 12) throw error;
             uncheckedRefusal = error.code;
         } catch (UncertainWrite error) {
             diagnostics.record("WF-RAC · SILENT write outcome uncertain; verify without replay");
@@ -406,6 +415,11 @@ final class LocalAircon {
         try {
             contents = request("setAirconStat", body, v2);
         } catch (UncertainWrite error) {
+            return verifySettings(settings, verifying, null);
+        } catch (DeviceError error) {
+            if (!error.isPossibleWriteLock()) throw error;
+            uncheckedRefusal = error.code;
+            // A refusal is not proof of failure or foreign ownership; read back only.
             return verifySettings(settings, verifying, null);
         }
         observeWriteLock(contents);
@@ -537,6 +551,7 @@ final class LocalAircon {
     }
 
     private JSONObject request(String command, JSONObject content, boolean useV2) throws Exception {
+        if (demo) throw new IllegalStateException("Demo cannot use network");
         checkRequestAllowed();
         Channel module = moduleChannel;
         long next = module == null ? channel.nextRequest : Math.max(channel.nextRequest, module.nextRequest);

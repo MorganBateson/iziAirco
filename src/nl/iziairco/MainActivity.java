@@ -93,6 +93,8 @@ public final class MainActivity extends Activity {
     private boolean redrawPending;
     private boolean destroyed;
     private boolean exporting;
+    private static final int LOG_SHARE_REQUEST = 6201;
+    private java.util.Map<Diagnostics,String> pendingLogSnapshot;
     private boolean showDirections;
     private int fanTransition;
     private static final int DETAIL_TRACK = 0xFFBDCCE1;
@@ -120,7 +122,7 @@ public final class MainActivity extends Activity {
             for (Unit unit : units.values()) {
                 // A just-verified or recently operated module already has a fresh status.
                 if (unit.lastStatusAt == 0 || now - unit.lastStatusAt >= 10000) refresh(unit);
-                if (externalRemaining(unit) > 0 && OVERVIEW.equals(page)) updateUnit(unit);
+                if (OVERVIEW.equals(page)) updateUnit(unit);
             }
             ui.postDelayed(this, 15000);
         }
@@ -253,6 +255,10 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         appUpdates.finishInstall(request, result);
+        if (request == LOG_SHARE_REQUEST && pendingLogSnapshot != null) {
+            java.util.Map<Diagnostics,String> snapshot = pendingLogSnapshot; pendingLogSnapshot = null;
+            askClearLogs(snapshot);
+        }
     }
 
     String updateText(String key, Object... args) { return t(key, args); }
@@ -260,6 +266,8 @@ public final class MainActivity extends Activity {
 
     private void configure(Unit unit, String address, AirconStore.Connection connection) {
         unit.address = address;
+        unit.retryAfter = unit.externalUntil = 0;
+        unit.transientLoss = false;
         unit.usage.breakObservation();
         unit.frame = null;
         unit.lastStatusAt = 0;
@@ -507,12 +515,14 @@ public final class MainActivity extends Activity {
                 String previousError = unit.error;
                 AirconFrame previous = unit.frame;
                 boolean lost = LocalAircon.lostEndpoint(problem);
+                boolean readTimeout = batch == null && problem instanceof java.net.SocketTimeoutException;
                 boolean differentDevice = problem instanceof LocalAircon.LinkFailure
                     && "unit.changed_device".equals(((LocalAircon.LinkFailure) problem).key);
                 if (batch != null) {
                     unit.commands.complete(batch);
                     showCommandOutcome(unit, batch, problem, result);
                 }
+                if (problem != null && result == null) unit.usage.breakObservation();
                 if (problem == null || result != null) unit.error = null;
                 else if (batch == null || lost) unit.error = controlError(problem);
                 if (result != null) {
@@ -524,13 +534,6 @@ public final class MainActivity extends Activity {
                     if (connection.identified() && before != null && after != null
                             && before.network.equals(after.network) && after.contains(unit.address)) {
                         verifiedLan = after.network;
-                    }
-                    if (batch == null && previous != null && previous.verifiedStatus && result.verifiedStatus
-                        && (previous.on != result.on || previous.mode != result.mode || previous.setpoint != result.setpoint
-                            || previous.fan != result.fan || previous.vertical != result.vertical || previous.horizontal != result.horizontal)
-                        && !unit.commands.isPending() && !unit.transientLoss) {
-                        unit.externalUntil = android.os.SystemClock.elapsedRealtime() + 30000;
-                        unit.diagnostics.record("WF-RAC · External setting change · local 30 s grace");
                     }
                     unit.frame = result;
                     if (!result.on) unit.commands.discardSettings();
@@ -544,8 +547,8 @@ public final class MainActivity extends Activity {
                     }
                 }
                 if (differentDevice) recoverAddress(unit);
-                else if (batch == null && lost) {
-                    if (++unit.reachabilityFailures >= 2) { unit.transientLoss = false; recoverAddress(unit); }
+                else if (batch == null && (lost || readTimeout)) {
+                    if (++unit.reachabilityFailures >= 2) { unit.transientLoss = false; if (lost) recoverAddress(unit); }
                     else {
                         unit.transientLoss = true;
                         unit.retryAfter = android.os.SystemClock.elapsedRealtime() + 10000;
@@ -554,8 +557,8 @@ public final class MainActivity extends Activity {
                         ui.postDelayed(() -> { if (!destroyed && foreground && units.get(unit.id) == unit) refresh(unit); }, 10000);
                     }
                 }
-                if (externalRemaining(unit) > 0) clearPending(unit);
-                if (batch == null && !lost) unit.reachabilityFailures = 0;
+                if (externalRemaining(unit) > 0) { clearPending(unit); updateUnit(unit); }
+                if (batch == null && !lost && !readTimeout) unit.reachabilityFailures = 0;
                 sendPending(unit);
                 if (batch != null || !java.util.Objects.equals(previousError, unit.error)
                         || (result != null && !result.sameDisplay(previous))) updateUnit(unit);
@@ -887,6 +890,12 @@ public final class MainActivity extends Activity {
             + (lines.isEmpty() ? t("log.empty") : lines) + "\n";
     }
 
+    private void askClearLogs(java.util.Map<Diagnostics,String> snapshot) {
+        new AlertDialog.Builder(this).setTitle(t("log.clear_after"))
+            .setMessage(t("log.clear_after_note")).setNegativeButton(t("common.no"),null)
+            .setPositiveButton(t("common.yes"),(d,w)->snapshot.forEach(Diagnostics::clearExported)).show();
+    }
+
     private void sendLog() {
         if (exporting) return;
         Intent emailOnly = new Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", SUPPORT_EMAIL, null));
@@ -901,7 +910,9 @@ public final class MainActivity extends Activity {
         StringBuilder report = new StringBuilder(releaseLabel()).append('\n')
             .append(t("log.version_code", appVersionCode)).append("\n\n");
         int number = 1;
-        for (Unit unit : units.values()) report.append(logText(unit, number++)).append('\n');
+        java.util.Map<Diagnostics,String> snapshot = new java.util.LinkedHashMap<>();
+        for (Unit unit : units.values()) { snapshot.put(unit.diagnostics,unit.diagnostics.snapshot()); report.append(logText(unit, number++)).append('\n'); }
+        snapshot.put(tapoDiagnostics,tapoDiagnostics.snapshot()); snapshot.put(discoveryDiagnostics,discoveryDiagnostics.snapshot());
         String tapoEvents = tapoDiagnostics.snapshot();
         if (!tapoEvents.isEmpty()) report.append(t("tapo.title")).append('\n').append(tapoEvents).append('\n');
         String discoveryEvents = discoveryDiagnostics.snapshot();
@@ -958,8 +969,9 @@ public final class MainActivity extends Activity {
                 chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, handlers.toArray(new Intent[0]));
                 chooser.setClipData(message.getClipData());
                 chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                try { startActivity(chooser); }
+                try { pendingLogSnapshot = snapshot; startActivityForResult(chooser, LOG_SHARE_REQUEST); }
                 catch (ActivityNotFoundException e) {
+                    pendingLogSnapshot = null;
                     Toast.makeText(this, t("log.no_mail"), Toast.LENGTH_LONG).show();
                 }
             });
@@ -1137,6 +1149,8 @@ public final class MainActivity extends Activity {
         unit.usage.ensureDay(System.currentTimeMillis(), java.time.ZoneId.systemDefault());
         long minutes = unit.usage.runtimeMillis / 60000;
         infoRow(panel, t("info.runtime"), unit.usage.hasRuntime ? String.format(java.util.Locale.ROOT, "%02d:%02d", minutes / 60, minutes % 60) : null);
+        long cm = unit.usage.compressorMillis / 60000;
+        infoRow(panel, t("info.compressor_time"), unit.usage.hasCompressor ? String.format(java.util.Locale.ROOT, "%02d:%02d", cm / 60, cm % 60) : null);
         AirconFrame live = online(unit) ? unit.frame : null;
         infoRow(panel, t("info.compressor"), live == null || live.compressorRunning == null ? null : t(live.compressorRunning ? "common.on" : "common.off"));
         infoRow(panel, t("info.frequency"), live == null || live.compressorHz == null ? null : String.format(translations.locale(), "%.1f Hz", live.compressorHz));
@@ -1209,7 +1223,7 @@ public final class MainActivity extends Activity {
         if (!online(unit)) {
             add(content, label(connectionLabel(unit), 15, false, BLUE_LINK), -1, -2);
             if (unit.error != null) {
-                if (unit.frame != null) add(content, label(unit.error, 14, false, BLUE_LINK), -1, -2);
+                if (unit.frame != null && !unit.error.equals(connectionLabel(unit))) add(content, label(unit.error, 14, false, BLUE_LINK), -1, -2);
                 TextView retry = button(t("unit.retry"), 15, BLUE_CARD, BLUE_LINK);
                 retry.setEnabled(!unit.client.throttled());
                 retry.setOnClickListener(v -> refresh(unit));
@@ -1446,7 +1460,7 @@ public final class MainActivity extends Activity {
         }
         if (foreground && status.verifiedStatus) {
             unit.usage.observe(System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime(),
-                java.time.ZoneId.systemDefault(), status.on, status.energyQuarters);
+                java.time.ZoneId.systemDefault(), status.on, status.energyQuarters, status.compressorRunning);
             prefs.edit().putString(AirconStore.key(unit.id, "usage.today"), unit.usage.save()).apply();
         }
         String profile = unit.client.capabilityProfile();
@@ -1565,7 +1579,7 @@ public final class MainActivity extends Activity {
         AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle(t("quiet.title"))
             .setMessage(detail + "\n\n" + t("quiet.experimental"))
             .setNeutralButton(t("common.close"), null);
-        if (operatingControls(unit) && entrustCanStart(unit)) {
+        if (operatingControls(unit) && !unit.frame.reducedStatus && entrustCanStart(unit)) {
             dialog.setPositiveButton(t("airflow.enable"), (d, w) -> change(unit, AirconFrame.Field.SILENT, 1));
             dialog.setNegativeButton(t("airflow.disable"), (d, w) -> change(unit, AirconFrame.Field.SILENT, 0));
         }
@@ -1790,6 +1804,17 @@ public final class MainActivity extends Activity {
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(t("sensor.setup"))
             .setView(viewport).setNegativeButton(t("common.cancel"), null).setPositiveButton(t("sensor.save"), null).create();
         dialog.show();
+        if (unit == null && matchingUnit(null, LocalAircon.DEMO, null) == null) {
+            TextView demo = button(t("demo.add"), 16, BLUE_CARD, NAVY);
+            demo.setOnClickListener(v -> {
+                if (matchingUnit(null, LocalAircon.DEMO, null) != null) return;
+                String id = UUID.randomUUID().toString();
+                store.save(id, t("demo.name"), LocalAircon.DEMO, new AirconStore.Connection(null,null,null));
+                Unit added = loadUnit(id); units.put(id,added); savedNew[0]=true;
+                dialog.dismiss(); refresh(added); update();
+            });
+            form.addView(demo, 2);
+        }
         View save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         Runnable check = () -> save.setEnabled(Patterns.EMAIL_ADDRESS.matcher(email.getText().toString().trim()).matches()
             && password.length() != 0 && sensorAddress(octets) != null);
@@ -1968,6 +1993,7 @@ public final class MainActivity extends Activity {
     }
 
     private void readSensor(Unit unit) {
+        if (LocalAircon.DEMO.equals(unit.address)) return;
         String id = unit.sensorId;
         if (id == null || unit.readingSensor) return;
         unit.readingSensor = true;
@@ -2017,6 +2043,9 @@ public final class MainActivity extends Activity {
         String filename = getString(R.string.app_name) + "-log-" + unitNumber + "-"
             + LocalDateTime.now().format(DateTimeFormatter.ofPattern("uuuuMMdd-HHmmss")) + ".txt";
         String tapoEvents = tapoDiagnostics.snapshot();
+        java.util.Map<Diagnostics,String> snapshot = new java.util.LinkedHashMap<>();
+        snapshot.put(unit.diagnostics,unit.diagnostics.snapshot());
+        snapshot.put(tapoDiagnostics,tapoEvents);
         String report = logText(unit, unitNumber)
             + (tapoEvents.isEmpty() ? "" : "\n" + t("tapo.title") + "\n" + tapoEvents + "\n");
         io.execute(() -> {
@@ -2035,7 +2064,7 @@ public final class MainActivity extends Activity {
                 if (success) {
                     new AlertDialog.Builder(this).setTitle(t("log.saved"))
                         .setMessage(t("log.saved_path") + "\n\n" + filename)
-                        .setPositiveButton(t("common.close"), null).show();
+                        .setPositiveButton(t("common.close"), (d,w)->askClearLogs(snapshot)).show();
                 } else {
                     Toast.makeText(this, t("log.save_failed"), Toast.LENGTH_LONG).show();
                 }
@@ -2096,6 +2125,12 @@ public final class MainActivity extends Activity {
     }
 
     private void setup(Unit unit) {
+        if (unit != null && LocalAircon.DEMO.equals(unit.address)) {
+            EditText name = new EditText(this); name.setText(unit.name);
+            new AlertDialog.Builder(this).setTitle(t("common.name")).setView(name).setNegativeButton(t("common.cancel"),null)
+                .setPositiveButton(t("common.save"),(d,w)->{String n=name.getText().toString().trim(); if(!n.isEmpty()){store.rename(unit.id,n);unit.name=n;update();}}).show();
+            return;
+        }
         if (unit != null && (unit.recovering || unit.writing || unit.commands.isPending())) {
             Toast.makeText(this, t("transport.wait"), Toast.LENGTH_SHORT).show();
             return;
@@ -2117,7 +2152,7 @@ public final class MainActivity extends Activity {
         if (unit != null) address.setText(unit.address);
         add(form, address, -1, 50);
         TextView discoverButton = button(t("unit.scan"), 15, CARD, TEAL);
-        discoverButton.setOnClickListener(v -> showDiscovered(address));
+        discoverButton.setOnClickListener(v -> showDiscovered(address, unit));
         add(form, discoverButton, -1, 45);
         gap(form, 9);
         add(form, label(t("unit.ip_hint"), 14, false, MUTED), -1, -2);
@@ -2299,20 +2334,16 @@ public final class MainActivity extends Activity {
         gap(status, 6);
     }
 
-    private void showDiscovered(EditText address) {
-        if (discovered.isEmpty()) {
-            Toast.makeText(this, t("unit.none_found"), Toast.LENGTH_SHORT).show();
-            return;
+    private void showDiscovered(EditText address, Unit current) {
+        ArrayList<String> hosts = new ArrayList<>();
+        ArrayList<String> choices = new ArrayList<>();
+        for (java.util.Map.Entry<String,String> entry : discovered.entrySet()) {
+            if (matchingUnit(current, entry.getValue(), null) != null || hosts.contains(entry.getValue())) continue;
+            hosts.add(entry.getValue()); choices.add(entry.getValue() + "  ·  " + entry.getKey());
         }
-        ArrayList<String> hosts = new ArrayList<>(discovered.values());
-        String[] choices = new String[hosts.size()];
-        int index = 0;
-        for (String id : discovered.keySet()) {
-            choices[index] = hosts.get(index) + "  ·  " + id;
-            index++;
-        }
+        if (hosts.isEmpty()) { Toast.makeText(this,t("demo.no_new"),Toast.LENGTH_SHORT).show(); return; }
         new AlertDialog.Builder(this).setTitle(t("unit.found"))
-            .setItems(choices, (dialog, selected) -> address.setText(hosts.get(selected)))
+            .setItems(choices.toArray(new String[0]), (dialog, selected) -> address.setText(hosts.get(selected)))
             .setNegativeButton(t("common.close"), null).show();
     }
 
@@ -2490,6 +2521,7 @@ public final class MainActivity extends Activity {
         return Temperatures.indoor(unit.frame.indoor);
     }
     private double outdoor(Unit unit) {
+        if (LocalAircon.DEMO.equals(unit.address)) return 6.0;
         if (unit.frame == null) return Double.NaN;
         return Temperatures.outdoor(unit.frame.outdoor);
     }

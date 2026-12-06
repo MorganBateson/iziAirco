@@ -234,7 +234,15 @@
     "info.current": "運転電流",
     "info.defrost": "霜取り中",
     "info.reconnecting": "再接続中…",
-    "info.external": "外部操作を検出しました。操作停止：%1$d 秒。"
+    "info.external": "外部操作を検出しました\n操作再開まで %1$d 秒",
+    "info.compressor_time": "本日の観測コンプレッサー稼働時間",
+    "demo.add": "デモエアコンを追加",
+    "demo.name": "デモエアコン",
+    "demo.no_new": "新しいエアコンが見つかりません",
+    "log.clear_after": "現在のログを消去しますか？",
+    "log.clear_after_note": "エクスポート済みのログを消去しますか？新しい記録は保持されます。メール送信は確認できません。",
+    "common.yes": "はい",
+    "common.no": "いいえ"
   },
   "order": 4
 }

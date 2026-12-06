@@ -234,7 +234,15 @@
     "info.current": "Operating current",
     "info.defrost": "Defrost active",
     "info.reconnecting": "Reconnecting…",
-    "info.external": "External control detected. Control paused for %1$d s."
+    "info.external": "External control detected\nControl resumes in %1$d seconds",
+    "info.compressor_time": "Observed compressor runtime today",
+    "demo.add": "Add demo air conditioner",
+    "demo.name": "Demo air conditioner",
+    "demo.no_new": "No new air conditioners found",
+    "log.clear_after": "Clear current log now?",
+    "log.clear_after_note": "Clear exported log entries? New entries are retained. Email delivery cannot be verified.",
+    "common.yes": "Yes",
+    "common.no": "No"
   },
   "order": 1
 }

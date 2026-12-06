@@ -234,7 +234,15 @@
     "info.current": "Betriebsstrom",
     "info.defrost": "Abtauung aktiv",
     "info.reconnecting": "Verbindung wird wiederhergestellt…",
-    "info.external": "Externe Bedienung erkannt. Bedienpause: %1$d s."
+    "info.external": "Externe Bedienung erkannt\nBedienung wieder in %1$d Sekunden",
+    "info.compressor_time": "Beobachtete Kompressorlaufzeit heute",
+    "demo.add": "Demo-Klimagerät hinzufügen",
+    "demo.name": "Demo-Klimagerät",
+    "demo.no_new": "Keine neuen Klimageräte gefunden",
+    "log.clear_after": "Aktuelles Protokoll löschen?",
+    "log.clear_after_note": "Exportierte Einträge löschen? Neue Einträge bleiben erhalten. E-Mail-Zustellung ist nicht überprüfbar.",
+    "common.yes": "Ja",
+    "common.no": "Nein"
   },
   "order": 3
 }
