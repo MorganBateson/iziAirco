@@ -22,7 +22,17 @@ jobs:
         run: |
           set -euo pipefail
           sdk="${ANDROID_HOME:?Android SDK missing}"
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          if [[ ! -f "$sdk/platforms/android-35/android.jar" || ! -x "$sdk/build-tools/35.0.0/aapt2" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager -print -quit 2>/dev/null || true)"
+            if [[ -z "$manager" ]]; then
+              curl --fail --silent --show-error --location https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$RUNNER_TEMP/android-tools.zip"
+              unzip -q "$RUNNER_TEMP/android-tools.zip" -d "$RUNNER_TEMP/android-tools"
+              manager="$RUNNER_TEMP/android-tools/cmdline-tools/bin/sdkmanager"
+            fi
+            "$manager" --sdk_root="$sdk" "platforms;android-35" "build-tools;35.0.0"
+          fi
+          test -f "$sdk/platforms/android-35/android.jar"
+          test -x "$sdk/build-tools/35.0.0/aapt2"
           echo "ANDROID_JAR=$sdk/platforms/android-35/android.jar" >> "$GITHUB_ENV"
           echo "ANDROID_BUILD_TOOLS=$sdk/build-tools/35.0.0" >> "$GITHUB_ENV"
       - name: Build unsigned APK
