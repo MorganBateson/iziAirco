@@ -248,9 +248,11 @@
     "info.external_notice": "Settings changed externally",
     "log.privacy_title": "Diagnostic log privacy",
     "log.identify": "Include air conditioner names, local IP addresses and MAC addresses",
-    "log.privacy_note": "Logs include technical information, commands and error codes. Identification is optional. Logs are not uploaded automatically. If you send the file by email, email providers and the recipient may store it. Review before sharing. Credentials are not included by design.",
+    "log.privacy_note": "Logs are never uploaded automatically. Credentials are not intentionally included.\n\nIf sent by email, your email provider and the recipient may store the log.",
     "log.continue": "Continue",
-    "quiet.failed": "SILENT could not be confirmed. See command rejection details."
+    "quiet.failed": "SILENT could not be confirmed. See command rejection details.",
+    "log.privacy_intro": "Help us improve iziAirco by sharing technical information, commands and error codes.",
+    "log.preview": "View diagnostic log"
   },
   "order": 1
 }

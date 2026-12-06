@@ -243,6 +243,7 @@ final class LocalAircon {
         boolean anotherClient = writer.matches("(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
             && !writer.equalsIgnoreCase(operator)
             && (mac == null || !writer.replace(":", "").equalsIgnoreCase(mac.replace(":", "")));
+        if (remaining > 0) diagnostics.record("WF-RAC · reported lease " + remaining + " s · writer class " + (writer.isEmpty() ? "absent" : writer.equalsIgnoreCase("local") ? "local" : writer.equalsIgnoreCase("aws") ? "cloud" : writer.equalsIgnoreCase(operator) ? "own" : anotherClient ? "other UUID" : "unconfirmed"));
         long previous = writeLockedUntil;
         long now = SystemClock.elapsedRealtime();
         writeLockedUntil = anotherClient && remaining > 0 ? now + remaining * 1000 : 0;
@@ -333,8 +334,9 @@ final class LocalAircon {
         }
         verifying.run();
         AirconFrame fresh = current;
-        for (int attempt = 0; attempt < 3; attempt++) {
-            Thread.sleep(2000);
+        // A service query itself may acquire a write lease. One bounded readback only.
+        for (int attempt = 0; attempt < 1; attempt++) {
+            Thread.sleep(5000);
             fresh = readStatus();
             if (!fresh.verifiedStatus || reducedSeen || fresh.reducedStatus || !fresh.on
                     || fresh.mode != current.mode || fresh.setpoint != current.setpoint || fresh.fan != current.fan)
@@ -356,13 +358,21 @@ final class LocalAircon {
 
     private AirconFrame quietExchange(AirconFrame frame, boolean query, int value) throws Exception {
         checkWriteLock();
+        byte[] encoded = frame.encodeQuietSegment(query, value);
+        diagnostics.record("WF-RAC · SILENT " + (query ? "query" : "write") + " · API " + (v2 ? "2" : "1") + " · segment " + String.format(Locale.ROOT,"%02X %02X %02X %02X",encoded[19]&255,encoded[20]&255,encoded[21]&255,encoded[22]&255) + " · frame bytes " + encoded.length + " · client identity consistent with ordinary requests");
         JSONObject body = new JSONObject().put("airconId", deviceId)
-            .put("airconStat", Base64.encodeToString(frame.encodeQuietSegment(query, value), Base64.NO_WRAP));
+            .put("airconStat", Base64.encodeToString(encoded, Base64.NO_WRAP));
         // Service segments use the module’s negotiated write envelope, including V2 account identity.
         JSONObject response = request("setAirconStat", body, v2);
         observeWriteLock(response);
-        try { return decode(response); }
-        catch (Exception error) { throw new UncertainWrite(error); }
+        try {
+            AirconFrame answer = decode(response);
+            diagnostics.record("WF-RAC · SILENT " + (query ? "query" : "write") + " response · " + answer.serviceDiagnostic + " · quiet=" + answer.outdoorQuiet);
+            return answer;
+        } catch (Exception error) {
+            diagnostics.record("WF-RAC · SILENT response decode failed · " + error.getClass().getSimpleName());
+            throw new UncertainWrite(error);
+        }
     }
 
     private void checkIdentity() throws Exception {

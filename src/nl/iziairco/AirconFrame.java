@@ -18,6 +18,7 @@ final class AirconFrame {
     final int outdoor;
     final Boolean entrust;
     final Boolean outdoorQuiet;
+    final String serviceDiagnostic;
     final Integer energyQuarters;
     final boolean verifiedStatus, reducedStatus;
     final Boolean compressorRunning, defrosting;
@@ -65,7 +66,12 @@ final class AirconFrame {
         boolean energyConflict = false;
         Double hz = null, amps = null;
         boolean ambiguousQuiet = false;
+        StringBuilder service = new StringBuilder();
         for (int i = receive + 19; i < receive + 19 + 4 * segments; i += 4) {
+            if (i + 3 < frame.length - 2) {
+                if (service.length() > 0) service.append(' ');
+                service.append(String.format(java.util.Locale.ROOT,"%02X/%02X/%02X/%02X",u(frame[i]),u(frame[i+1]),u(frame[i+2]),u(frame[i+3])));
+            }
             if (u(frame[i]) == 0xDD && i + 3 < checkedThrough && u(frame[i + 1]) == 0x80
                     && (u(frame[i + 2]) == 0 || u(frame[i + 2]) == 0x20) && frame[i + 3] == 0) {
                 boolean candidate = frame[i + 2] != 0;
@@ -90,6 +96,7 @@ final class AirconFrame {
             if (u(frame[i + 1]) == 16) outside = u(frame[i + 2]);
             if (u(frame[i + 1]) == 32) inside = u(frame[i + 2]);
         }
+        serviceDiagnostic = "CRC=" + (checkedThrough != 0 ? "ok" : "invalid") + " verified=" + verifiedStatus + " reduced=" + reducedStatus + " rxOffset=" + receive + " checkedEnd=" + checkedThrough + " segments=" + service;
         indoor = inside;
         outdoor = outside;
         outdoorQuiet = !verifiedStatus || reducedStatus || ambiguousQuiet ? null : quiet;

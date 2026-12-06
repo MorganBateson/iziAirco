@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.15 RC7 · 2026-12-06
+
+- SILENT: one write and one delayed service readback; diagnostic segment/CRC and lease classification, without raw identifiers.
+- Dialog action spacing; opt-in checkbox initially selected, preview frozen export snapshot, clearer privacy paragraphs.
+
 ## 0.4.15 RC6 · 2026-12-06
 
 - Optional diagnostic identification and privacy prompt; rounded blue dialogs, full-height demo button, Tapo demo reads.

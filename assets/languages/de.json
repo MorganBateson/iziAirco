@@ -248,9 +248,11 @@
     "info.external_notice": "Einstellungen extern geändert",
     "log.privacy_title": "Datenschutz für Diagnoseprotokolle",
     "log.identify": "Gerätenamen, lokale IP- und MAC-Adressen aufnehmen",
-    "log.privacy_note": "Protokolle enthalten technische Daten, Befehle und Fehlercodes. Identifikation ist optional. Kein automatischer Upload. E-Mail-Anbieter und Empfänger können die Datei speichern. Vor dem Teilen prüfen. Zugangsdaten werden absichtlich nicht aufgenommen.",
+    "log.privacy_note": "Protokolle werden nie automatisch hochgeladen. Zugangsdaten werden absichtlich nicht aufgenommen.\n\nBeim E-Mail-Versand können Anbieter und Empfänger das Protokoll speichern.",
     "log.continue": "Weiter",
-    "quiet.failed": "SILENT konnte nicht bestätigt werden. Fehlerdetails prüfen."
+    "quiet.failed": "SILENT konnte nicht bestätigt werden. Fehlerdetails prüfen.",
+    "log.privacy_intro": "Helfen Sie uns, iziAirco mit technischen Daten, Befehlen und Fehlercodes zu verbessern.",
+    "log.preview": "Diagnoseprotokoll ansehen"
   },
   "order": 3
 }

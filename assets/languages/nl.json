@@ -248,9 +248,11 @@
     "info.external_notice": "Instellingen extern gewijzigd",
     "log.privacy_title": "Privacy van diagnostische log",
     "log.identify": "Airconamen, lokale IP-adressen en MAC-adressen opnemen",
-    "log.privacy_note": "Logs bevatten technische gegevens, opdrachten en foutcodes. Identificatie is optioneel. Logs worden niet automatisch geüpload. Bij verzending per e-mail kunnen providers en ontvanger de log bewaren. Controleer het bestand voor delen. Inloggegevens worden bewust niet opgenomen.",
+    "log.privacy_note": "Logs worden nooit automatisch geüpload. Inloggegevens worden bewust niet opgenomen.\n\nBij verzending per e-mail kunnen uw provider en de ontvanger de log bewaren.",
     "log.continue": "Doorgaan",
-    "quiet.failed": "SILENT kon niet worden bevestigd. Bekijk de foutdetails."
+    "quiet.failed": "SILENT kon niet worden bevestigd. Bekijk de foutdetails.",
+    "log.privacy_intro": "Help ons iziAirco te verbeteren door technische gegevens, opdrachten en foutcodes te delen.",
+    "log.preview": "Log bekijken"
   },
   "order": 2
 }

@@ -892,10 +892,9 @@ public final class MainActivity extends Activity {
         return t("unit.no_connection");
     }
 
-    private String logText(Unit unit, int number, boolean identify) {
+    private String logText(Unit unit, int number, boolean identify, String lines) {
         String version = getString(R.string.app_version);
         String time = java.time.OffsetDateTime.now().format(DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss XXX"));
-        String lines = unit.diagnostics.snapshot();
         return t("log.unit_header", version, number) + "\n" + t("log.generated", time) + "\n\n"
             + t("log.version_code", appVersionCode) + " · Android " + android.os.Build.VERSION.RELEASE
             + " · API " + android.os.Build.VERSION.SDK_INT + "\n"
@@ -912,17 +911,55 @@ public final class MainActivity extends Activity {
             .setPositiveButton(t("common.yes"),(d,w)->snapshot.forEach(Diagnostics::clearExported)).show();
     }
 
-    private void sendLog() { if (!exporting) chooseLogPrivacy(this::sendLog); }
-    private void chooseLogPrivacy(java.util.function.Consumer<Boolean> action) {
-        LinearLayout form = column(); form.setPadding(dp(20),dp(8),dp(20),dp(12));
-        add(form,label(t("log.privacy_note"),15,false,NAVY),-1,-2);
-        android.widget.CheckBox identify = new android.widget.CheckBox(this);
-        identify.setText(t("log.identify")); identify.setTextColor(NAVY); identify.setChecked(false);
-        add(form,identify,-1,-2);
-        dialogBuilder().setTitle(t("log.privacy_title")).setView(form).setNegativeButton(t("common.cancel"),null)
-            .setPositiveButton(t("log.continue"),(d,w)->action.accept(identify.isChecked())).show();
+    private static final class LogDraft {
+        final String text;
+        final java.util.Map<Diagnostics,String> snapshot;
+        LogDraft(String text, java.util.Map<Diagnostics,String> snapshot) { this.text=text; this.snapshot=snapshot; }
     }
-    private void sendLog(boolean identify) {
+    private LogDraft prepareLog(Unit only, int unitNumber, boolean identify) {
+        java.util.Map<Diagnostics,String> snapshot = new java.util.LinkedHashMap<>();
+        StringBuilder report = new StringBuilder(releaseLabel()).append('\n').append(t("log.version_code",appVersionCode)).append("\n\n");
+        int number=1;
+        for(Unit unit:units.values()) {
+            if(only!=null && unit!=only) continue;
+            String events=unit.diagnostics.snapshot(); snapshot.put(unit.diagnostics,events);
+            report.append(logText(unit,only==null?number++:unitNumber,identify,events)).append('\n');
+        }
+        String tapo=tapoDiagnostics.snapshot(); snapshot.put(tapoDiagnostics,tapo);
+        if(!tapo.isEmpty()) report.append(t("tapo.title")).append('\n').append(tapo).append('\n');
+        if(only==null) {
+            String discovery=discoveryDiagnostics.snapshot(); snapshot.put(discoveryDiagnostics,discovery);
+            if(!discovery.isEmpty()) report.append(t("unit.verifying")).append('\n').append(discovery).append('\n');
+        }
+        return new LogDraft(report.toString(),snapshot);
+    }
+    private void sendLog() { if (!exporting) chooseLogPrivacy(null,0,this::sendLog); }
+    private void chooseLogPrivacy(Unit only,int number,java.util.function.Consumer<LogDraft> action) {
+        LinearLayout form=column(); form.setPadding(dp(20),dp(8),dp(20),dp(12));
+        add(form,label(t("log.privacy_intro"),15,false,NAVY),-1,-2); gap(form,12);
+        android.widget.CheckBox identify=new android.widget.CheckBox(this);
+        identify.setText(t("log.identify")); identify.setTextColor(NAVY); identify.setChecked(true);
+        add(form,identify,-1,-2); gap(form,12);
+        add(form,label(t("log.privacy_note"),14,false,NAVY),-1,-2); gap(form,12);
+        final LogDraft[] draft={null};
+        identify.setOnCheckedChangeListener((v,checked)->draft[0]=null);
+        TextView view=button(t("log.preview"),15,BLUE_CARD,BLUE_LINK);
+        add(form,view,-1,48);
+        view.setOnClickListener(v->{
+            if(draft[0]==null) draft[0]=prepareLog(only,number,identify.isChecked());
+            ScrollView scroll=new ScrollView(this);
+            TextView log=label(draft[0].text,12,false,NAVY); log.setTypeface(Typeface.MONOSPACE); log.setTextIsSelectable(true);
+            log.setPadding(dp(16),dp(12),dp(16),dp(12)); scroll.addView(log);
+            dialogBuilder().setTitle(t("log.preview")).setView(scroll).setPositiveButton(t("common.close"),null).show();
+        });
+        ScrollView body=new ScrollView(this); body.addView(form);
+        dialogBuilder().setTitle(t("log.privacy_title")).setView(body).setNegativeButton(t("common.cancel"),null)
+            .setPositiveButton(t("log.continue"),(d,w)->{
+                if(draft[0]==null) draft[0]=prepareLog(only,number,identify.isChecked());
+                action.accept(draft[0]);
+            }).show();
+    }
+    private void sendLog(LogDraft draft) {
         if (exporting) return;
         Intent emailOnly = new Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", SUPPORT_EMAIL, null));
         if (emailOnly.resolveActivity(getPackageManager()) == null) {
@@ -933,18 +970,8 @@ public final class MainActivity extends Activity {
         String subject = t("log.mail_subject", getString(R.string.app_version));
         String title = t("log.send");
         String failure = t("log.save_failed");
-        StringBuilder report = new StringBuilder(releaseLabel()).append('\n')
-            .append(t("log.version_code", appVersionCode)).append("\n\n");
-        int number = 1;
-        java.util.Map<Diagnostics,String> snapshot = new java.util.LinkedHashMap<>();
-        for (Unit unit : units.values()) { snapshot.put(unit.diagnostics,unit.diagnostics.snapshot()); report.append(logText(unit, number++, identify)).append('\n'); }
-        snapshot.put(tapoDiagnostics,tapoDiagnostics.snapshot()); snapshot.put(discoveryDiagnostics,discoveryDiagnostics.snapshot());
-        String tapoEvents = tapoDiagnostics.snapshot();
-        if (!tapoEvents.isEmpty()) report.append(t("tapo.title")).append('\n').append(tapoEvents).append('\n');
-        String discoveryEvents = discoveryDiagnostics.snapshot();
-        if (!discoveryEvents.isEmpty()) report.append(t("unit.verifying")).append('\n').append(discoveryEvents).append('\n');
-        if (units.isEmpty() && tapoEvents.isEmpty() && discoveryEvents.isEmpty()) report.append(t("log.empty")).append('\n');
-        byte[] reportBytes = report.toString().getBytes(StandardCharsets.UTF_8);
+        java.util.Map<Diagnostics,String> snapshot=draft.snapshot;
+        byte[] reportBytes=draft.text.getBytes(StandardCharsets.UTF_8);
         io.execute(() -> {
             Uri attachment = null;
             try {
@@ -2066,19 +2093,15 @@ public final class MainActivity extends Activity {
             }).show();
     }
 
-    private void exportLog(Unit unit, int unitNumber) { if (!exporting) chooseLogPrivacy(identify -> exportLog(unit,unitNumber,identify)); }
-    private void exportLog(Unit unit, int unitNumber, boolean identify) {
+    private void exportLog(Unit unit, int unitNumber) { if (!exporting) chooseLogPrivacy(unit,unitNumber,draft -> exportLog(unit,unitNumber,draft)); }
+    private void exportLog(Unit unit, int unitNumber, LogDraft draft) {
         if (exporting) return;
         exporting = true;
         update();
         String filename = getString(R.string.app_name) + "-log-" + unitNumber + "-"
             + LocalDateTime.now().format(DateTimeFormatter.ofPattern("uuuuMMdd-HHmmss")) + ".txt";
-        String tapoEvents = tapoDiagnostics.snapshot();
-        java.util.Map<Diagnostics,String> snapshot = new java.util.LinkedHashMap<>();
-        snapshot.put(unit.diagnostics,unit.diagnostics.snapshot());
-        snapshot.put(tapoDiagnostics,tapoEvents);
-        String report = logText(unit, unitNumber, identify)
-            + (tapoEvents.isEmpty() ? "" : "\n" + t("tapo.title") + "\n" + tapoEvents + "\n");
+        java.util.Map<Diagnostics,String> snapshot=draft.snapshot;
+        String report=draft.text;
         io.execute(() -> {
             boolean saved;
             try {
@@ -2613,10 +2636,16 @@ public final class MainActivity extends Activity {
                         boolean primary = id == AlertDialog.BUTTON_POSITIVE;
                         b.setAllCaps(false); b.setTextColor(primary ? Color.WHITE : BLUE_LINK);
                         b.setBackground(primary ? touch(BLUE,13) : shape(Color.WHITE,13,BLUE));
-                        b.setMinHeight(dp(44)); b.setPadding(dp(12),0,dp(12),0);
+                        b.setMinHeight(dp(48)); b.setMinimumHeight(dp(48)); b.setPadding(dp(12),dp(8),dp(12),dp(8));
+                        b.setTranslationY(0);
                         if(b.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams) {
                             android.view.ViewGroup.MarginLayoutParams lp=(android.view.ViewGroup.MarginLayoutParams)b.getLayoutParams();
-                            lp.setMargins(dp(4),dp(4),dp(4),dp(4)); b.setLayoutParams(lp);
+                            lp.height = -2; lp.setMargins(dp(4),dp(8),dp(4),dp(8)); b.setLayoutParams(lp);
+                        }
+                        if(b.getParent() instanceof android.view.ViewGroup) {
+                            android.view.ViewGroup parent=(android.view.ViewGroup)b.getParent();
+                            parent.setClipChildren(false); parent.setClipToPadding(false);
+                            parent.setPadding(parent.getPaddingLeft(),dp(12),parent.getPaddingRight(),dp(12));
                         }
                     }
                 });
