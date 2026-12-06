@@ -54,9 +54,19 @@ The APK is written to `out/iziAirco.apk`. The script creates a local test signin
 
 The APK signature has been validated. Tests with a simulated module covered status, both command-frame versions, power on/off, three operating modes, all fan speeds, temperature limits and a rejected command. Compatibility is not guaranteed for every model.
 
-## References
+## References & acknowledgements
 
-The protocol is documented in the [WF-RAC module reference](https://github.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/blob/main/docs/wf-rac-module-reference.md). Temperature conversion tables are from pywfrac 0.1.21; see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+A big thank you to the developers and contributors who have made local WF-RAC control possible through their open-source work:
+
+- [jeatheak](https://github.com/jeatheak) — original pywfrac author, © 2022.
+- [blues-sechseck](https://github.com/blues-sechseck) — pywfrac maintainer and WF-RAC research, © 2026. See [pywfrac](https://github.com/blues-sechseck/pywfrac) and [Mitsubishi-WF-RAC-Integration](https://github.com/blues-sechseck/Mitsubishi-WF-RAC-Integration).
+- [Anne Erdtsieck-Wijnen and Contributors](https://github.com/erdtsieck) — [AirLAN](https://github.com/erdtsieck/airlan), an independent local-control Android project and valuable implementation reference.
+
+The [WF-RAC module reference](https://github.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/blob/main/docs/wf-rac-module-reference.md) documents the protocol. Temperature conversion tables are from pywfrac 0.1.21; applicable MIT notices are preserved in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). The referenced projects are independent of iziAirco.
+
+## Supported Tapo accessories
+
+iziAirco supports the [TP-Link Tapo H100 smart hub](https://www.tp-link.com/en/home-networking/smart-hub/tapo-h100/) and [Tapo T310 temperature and humidity sensor](https://www.tp-link.com/en/home-networking/smart-sensor/tapo-t310/) for local temperature readings through the hub. Other sensor models and automatic air-conditioner regulation from a Tapo sensor are not claimed as supported. Compatibility depends on hub firmware and authentication. See the [official Tapo website](https://www.tapo.com/) for product information.
 
 ## Support a good cause
 
