@@ -139,7 +139,7 @@ final class AppUpdates {
                 .format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(activity.updateLocale()));
         } catch (RuntimeException invalid) { date = "—"; }
         String notes = release.notes.isEmpty() ? "" : "\n\n" + text("update.notes") + "\n" + release.notes;
-        popup = new AlertDialog.Builder(activity).setTitle(text("update.title"))
+        popup = activity.dialogBuilder().setTitle(text("update.title"))
             .setMessage(text("update.versions", current.versionName, release.version, date) + notes)
             .setNegativeButton(text("update.later"), (dialog, button) -> later(release))
             .setPositiveButton(text("update.install"), (dialog, button) -> download(release))
@@ -167,7 +167,7 @@ final class AppUpdates {
         body.addView(status);
         AtomicBoolean cancelled = new AtomicBoolean();
         cancellation = cancelled;
-        AlertDialog progress = new AlertDialog.Builder(activity).setTitle(text("update.download"))
+        AlertDialog progress = activity.dialogBuilder().setTitle(text("update.download"))
             .setView(body).setNegativeButton(text("common.cancel"), (dialog, button) -> cancelled.set(true))
             .setOnCancelListener(dialog -> cancelled.set(true)).show();
         worker.execute(() -> {
@@ -283,7 +283,7 @@ final class AppUpdates {
     private void launchInstaller(File apk) {
         try {
             if (!activity.getPackageManager().canRequestPackageInstalls()) {
-                new AlertDialog.Builder(activity).setTitle(text("update.permission"))
+                activity.dialogBuilder().setTitle(text("update.permission"))
                     .setMessage(text("update.permission_help"))
                     .setNegativeButton(text("common.cancel"), (dialog, button) -> discardPending())
                     .setOnCancelListener(dialog -> discardPending())

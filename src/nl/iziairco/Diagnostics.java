@@ -4,9 +4,13 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import org.json.JSONObject;
 
 final class Diagnostics {
     private static final int CAPACITY = 480;
+    private static final String STRUCTURED = "IZI_EVENT ";
+    private static final int SCHEMA_VERSION = 1;
     private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss XXX");
 
     private final ArrayDeque<String> entries = new ArrayDeque<>();
@@ -14,8 +18,11 @@ final class Diagnostics {
     private final String appVersion;
     private long lastRoutineStatus;
     private java.util.function.Supplier<String> network;
+    private Function<String, JSONObject> networkSnapshot;
+    private long lastStructuredStatus;
     private OffsetDateTime period = OffsetDateTime.now(), lastSuccess;
     private long attempts, successes, duration, limited, timeouts, recoveries;
+    private final long[] transportDuration = new long[2], transportSuccesses = new long[2];
 
     Diagnostics(String appVersion, String saved, Consumer<String> save) {
         this.appVersion = appVersion;
@@ -37,10 +44,19 @@ final class Diagnostics {
         save.accept(String.join("\n", entries));
     }
 
+    synchronized void clearExported(String exported) {
+        java.util.ArrayList<String> old = new java.util.ArrayList<>(java.util.Arrays.asList(exported.split("\\n")));
+        for (String line : old) if (!line.isEmpty()) entries.removeFirstOccurrence(line);
+        lastRoutineStatus = lastStructuredStatus = 0;
+        save.accept(String.join("\n", entries));
+    }
+
     synchronized void clear() {
         entries.clear();
-        lastRoutineStatus = 0;
+        lastRoutineStatus = lastStructuredStatus = 0;
         attempts = successes = duration = limited = timeouts = recoveries = 0;
+        java.util.Arrays.fill(transportDuration, 0);
+        java.util.Arrays.fill(transportSuccesses, 0);
         period = OffsetDateTime.now();
         lastSuccess = null;
         save.accept("");
@@ -59,6 +75,76 @@ final class Diagnostics {
 
     synchronized String networkAtStart() { return network == null ? "unknown" : network.get(); }
 
+    synchronized void networkSnapshot(Function<String, JSONObject> source) { networkSnapshot = source; }
+
+    JSONObject networkContext(String address) {
+        Function<String, JSONObject> source;
+        synchronized (this) { source = networkSnapshot; }
+        if (source == null) return new JSONObject();
+        try { return source.apply(address); }
+        catch (RuntimeException unavailable) {
+            JSONObject fallback = new JSONObject();
+            put(fallback, "networkType", "UNKNOWN");
+            return fallback;
+        }
+    }
+
+    static JSONObject event(String type, String severity) {
+        JSONObject event = new JSONObject();
+        put(event, "schemaVersion", SCHEMA_VERSION);
+        put(event, "eventId", java.util.UUID.randomUUID().toString());
+        put(event, "timestamp", OffsetDateTime.now().toString());
+        put(event, "eventType", type);
+        put(event, "severity", severity);
+        return event;
+    }
+
+    synchronized void structured(JSONObject event, boolean routine) {
+        if (routine) {
+            long now = System.currentTimeMillis();
+            if (now >= lastStructuredStatus && now - lastStructuredStatus < 120000L) return;
+            lastStructuredStatus = now;
+        }
+        append(STRUCTURED + event);
+        save.accept(snapshot());
+    }
+
+    static String forExport(String entries, boolean identify, String deviceReference) {
+        StringBuilder text = new StringBuilder();
+        for (String line : entries.split("\n")) {
+            if (line.isEmpty()) continue;
+            if (line.startsWith(STRUCTURED)) {
+                try {
+                    JSONObject event = new JSONObject(line.substring(STRUCTURED.length()));
+                    put(event, "deviceReference", deviceReference);
+                    if (!identify) {
+                        for (String field : new String[]{"networkStart", "networkEnd"}) {
+                            JSONObject context = event.optJSONObject(field);
+                            if (context == null) continue;
+                            context.remove("wifiSsid");
+                            if ("AVAILABLE".equals(context.optString("wifiSsidStatus"))) {
+                                put(context, "wifiSsidStatus", "REDACTED");
+                            }
+                        }
+                    }
+                    // Malformed machine entries are omitted rather than exported without redaction.
+                    line = STRUCTURED + event;
+                } catch (org.json.JSONException invalid) { continue; }
+            }
+            if (text.length() > 0) text.append('\n');
+            text.append(line);
+        }
+        return text.toString();
+    }
+
+    static void put(JSONObject json, String key, Object value) {
+        try {
+            json.put(key, value);
+        } catch (org.json.JSONException invalid) {
+            throw new IllegalArgumentException(key, invalid);
+        }
+    }
+
     synchronized void request(boolean success, boolean rateLimited, boolean timeout, long millis) {
         attempts++;
         if (success) {
@@ -70,6 +156,21 @@ final class Diagnostics {
         if (timeout) timeouts++;
     }
 
+    synchronized void statusTiming(String scheme, long millis) {
+        int transport = "https".equals(scheme) ? 0 : 1;
+        transportDuration[transport] += millis;
+        transportSuccesses[transport]++;
+    }
+
+    synchronized Long meanStatusMillis(String scheme) {
+        if (scheme == null) return null;
+        int transport = "https".equals(scheme) ? 0 : 1;
+        return transportSuccesses[transport] == 0 ? null : transportDuration[transport] / transportSuccesses[transport];
+    }
+
+    synchronized long statusSamples(String scheme) {
+        return scheme == null ? 0 : transportSuccesses["https".equals(scheme) ? 0 : 1];
+    }
     synchronized void recovery() { recoveries++; }
 
     synchronized String summary() {

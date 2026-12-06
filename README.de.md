@@ -10,6 +10,8 @@ Eine unabhängige native Android-Testversion zur lokalen Steuerung von Klimaanla
 
 **[Aktuelle Android-APK herunterladen](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)**
 
+**Upgrade von 0.4.13 oder älter.** Version 0.5.0 verwendet ein neues Signaturzertifikat. Android kann diese Version nicht über eine ältere, mit dem bisherigen Zertifikat signierte APK installieren. Notiere benötigte Angaben vor der Deinstallation. Bei einer Neuinstallation gehen lokal gespeicherte Klimageräte, Sensorverknüpfungen und Einstellungen verloren.
+
 ## Funktionen
 
 Lokale WLAN-Steuerung, Gerätesuche oder manuelle IPv4-Konfiguration, Ein-/Ausschalten, Betriebsarten, Temperatur, Lüfter und Luftstrom. Die verfügbaren Funktionen hängen vom Modul und der Firmware ab. Sensorwerte werden angezeigt, sofern das Modul sie liefert. Verbindungsprotokolle können exportiert werden. Übersetzungen sind willkommen: [Übersetzungsanleitung](TRANSLATING.md).

@@ -30,8 +30,9 @@ final class TapoSettings {
     static long generation() { return generation; }
     static boolean isCurrent(long expected) { return generation == expected; }
 
-    TapoHub connect(long expected, Consumer<String> record) throws Exception {
-        return new TapoHub(address, email, password, record, () -> isCurrent(expected));
+    TapoHub connect(long expected, Consumer<String> record, java.util.function.BooleanSupplier local,
+                    LocalAircon.ConnectionFactory network) throws Exception {
+        return new TapoHub(address, email, password, record, () -> isCurrent(expected) && local.getAsBoolean(), network);
     }
 
     static TapoSettings load(SharedPreferences prefs, String unitId) throws Exception {

@@ -29,14 +29,64 @@ final class LanScope {
     static LanScope current(Context context) {
         ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
         if (manager == null || !permitted(context)) return null;
-        Network network = manager.getActiveNetwork();
-        if (network == null) return null;
-        NetworkCapabilities caps = manager.getNetworkCapabilities(network);
-        LinkProperties links = manager.getLinkProperties(network);
-        if (caps == null || links == null || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        try {
+            Network active = manager.getActiveNetwork();
+            if (active == null) return null;
+            NetworkCapabilities defaultCaps = manager.getNetworkCapabilities(active);
+            if (defaultCaps == null || defaultCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return null;
+            LanScope preferred = local(manager, active, defaultCaps);
+            if (preferred != null || !defaultCaps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))
+                return preferred;
+            return oneLocalNetwork(manager, active);
+        } catch (SecurityException unavailable) {
+            return null;
+        }
+    }
+
+    @SuppressWarnings("deprecation") // One synchronous snapshot when the default is cellular.
+    private static LanScope oneLocalNetwork(ConnectivityManager manager, Network active) {
+        LanScope found = null;
+        for (Network network : manager.getAllNetworks()) {
+            if (network.equals(active)) continue;
+            LanScope candidate = local(manager, network, manager.getNetworkCapabilities(network));
+            if (candidate == null) continue;
+            if (found != null) return null; // No unambiguous alternative local network.
+            found = candidate;
+        }
+        return found;
+    }
+
+    private static LanScope local(ConnectivityManager manager, Network network, NetworkCapabilities caps) {
+        if (caps == null || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
                 || (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
                     && !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) return null;
-        return new LanScope(network, links);
+        LinkProperties links = manager.getLinkProperties(network);
+        if (links == null) return null;
+        boolean localIpv4 = links.getLinkAddresses().stream().anyMatch(link ->
+            link.getAddress() instanceof Inet4Address && link.getPrefixLength() >= 16
+                && LocalAircon.isPrivateAddress(link.getAddress().getHostAddress()));
+        return localIpv4 ? new LanScope(network, links) : null;
+    }
+
+    static boolean same(LanScope first, LanScope second) {
+        return first == second || first != null && second != null
+            && first.network.equals(second.network)
+            && first.links.getLinkAddresses().equals(second.links.getLinkAddresses())
+            && first.links.getRoutes().equals(second.links.getRoutes());
+    }
+
+    static boolean mobileOnly(Context context) {
+        ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
+        try {
+            Network active = manager == null ? null : manager.getActiveNetwork();
+            NetworkCapabilities caps = active == null ? null : manager.getNetworkCapabilities(active);
+            return caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                && !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                && !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
+        } catch (SecurityException unavailable) {
+            return false;
+        }
     }
 
     boolean contains(String host) {

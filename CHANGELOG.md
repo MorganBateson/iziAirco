@@ -1,5 +1,84 @@
 # Changelog
 
+## 0.5.0
+
+- Add bounded, exportable network diagnostics with timestamped request context and privacy-controlled Wi-Fi identifiers.
+- Preserve the last confirmed SILENT value as historical after restart, and refresh via ordinary verified status reads.
+- Preserve RC3 connection recovery, command verification and interface.
+
+## 0.5.0 RC3 · 2026-12-06
+
+- Polish content corners, footer waves, mode accents, switches and dialog presentation.
+- Separate the charts placeholder from WF-RAC information and use the localized iziairco.app links.
+- Pause local device traffic without a suitable route, mark cached status stale, and discard commands that were queued before the network change.
+- Correlate delayed command readback and retain SILENT checks and rate limiting.
+
+## 0.5.0 RC2 · 2026-12-06
+
+- Rebuild overview, detail, settings and donation screens around the approved blue designs.
+- Keep SILENT verification bounded and show the last reported state when it is stale.
+- Record HTTPS body timeout timing and bound fixed-length response reads.
+
+## 0.5.0 RC1 · 2026-12-06
+
+- First new visual candidate: blue gradient headers, white raised cards, page-end waves, refreshed detail, settings and donation presentation.
+- SILENT recognizes strictly structured DD status with documented shifted firmware CRC; explicitly flags unprotected tail. No changes to write replay or reduced-status guard.
+- Existing controls and diagnostics preserved; historical charts and unverified commands remain pending.
+
+## 0.4.15 RC7 · 2026-12-06
+
+- SILENT: one write and one delayed service readback; diagnostic segment/CRC and lease classification, without raw identifiers.
+- Dialog action spacing; opt-in checkbox initially selected, preview frozen export snapshot, clearer privacy paragraphs.
+
+## 0.4.15 RC6 · 2026-12-06
+
+- Optional diagnostic identification and privacy prompt; rounded blue dialogs, full-height demo button, Tapo demo reads.
+- Show reported mode including Auto/Fan; external setting notification without inferred lock, live observed runtime values.
+- SILENT uses negotiated write API; physical verification pending.
+
+## 0.4.15 RC5 · 2026-12-06
+
+- Avoid inferred external locks after own commands; verify ambiguous refusals without replay.
+- Demo unit, filter paired addresses, observed compressor runtime, log export reset confirmation, reconnect message cleanup.
+- Additional reduced-status guard; SILENT remains experimental.
+
+## 0.4.15 RC4 · 2026-12-06
+
+- Verified normal-frame compressor and defrost indicators; fault code logging and passive service data display.
+- Conservative reduced-status guard, delayed SILENT readback, transient loss retry and mDNS retention.
+- External control grace and reported lease countdown; longer response timeout.
+- Candidate only; active diagnostics and further protocol research pending.
+
+## 0.4.15 RC3 · 2026-12-06
+
+- Add localized WF-RAC information panel and partial observed daily runtime and energy counters.
+- Reuse per-client pinned TLS context/socket factory and avoid redundant HTTPS identity checks within existing 120-second window. Performance not yet benchmarked.
+- No instantaneous power value without verified telemetry; no aggregation across multisplit units.
+
+## 0.4.15 RC2 · 2026-12-06
+
+- Disable operating controls while the unit is off; discard queued settings on stop and verify power before sending settings.
+- Disable fan adjustment in DRY.
+- Experimental explicit SILENT on/off with separate operation-data verification; support varies by unit, and SCM multisplit is not supported by the referenced manual. No automatic probe or write replay.
+- HIGH POWER and ECONOMY remain pending verified protocol evidence.
+
+## 0.4.15 RC1 · 2026-12-05
+
+- Show requested control changes immediately while keeping confirmation separate.
+- Buffer changes per unit for two seconds, discard changes with no net effect, and combine temperature and fan settings in compatible full frames.
+- Verify ambiguous write outcomes by reading status, and preserve newer selections while an earlier command finishes.
+- Skip detail redraws when a background read leaves the displayed state unchanged.
+- Display candidate versions in the app and logs while continuing to check stable releases.
+
+## 0.4.14 · 2026-12-05 · release candidate 2
+
+- Always show 3D Auto and offer explicit on and off controls, including when support is unknown.
+- Always show the outdoor quiet-mode status. Use the air conditioner's remote to change quiet mode on models where iziAirco cannot safely send a command.
+- Keep the details scroll position during status refresh and control actions.
+- Verify ambiguous 3D Auto write responses with read-only status checks, and show requested, verifying and confirmed states.
+- Compare verified HTTP and HTTPS status timings and save a transport preference for each air conditioner.
+- Use white labels on primary blue actions.
+
 ## 0.4.13 · 2026-12-05 · test build
 
 - Recover a known WF-RAC module's IP address after verifying its identity and existing TLS pin.

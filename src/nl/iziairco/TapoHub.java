@@ -45,6 +45,7 @@ final class TapoHub {
     private final String baseUrl;
     private final Consumer<String> record;
     private final BooleanSupplier sessionActive;
+    private final LocalAircon.ConnectionFactory network;
     private String phase = "Sign-in";
     private String cookie;
     private byte[] key, iv, signature;
@@ -59,8 +60,14 @@ final class TapoHub {
     }
 
     TapoHub(String address, String email, String password, Consumer<String> record, BooleanSupplier sessionActive) throws Exception {
+        this(address, email, password, record, sessionActive, null);
+    }
+
+    TapoHub(String address, String email, String password, Consumer<String> record, BooleanSupplier sessionActive,
+            LocalAircon.ConnectionFactory network) throws Exception {
         this.record = record;
         this.sessionActive = sessionActive;
+        this.network = network;
         if (!LocalAircon.isPrivateAddress(address)) throw new Failure("unit.invalid_ip", 0);
         baseUrl = "http://" + address + "/app/";
         byte[] local = new byte[16];
@@ -109,7 +116,13 @@ final class TapoHub {
         throw new IOException("De H100 gaf een onvolledige sensorlijst.");
     }
 
-    double temperature(String sensor) throws Exception {
+    static final class Reading {
+        final double temperature;
+        final double humidity;
+        Reading(double temperature, double humidity) { this.temperature = temperature; this.humidity = humidity; }
+    }
+
+    Reading reading(String sensor) throws Exception {
         phase = "Temperature read";
         JSONObject data = request("control_child", new JSONObject()
             .put("device_id", sensor)
@@ -121,7 +134,10 @@ final class TapoHub {
         if ("fahrenheit".equalsIgnoreCase(unit) || "f".equalsIgnoreCase(unit)) value = (value - 32) * 5 / 9;
         else if (!"celsius".equalsIgnoreCase(unit) && !"c".equalsIgnoreCase(unit)) throw new IOException();
         if (!Double.isFinite(value) || value < -50 || value > 80) throw new IOException();
-        return value;
+        double humidity = info.optDouble("current_humidity", Double.NaN);
+        if (!Double.isFinite(humidity) || humidity < 0 || humidity > 100
+                || info.optInt("current_humidity_exception", 0) != 0) humidity = Double.NaN;
+        return new Reading(value,humidity);
     }
 
     private JSONObject request(String method, JSONObject params) throws Exception {
@@ -158,7 +174,9 @@ final class TapoHub {
 
     private byte[] post(String endpoint, byte[] body) throws IOException {
         checkSession();
-        HttpURLConnection connection = (HttpURLConnection) URI.create(baseUrl + endpoint).toURL().openConnection(java.net.Proxy.NO_PROXY);
+        java.net.URL url = URI.create(baseUrl + endpoint).toURL();
+        HttpURLConnection connection = network == null
+            ? (HttpURLConnection) url.openConnection(java.net.Proxy.NO_PROXY) : network.open(url);
         try {
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(5000);
@@ -168,7 +186,7 @@ final class TapoHub {
             if (cookie != null) connection.setRequestProperty("Cookie", cookie);
             connection.setDoOutput(true);
             connection.setFixedLengthStreamingMode(body.length);
-            try (OutputStream out = connection.getOutputStream()) { out.write(body); }
+            try (OutputStream out = connection.getOutputStream()) { checkSession(); out.write(body); }
             int status = connection.getResponseCode();
             checkSession();
             if (status != 200) {

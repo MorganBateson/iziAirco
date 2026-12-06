@@ -12,6 +12,8 @@ Een native Android-proefversie voor Mitsubishi Heavy Industries-airco’s met co
 
 Hulp met vertalingen is welkom. Zie de [vertaalhandleiding](TRANSLATING.md).
 
+**Upgraden vanaf 0.4.13 of ouder.** Versie 0.5.0 gebruikt een nieuw ondertekeningscertificaat. Android kan deze versie niet over een oudere APK met het vorige certificaat installeren. Noteer de gegevens die je wilt bewaren voordat je de app verwijdert. Bij een schone installatie gaan lokaal opgeslagen airco’s, sensorkoppelingen en instellingen verloren.
+
 ## In gebruik nemen
 
 1. Open en installeer `iziAirco.apk` op Android. Android kan om toestemming vragen om vanuit de app te installeren waarin je het bestand hebt geopend.

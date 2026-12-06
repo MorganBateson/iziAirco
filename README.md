@@ -18,13 +18,15 @@ An independent native Android preview app for local control of Mitsubishi Heavy 
 - English, Dutch, German and Japanese interface translations. Contributions welcome: [translation guide](TRANSLATING.md).
 - Exportable connection logs and custom air conditioner names.
 
+**Upgrade from 0.4.13 or earlier.** Version 0.5.0 starts a new signing identity. Android cannot install it over an older build signed with the previous key. Save any details you need before uninstalling. A fresh installation removes the app’s locally stored units, sensor links and settings.
+
 ## Getting started
 
 1. Download and install `iziAirco.apk` on Android. Android may ask permission to install apps from the application used to open the file.
 2. Connect your phone to the same Wi-Fi network as your air conditioner and open iziAirco. The list starts empty on a fresh installation.
 3. Choose **Add air conditioner** and give the unit a name. Use **Search home Wi-Fi** to select a discovered module, or enter its local IPv4 address from your router.
 4. Save to check the connection and add the unit. Repeat for each air conditioner you want to control. Scroll the home screen to see more units.
-5. Open a card and choose **Manage air conditioner** to edit the name or address or remove that unit. An update from an older iziAirco installation keeps your paired units and their individual settings.
+5. Open a card and choose **Manage air conditioner** to edit the name or address or remove that unit. Updates signed with the same certificate keep your paired units and their individual settings.
 
 ## Compatibility and local control
 
