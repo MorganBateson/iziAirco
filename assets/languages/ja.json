@@ -146,8 +146,8 @@
     "sensor.reading": "温度を取得中…",
     "sensor.unavailable": "測定値を取得できません",
     "sensor.measurement": "%1$s：%2$s",
-    "sensor.link": "センサーをリンク",
-    "sensor.unlink": "センサーのリンクを解除",
+    "sensor.link": "Tapoセンサーを接続",
+    "sensor.unlink": "Tapoセンサーの接続解除",
     "sensor.unlink_action": "解除",
     "sensor.unlink_confirm": "%2$s と %1$s のリンクを解除しますか？",
     "sensor.email": "Tapo メールアドレス",
@@ -242,7 +242,15 @@
     "log.clear_after": "現在のログを消去しますか？",
     "log.clear_after_note": "エクスポート済みのログを消去しますか？新しい記録は保持されます。メール送信は確認できません。",
     "common.yes": "はい",
-    "common.no": "いいえ"
+    "common.no": "いいえ",
+    "mode.current": "現在のモード：%1$s",
+    "demo.simulated": "ローカルシミュレーション",
+    "info.external_notice": "外部から設定が変更されました",
+    "log.privacy_title": "診断ログのプライバシー",
+    "log.identify": "機器名、ローカルIPアドレス、MACアドレスを含める",
+    "log.privacy_note": "ログには技術情報、操作、エラーコードが含まれます。機器識別情報は任意です。自動アップロードは行いません。メール送信時は提供者や受信者が保存する場合があります。共有前に確認してください。認証情報は意図的に含めません。",
+    "log.continue": "続行",
+    "quiet.failed": "静音運転を確認できませんでした。エラー詳細を確認してください。"
   },
   "order": 4
 }

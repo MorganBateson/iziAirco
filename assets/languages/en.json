@@ -146,8 +146,8 @@
     "sensor.reading": "Reading temperature…",
     "sensor.unavailable": "reading unavailable",
     "sensor.measurement": "%1$s: %2$s",
-    "sensor.link": "Link sensor",
-    "sensor.unlink": "Unlink sensor",
+    "sensor.link": "Link Tapo Sensor",
+    "sensor.unlink": "Unlink Tapo Sensor",
     "sensor.unlink_action": "Unlink",
     "sensor.unlink_confirm": "Unlink %1$s from %2$s?",
     "sensor.email": "Tapo email address",
@@ -242,7 +242,15 @@
     "log.clear_after": "Clear current log now?",
     "log.clear_after_note": "Clear exported log entries? New entries are retained. Email delivery cannot be verified.",
     "common.yes": "Yes",
-    "common.no": "No"
+    "common.no": "No",
+    "mode.current": "Current mode: %1$s",
+    "demo.simulated": "Simulated locally",
+    "info.external_notice": "Settings changed externally",
+    "log.privacy_title": "Diagnostic log privacy",
+    "log.identify": "Include air conditioner names, local IP addresses and MAC addresses",
+    "log.privacy_note": "Logs include technical information, commands and error codes. Identification is optional. Logs are not uploaded automatically. If you send the file by email, email providers and the recipient may store it. Review before sharing. Credentials are not included by design.",
+    "log.continue": "Continue",
+    "quiet.failed": "SILENT could not be confirmed. See command rejection details."
   },
   "order": 1
 }

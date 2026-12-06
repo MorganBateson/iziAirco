@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.15 RC6 · 2026-12-06
+
+- Optional diagnostic identification and privacy prompt; rounded blue dialogs, full-height demo button, Tapo demo reads.
+- Show reported mode including Auto/Fan; external setting notification without inferred lock, live observed runtime values.
+- SILENT uses negotiated write API; physical verification pending.
+
 ## 0.4.15 RC5 · 2026-12-06
 
 - Avoid inferred external locks after own commands; verify ambiguous refusals without replay.

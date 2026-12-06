@@ -72,8 +72,8 @@ public final class MainActivity extends Activity {
     private static final String SUPPORT_EMAIL = "hagipro@gmail.com";
     private static final int BLUE = 0xFF688CC8, BLUE_CARD = 0xFFE8EFFA;
     private static final int NAVY = 0xFF142646, BLUE_LINK = 0xFF365B97;
-    private static final int CARD = Color.rgb(227,237,221), TEAL = Color.rgb(8,125,107);
-    private static final int MUTED = Color.rgb(79,98,88), LINE = Color.rgb(208,211,198);
+    private static final int CARD = BLUE_CARD, TEAL = BLUE_LINK;
+    private static final int MUTED = Color.rgb(75,94,122), LINE = Color.rgb(208,220,237);
     private static final int[] MODES = {AirconFrame.COOL, AirconFrame.HEAT, AirconFrame.DRY};
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -151,7 +151,7 @@ public final class MainActivity extends Activity {
         AirconFrame frame;
         Boolean lastEntrust, lastOutdoorQuiet;
         String airflowProfile;
-        long lastStatusAt, externalUntil, retryAfter;
+        long lastStatusAt, externalUntil, retryAfter, lastOwnCommand, externalNoticeUntil;
         Integer lastFault;
         TextView externalNotice;
         boolean transientLoss;
@@ -225,6 +225,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         foreground = true;
+        ui.removeCallbacks(poll);
         ui.post(poll);
         appUpdates.resume();
     }
@@ -481,6 +482,7 @@ public final class MainActivity extends Activity {
         LocalAircon client = unit.client;
         unit.busy = true;
         unit.writing = batch != null;
+        if (batch != null) unit.lastOwnCommand = android.os.SystemClock.elapsedRealtime();
         if (unit.writing) updateUnit(unit);
         io.execute(() -> {
             AirconFrame next = null;
@@ -535,6 +537,17 @@ public final class MainActivity extends Activity {
                             && before.network.equals(after.network) && after.contains(unit.address)) {
                         verifiedLan = after.network;
                     }
+                    long now = android.os.SystemClock.elapsedRealtime();
+                    if (batch != null) unit.lastOwnCommand = now;
+                    if (batch == null && previous != null && previous.verifiedStatus && result.verifiedStatus
+                        && !unit.commands.isPending() && previousError == null && now - unit.lastOwnCommand > 30000
+                        && !LocalAircon.DEMO.equals(unit.address)
+                        && (previous.on != result.on || previous.mode != result.mode || previous.setpoint != result.setpoint
+                          || previous.fan != result.fan || previous.vertical != result.vertical || previous.horizontal != result.horizontal)) {
+                        unit.externalNoticeUntil = now + 8000;
+                        unit.diagnostics.record("WF-RAC · Settings changed externally (inferred)");
+                        ui.postDelayed(() -> { if (!destroyed && units.get(unit.id) == unit) updateUnit(unit); }, 8100);
+                    }
                     unit.frame = result;
                     if (!result.on) unit.commands.discardSettings();
                     rememberAirflow(unit, result);
@@ -575,6 +588,8 @@ public final class MainActivity extends Activity {
                 ? t("airflow.confirmed", airflowState(result.entrust)) : message;
         } else {
             unit.commandError = message;
+            if (message != null && batch.settings.containsKey(AirconFrame.Field.SILENT))
+                Toast.makeText(this, t("quiet.failed"), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -756,7 +771,7 @@ public final class MainActivity extends Activity {
         add(content, send, -1, 48);
         gap(content, 5);
         TextView reset = button(t("log.reset"), 16, Color.TRANSPARENT, BLUE_LINK);
-        reset.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(t("log.reset"))
+        reset.setOnClickListener(v -> dialogBuilder().setTitle(t("log.reset"))
             .setMessage(t("log.reset_confirm")).setNegativeButton(t("common.cancel"), null)
             .setPositiveButton(t("log.reset"), (dialog, which) -> {
                 for (Unit unit : units.values()) unit.diagnostics.clear();
@@ -821,7 +836,7 @@ public final class MainActivity extends Activity {
     }
 
     private void confirmClearTapo() {
-        new AlertDialog.Builder(this).setTitle(t("tapo.clear"))
+        dialogBuilder().setTitle(t("tapo.clear"))
             .setMessage(t("tapo.clear_confirm"))
             .setNegativeButton(t("common.cancel"), null)
             .setPositiveButton(t("tapo.clear_action"), (dialog, which) -> clearTapo())
@@ -877,13 +892,14 @@ public final class MainActivity extends Activity {
         return t("unit.no_connection");
     }
 
-    private String logText(Unit unit, int number) {
+    private String logText(Unit unit, int number, boolean identify) {
         String version = getString(R.string.app_version);
         String time = java.time.OffsetDateTime.now().format(DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss XXX"));
         String lines = unit.diagnostics.snapshot();
         return t("log.unit_header", version, number) + "\n" + t("log.generated", time) + "\n\n"
             + t("log.version_code", appVersionCode) + " · Android " + android.os.Build.VERSION.RELEASE
             + " · API " + android.os.Build.VERSION.SDK_INT + "\n"
+            + (identify ? "Name: " + unitName(unit).replaceAll("[\\r\n]", " ") + "\nLocal IP: " + (LocalAircon.DEMO.equals(unit.address) ? "—" : unit.address) + "\nMAC: " + java.util.Objects.toString(unit.client.connection().mac, "—") + "\n" : "")
             + "WF-RAC: " + (unit.client.profile().isEmpty() ? "—" : unit.client.profile())
             + "\nCurrent status: " + (online(unit) ? "current" : unit.frame == null ? "unknown" : "stale")
             + "\n" + unit.diagnostics.summary() + "\n\n"
@@ -891,12 +907,22 @@ public final class MainActivity extends Activity {
     }
 
     private void askClearLogs(java.util.Map<Diagnostics,String> snapshot) {
-        new AlertDialog.Builder(this).setTitle(t("log.clear_after"))
+        dialogBuilder().setTitle(t("log.clear_after"))
             .setMessage(t("log.clear_after_note")).setNegativeButton(t("common.no"),null)
             .setPositiveButton(t("common.yes"),(d,w)->snapshot.forEach(Diagnostics::clearExported)).show();
     }
 
-    private void sendLog() {
+    private void sendLog() { if (!exporting) chooseLogPrivacy(this::sendLog); }
+    private void chooseLogPrivacy(java.util.function.Consumer<Boolean> action) {
+        LinearLayout form = column(); form.setPadding(dp(20),dp(8),dp(20),dp(12));
+        add(form,label(t("log.privacy_note"),15,false,NAVY),-1,-2);
+        android.widget.CheckBox identify = new android.widget.CheckBox(this);
+        identify.setText(t("log.identify")); identify.setTextColor(NAVY); identify.setChecked(false);
+        add(form,identify,-1,-2);
+        dialogBuilder().setTitle(t("log.privacy_title")).setView(form).setNegativeButton(t("common.cancel"),null)
+            .setPositiveButton(t("log.continue"),(d,w)->action.accept(identify.isChecked())).show();
+    }
+    private void sendLog(boolean identify) {
         if (exporting) return;
         Intent emailOnly = new Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", SUPPORT_EMAIL, null));
         if (emailOnly.resolveActivity(getPackageManager()) == null) {
@@ -911,7 +937,7 @@ public final class MainActivity extends Activity {
             .append(t("log.version_code", appVersionCode)).append("\n\n");
         int number = 1;
         java.util.Map<Diagnostics,String> snapshot = new java.util.LinkedHashMap<>();
-        for (Unit unit : units.values()) { snapshot.put(unit.diagnostics,unit.diagnostics.snapshot()); report.append(logText(unit, number++)).append('\n'); }
+        for (Unit unit : units.values()) { snapshot.put(unit.diagnostics,unit.diagnostics.snapshot()); report.append(logText(unit, number++, identify)).append('\n'); }
         snapshot.put(tapoDiagnostics,tapoDiagnostics.snapshot()); snapshot.put(discoveryDiagnostics,discoveryDiagnostics.snapshot());
         String tapoEvents = tapoDiagnostics.snapshot();
         if (!tapoEvents.isEmpty()) report.append(t("tapo.title")).append('\n').append(tapoEvents).append('\n');
@@ -1139,18 +1165,19 @@ public final class MainActivity extends Activity {
         LinearLayout panel = column();
         panel.setPadding(dp(20), dp(12), dp(20), dp(16));
         infoRow(panel, t("common.name"), unitName(unit));
-        infoRow(panel, "IP", unit.address);
+        boolean demo = LocalAircon.DEMO.equals(unit.address);
+        infoRow(panel, "IP", demo ? null : unit.address);
         infoRow(panel, "MAC", link.mac);
         infoRow(panel, "WF-RAC", unit.client.profile());
         infoRow(panel, t("transport.title"), link.scheme == null ? null : protocol(link.scheme));
-        infoRow(panel, t("info.connection"), online(unit) ? t("unit.wifi") : connectionLabel(unit));
+        infoRow(panel, t("info.connection"), demo ? t("demo.simulated") : online(unit) ? t("unit.wifi") : connectionLabel(unit));
         Long mean = unit.diagnostics.meanStatusMillis(link.scheme);
         infoRow(panel, t("info.latency"), mean == null ? null : mean + " ms (n=" + unit.diagnostics.statusSamples(link.scheme) + ")");
         unit.usage.ensureDay(System.currentTimeMillis(), java.time.ZoneId.systemDefault());
         long minutes = unit.usage.runtimeMillis / 60000;
-        infoRow(panel, t("info.runtime"), unit.usage.hasRuntime ? String.format(java.util.Locale.ROOT, "%02d:%02d", minutes / 60, minutes % 60) : null);
+        TextView runtimeView = infoRow(panel, t("info.runtime"), unit.usage.hasRuntime ? String.format(java.util.Locale.ROOT, "%02d:%02d", minutes / 60, minutes % 60) : null);
         long cm = unit.usage.compressorMillis / 60000;
-        infoRow(panel, t("info.compressor_time"), unit.usage.hasCompressor ? String.format(java.util.Locale.ROOT, "%02d:%02d", cm / 60, cm % 60) : null);
+        TextView compressorView = infoRow(panel, t("info.compressor_time"), unit.usage.hasCompressor ? String.format(java.util.Locale.ROOT, "%02d:%02d", cm / 60, cm % 60) : null);
         AirconFrame live = online(unit) ? unit.frame : null;
         infoRow(panel, t("info.compressor"), live == null || live.compressorRunning == null ? null : t(live.compressorRunning ? "common.on" : "common.off"));
         infoRow(panel, t("info.frequency"), live == null || live.compressorHz == null ? null : String.format(translations.locale(), "%.1f Hz", live.compressorHz));
@@ -1162,16 +1189,28 @@ public final class MainActivity extends Activity {
         add(panel, label(t("info.note"), 13, false, MUTED), -1, -2);
         ScrollView body = new ScrollView(this);
         body.addView(panel);
-        new AlertDialog.Builder(this).setTitle(t("info.title")).setView(body)
+        AlertDialog info = dialogBuilder().setTitle(t("info.title")).setView(body)
             .setPositiveButton(t("common.close"), null).show();
+        ui.postDelayed(new Runnable() { public void run() {
+            if (destroyed || !info.isShowing()) return;
+            unit.usage.ensureDay(System.currentTimeMillis(), java.time.ZoneId.systemDefault());
+            runtimeView.setText(durationText(unit.usage.hasRuntime, unit.usage.runtimeMillis));
+            compressorView.setText(durationText(unit.usage.hasCompressor, unit.usage.compressorMillis));
+            ui.postDelayed(this, 1000);
+        } }, 1000);
     }
 
-    private void infoRow(LinearLayout panel, String key, String value) {
+    private String durationText(boolean known, long millis) {
+        long minutes = millis / 60000;
+        return known ? String.format(java.util.Locale.ROOT, "%02d:%02d", minutes / 60, minutes % 60) : "—";
+    }
+    private TextView infoRow(LinearLayout panel, String key, String value) {
         add(panel, label(key, 13, false, MUTED), -1, -2);
         TextView text = label(value == null || value.isEmpty() ? "—" : value, 16, true, NAVY);
         text.setTextIsSelectable(true);
         add(panel, text, -1, -2);
         gap(panel, 9);
+        return text;
     }
 
     private void detail(Unit unit) {
@@ -1201,6 +1240,8 @@ public final class MainActivity extends Activity {
             add(moduleRow, snow, 30, -2);
         }
         add(content, moduleRow, -1, 36);
+        if (android.os.SystemClock.elapsedRealtime() < unit.externalNoticeUntil)
+            add(content, label(t("info.external_notice"), 14, true, BLUE_LINK), -1, -2);
         long remaining = externalRemaining(unit);
         if (remaining > 0) {
             TextView notice = label(t("info.external", (remaining + 999)/1000), 14, true, NAVY);
@@ -1263,7 +1304,8 @@ public final class MainActivity extends Activity {
         gap(modePanel, 7);
         LinearLayout modes = row();
         String[] glyph = {"❄", "♨", "💧"};
-        int activeMode = power(unit) ? mode(unit) : -1;
+        int activeMode = mode(unit);
+        if (online(unit)) add(modePanel, label(t("mode.current", modeLabel(activeMode)), 14, true, BLUE_LINK), -1, -2);
         for (int i = 0; i < MODES.length; i++) {
             int value = MODES[i];
             boolean active = activeMode == value;
@@ -1482,7 +1524,7 @@ public final class MainActivity extends Activity {
     }
 
     private Boolean confirmedEntrust(Unit unit) {
-        return online(unit) && (entrustVerified(unit) || java.util.Objects.equals(unit.lastEntrust, unit.frame.entrust))
+        return online(unit) && (LocalAircon.DEMO.equals(unit.address) || entrustVerified(unit) || java.util.Objects.equals(unit.lastEntrust, unit.frame.entrust))
             ? unit.frame.entrust : null;
     }
 
@@ -1576,7 +1618,7 @@ public final class MainActivity extends Activity {
         if (confirmed == null && unit.lastOutdoorQuiet != null) {
             detail += "\n" + t("airflow.last_confirmed", quietState(unit.lastOutdoorQuiet));
         }
-        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle(t("quiet.title"))
+        AlertDialog.Builder dialog = dialogBuilder().setTitle(t("quiet.title"))
             .setMessage(detail + "\n\n" + t("quiet.experimental"))
             .setNeutralButton(t("common.close"), null);
         if (operatingControls(unit) && !unit.frame.reducedStatus && entrustCanStart(unit)) {
@@ -1801,7 +1843,7 @@ public final class MainActivity extends Activity {
         add(form, choices, -1, -2);
         ScrollView viewport = new ScrollView(this);
         viewport.addView(form);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(t("sensor.setup"))
+        AlertDialog dialog = dialogBuilder().setTitle(t("sensor.setup"))
             .setView(viewport).setNegativeButton(t("common.cancel"), null).setPositiveButton(t("sensor.save"), null).create();
         dialog.show();
         View save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
@@ -1942,7 +1984,7 @@ public final class MainActivity extends Activity {
         name.setText(sensor.name);
         name.setFilters(new InputFilter[] {new InputFilter.LengthFilter(40)});
         add(form, name, -1, 49);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(t("sensor.name_title"))
+        AlertDialog dialog = dialogBuilder().setTitle(t("sensor.name_title"))
             .setView(form).setNegativeButton(t("common.cancel"), null).setPositiveButton(t("sensor.link_action"), null).create();
         dialog.show();
         View confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
@@ -1982,7 +2024,6 @@ public final class MainActivity extends Activity {
     }
 
     private void readSensor(Unit unit) {
-        if (LocalAircon.DEMO.equals(unit.address)) return;
         String id = unit.sensorId;
         if (id == null || unit.readingSensor) return;
         unit.readingSensor = true;
@@ -2011,7 +2052,7 @@ public final class MainActivity extends Activity {
     }
 
     private void confirmUnlinkSensor(Unit unit) {
-        new AlertDialog.Builder(this).setTitle(t("sensor.unlink"))
+        dialogBuilder().setTitle(t("sensor.unlink"))
             .setMessage(t("sensor.unlink_confirm", unit.sensorName, unitName(unit)))
             .setNegativeButton(t("common.cancel"), null).setPositiveButton(t("sensor.unlink_action"), (dialog, which) -> {
                 TapoSettings.remove(prefs, unit.id).remove(AirconStore.key(unit.id, "sensor.id")).remove(AirconStore.key(unit.id, "sensor.name")).apply();
@@ -2025,7 +2066,8 @@ public final class MainActivity extends Activity {
             }).show();
     }
 
-    private void exportLog(Unit unit, int unitNumber) {
+    private void exportLog(Unit unit, int unitNumber) { if (!exporting) chooseLogPrivacy(identify -> exportLog(unit,unitNumber,identify)); }
+    private void exportLog(Unit unit, int unitNumber, boolean identify) {
         if (exporting) return;
         exporting = true;
         update();
@@ -2035,7 +2077,7 @@ public final class MainActivity extends Activity {
         java.util.Map<Diagnostics,String> snapshot = new java.util.LinkedHashMap<>();
         snapshot.put(unit.diagnostics,unit.diagnostics.snapshot());
         snapshot.put(tapoDiagnostics,tapoEvents);
-        String report = logText(unit, unitNumber)
+        String report = logText(unit, unitNumber, identify)
             + (tapoEvents.isEmpty() ? "" : "\n" + t("tapo.title") + "\n" + tapoEvents + "\n");
         io.execute(() -> {
             boolean saved;
@@ -2051,7 +2093,7 @@ public final class MainActivity extends Activity {
                 exporting = false;
                 update();
                 if (success) {
-                    new AlertDialog.Builder(this).setTitle(t("log.saved"))
+                    dialogBuilder().setTitle(t("log.saved"))
                         .setMessage(t("log.saved_path") + "\n\n" + filename)
                         .setPositiveButton(t("common.close"), (d,w)->askClearLogs(snapshot)).show();
                 } else {
@@ -2087,14 +2129,14 @@ public final class MainActivity extends Activity {
 
     private void manageUnit(Unit unit) {
         String[] actions = {t("unit.edit"), t("unit.remove")};
-        new AlertDialog.Builder(this).setTitle(unitName(unit)).setItems(actions, (dialog, selected) -> {
+        dialogBuilder().setTitle(unitName(unit)).setItems(actions, (dialog, selected) -> {
             if (selected == 0) setup(unit);
             else confirmRemove(unit);
         }).setNegativeButton(t("common.close"), null).show();
     }
 
     private void confirmRemove(Unit unit) {
-        new AlertDialog.Builder(this).setTitle(t("unit.remove"))
+        dialogBuilder().setTitle(t("unit.remove"))
             .setMessage(t("unit.remove_confirm", unitName(unit)))
             .setNegativeButton(t("common.cancel"), null)
             .setPositiveButton(t("unit.remove"), (dialog, which) -> {
@@ -2116,7 +2158,7 @@ public final class MainActivity extends Activity {
     private void setup(Unit unit) {
         if (unit != null && LocalAircon.DEMO.equals(unit.address)) {
             EditText name = new EditText(this); name.setText(unit.name);
-            new AlertDialog.Builder(this).setTitle(t("common.name")).setView(name).setNegativeButton(t("common.cancel"),null)
+            dialogBuilder().setTitle(t("common.name")).setView(name).setNegativeButton(t("common.cancel"),null)
                 .setPositiveButton(t("common.save"),(d,w)->{String n=name.getText().toString().trim(); if(!n.isEmpty()){store.rename(unit.id,n);unit.name=n;update();}}).show();
             return;
         }
@@ -2174,7 +2216,7 @@ public final class MainActivity extends Activity {
             ? new Diagnostics(getString(R.string.app_version), "", log -> {}) : unit.diagnostics;
         if (unit == null) probeLog.network(() -> LanScope.describe(this));
         boolean[] savedNew = {false};
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(t(unit == null ? "unit.add" : "unit.edit"))
+        AlertDialog dialog = dialogBuilder().setTitle(t(unit == null ? "unit.add" : "unit.edit"))
             .setView(formScroll).setNegativeButton(t("common.cancel"), null)
             .setPositiveButton(t("common.save"), null).create();
         pairing = true;
@@ -2197,7 +2239,11 @@ public final class MainActivity extends Activity {
                 Unit added = loadUnit(id); units.put(id,added); savedNew[0]=true;
                 dialog.dismiss(); refresh(added); update();
             });
-            form.addView(demo, 2);
+            demo.setTextColor(Color.WHITE);
+            demo.setBackground(touch(BLUE, 13));
+            LinearLayout.LayoutParams demoParams = new LinearLayout.LayoutParams(-1, dp(48));
+            demoParams.setMargins(0,dp(8),0,dp(8));
+            form.addView(demo, 2, demoParams);
         }
         View save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         View[] inputs = {save, name, address, discoverButton, preferHttp, test, both};
@@ -2342,7 +2388,7 @@ public final class MainActivity extends Activity {
             hosts.add(entry.getValue()); choices.add(entry.getValue() + "  ·  " + entry.getKey());
         }
         if (hosts.isEmpty()) { Toast.makeText(this,t("demo.no_new"),Toast.LENGTH_SHORT).show(); return; }
-        new AlertDialog.Builder(this).setTitle(t("unit.found"))
+        dialogBuilder().setTitle(t("unit.found"))
             .setItems(choices.toArray(new String[0]), (dialog, selected) -> address.setText(hosts.get(selected)))
             .setNegativeButton(t("common.close"), null).show();
     }
@@ -2496,7 +2542,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showCommandError(Unit unit) {
-        new AlertDialog.Builder(this).setTitle(unitName(unit))
+        dialogBuilder().setTitle(unitName(unit))
             .setMessage(unit.commandError).setPositiveButton(t("common.close"), null).show();
     }
 
@@ -2549,6 +2595,36 @@ public final class MainActivity extends Activity {
         return t("temperature.celsius", format.format(temperature));
     }
 
+    private AlertDialog.Builder dialogBuilder() {
+        return new AlertDialog.Builder(this) {
+            @Override public AlertDialog create() {
+                AlertDialog dialog = super.create();
+                dialog.setOnShowListener(ignored -> {
+                    if (dialog.getWindow() != null) {
+                        dialog.getWindow().setBackgroundDrawable(shape(0xFFF3F7FD, 22, 0));
+                        dialog.getWindow().getDecorView().setPadding(dp(10),dp(10),dp(10),dp(10));
+                    }
+                    int titleId = getResources().getIdentifier("alertTitle","id","android");
+                    View title = titleId == 0 ? null : dialog.findViewById(titleId);
+                    if (title instanceof TextView) ((TextView)title).setTextColor(NAVY);
+                    for(int id : new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL}) {
+                        android.widget.Button b = dialog.getButton(id);
+                        if (b == null) continue;
+                        boolean primary = id == AlertDialog.BUTTON_POSITIVE;
+                        b.setAllCaps(false); b.setTextColor(primary ? Color.WHITE : BLUE_LINK);
+                        b.setBackground(primary ? touch(BLUE,13) : shape(Color.WHITE,13,BLUE));
+                        b.setMinHeight(dp(44)); b.setPadding(dp(12),0,dp(12),0);
+                        if(b.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams) {
+                            android.view.ViewGroup.MarginLayoutParams lp=(android.view.ViewGroup.MarginLayoutParams)b.getLayoutParams();
+                            lp.setMargins(dp(4),dp(4),dp(4),dp(4)); b.setLayoutParams(lp);
+                        }
+                    }
+                });
+                return dialog;
+            }
+        };
+    }
+
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     private LinearLayout row() {
         LinearLayout linear = new LinearLayout(this);
@@ -2576,7 +2652,7 @@ public final class MainActivity extends Activity {
         return shape;
     }
     private RippleDrawable touch(int fill, int radius) {
-        return new RippleDrawable(ColorStateList.valueOf(0x25087D6B), shape(fill, radius, 0),
+        return new RippleDrawable(ColorStateList.valueOf(0x25688CC8), shape(fill, radius, 0),
             shape(Color.WHITE, radius, 0));
     }
     private TextView label(String text, int size, boolean bold, int color) {

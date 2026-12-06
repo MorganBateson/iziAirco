@@ -146,8 +146,8 @@
     "sensor.reading": "Messwert wird abgerufen…",
     "sensor.unavailable": "kein Messwert",
     "sensor.measurement": "%1$s: %2$s",
-    "sensor.link": "Sensor verknüpfen",
-    "sensor.unlink": "Sensor trennen",
+    "sensor.link": "Tapo-Sensor verbinden",
+    "sensor.unlink": "Tapo-Sensor trennen",
     "sensor.unlink_action": "Trennen",
     "sensor.unlink_confirm": "%1$s von %2$s trennen?",
     "sensor.email": "Tapo-E-Mail-Adresse",
@@ -242,7 +242,15 @@
     "log.clear_after": "Aktuelles Protokoll löschen?",
     "log.clear_after_note": "Exportierte Einträge löschen? Neue Einträge bleiben erhalten. E-Mail-Zustellung ist nicht überprüfbar.",
     "common.yes": "Ja",
-    "common.no": "Nein"
+    "common.no": "Nein",
+    "mode.current": "Aktueller Modus: %1$s",
+    "demo.simulated": "Lokal simuliert",
+    "info.external_notice": "Einstellungen extern geändert",
+    "log.privacy_title": "Datenschutz für Diagnoseprotokolle",
+    "log.identify": "Gerätenamen, lokale IP- und MAC-Adressen aufnehmen",
+    "log.privacy_note": "Protokolle enthalten technische Daten, Befehle und Fehlercodes. Identifikation ist optional. Kein automatischer Upload. E-Mail-Anbieter und Empfänger können die Datei speichern. Vor dem Teilen prüfen. Zugangsdaten werden absichtlich nicht aufgenommen.",
+    "log.continue": "Weiter",
+    "quiet.failed": "SILENT konnte nicht bestätigt werden. Fehlerdetails prüfen."
   },
   "order": 3
 }

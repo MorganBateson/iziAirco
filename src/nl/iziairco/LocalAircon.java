@@ -358,8 +358,8 @@ final class LocalAircon {
         checkWriteLock();
         JSONObject body = new JSONObject().put("airconId", deviceId)
             .put("airconStat", Base64.encodeToString(frame.encodeQuietSegment(query, value), Base64.NO_WRAP));
-        // Reference implementation uses API 1.0; preserve our negotiated transport and identity.
-        JSONObject response = request("setAirconStat", body, false);
+        // Service segments use the module’s negotiated write envelope, including V2 account identity.
+        JSONObject response = request("setAirconStat", body, v2);
         observeWriteLock(response);
         try { return decode(response); }
         catch (Exception error) { throw new UncertainWrite(error); }

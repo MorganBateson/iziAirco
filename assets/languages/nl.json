@@ -146,8 +146,8 @@
     "sensor.reading": "Meting ophalen…",
     "sensor.unavailable": "meting niet beschikbaar",
     "sensor.measurement": "%1$s: %2$s",
-    "sensor.link": "Koppel sensor",
-    "sensor.unlink": "Ontkoppel sensor",
+    "sensor.link": "Tapo-sensor koppelen",
+    "sensor.unlink": "Tapo-sensor ontkoppelen",
     "sensor.unlink_action": "Ontkoppelen",
     "sensor.unlink_confirm": "%1$s ontkoppelen van %2$s?",
     "sensor.email": "Tapo-e-mailadres",
@@ -242,7 +242,15 @@
     "log.clear_after": "Huidige log wissen?",
     "log.clear_after_note": "Geëxporteerde logregels wissen? Nieuwe regels blijven bewaard. E-mailbezorging kan niet worden gecontroleerd.",
     "common.yes": "Ja",
-    "common.no": "Nee"
+    "common.no": "Nee",
+    "mode.current": "Huidige modus: %1$s",
+    "demo.simulated": "Lokaal gesimuleerd",
+    "info.external_notice": "Instellingen extern gewijzigd",
+    "log.privacy_title": "Privacy van diagnostische log",
+    "log.identify": "Airconamen, lokale IP-adressen en MAC-adressen opnemen",
+    "log.privacy_note": "Logs bevatten technische gegevens, opdrachten en foutcodes. Identificatie is optioneel. Logs worden niet automatisch geüpload. Bij verzending per e-mail kunnen providers en ontvanger de log bewaren. Controleer het bestand voor delen. Inloggegevens worden bewust niet opgenomen.",
+    "log.continue": "Doorgaan",
+    "quiet.failed": "SILENT kon niet worden bevestigd. Bekijk de foutdetails."
   },
   "order": 2
 }
