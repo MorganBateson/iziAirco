@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.15 RC4 · 2026-12-06
+
+- Verified normal-frame compressor and defrost indicators; fault code logging and passive service data display.
+- Conservative reduced-status guard, delayed SILENT readback, transient loss retry and mDNS retention.
+- External control grace and reported lease countdown; longer response timeout.
+- Candidate only; active diagnostics and further protocol research pending.
+
 ## 0.4.15 RC3 · 2026-12-06
 
 - Add localized WF-RAC information panel and partial observed daily runtime and energy counters.

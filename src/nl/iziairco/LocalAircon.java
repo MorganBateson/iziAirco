@@ -68,7 +68,9 @@ final class LocalAircon {
     private long identityCheckedAt;
     private javax.net.ssl.SSLSocketFactory pinnedTlsFactory;
     private long lastStatusMillis;
-    private long writeLockedUntil;
+    private volatile long writeLockedUntil;
+    private boolean reducedSeen;
+    long foreignLockRemaining() { return Math.max(0, writeLockedUntil - SystemClock.elapsedRealtime()); }
     private int uncheckedRefusal = -1;
     private ConnectionFactory recoveryNetwork;
     private volatile String profile = "";
@@ -196,6 +198,8 @@ final class LocalAircon {
         if (deviceId == null) identify();
         JSONObject contents = request("getAirconStat", new JSONObject().put("airconId", deviceId), false);
         AirconFrame frame = decode(contents);
+        if (!frame.verifiedStatus) throw new LinkFailure("unit.invalid_state");
+        if (frame.reducedStatus) reducedSeen = true;
         diagnostics.statusTiming(scheme, lastStatusMillis);
         observeWriteLock(contents);
         if (uncheckedRefusal >= 0) {
@@ -276,12 +280,12 @@ final class LocalAircon {
         else if (!("https".equals(scheme) && connection().pin != null
                 && SystemClock.elapsedRealtime() - identityCheckedAt < 120000)) checkIdentity();
         if (current == null) current = readStatus();
-        if (!settings.containsKey(AirconFrame.Field.POWER) && (!current.verifiedStatus || !current.on))
+        if (!current.verifiedStatus || (!settings.containsKey(AirconFrame.Field.POWER) && !current.on))
             throw new LinkFailure("unit.invalid_state");
         if (settings.containsKey(AirconFrame.Field.FAN) && current.mode == AirconFrame.DRY)
             throw new LinkFailure("unit.invalid_state");
         if (settings.containsKey(AirconFrame.Field.SILENT)) {
-            if (settings.size() != 1 || !entrustCanStart(current))
+            if (settings.size() != 1 || reducedSeen || current.reducedStatus || !entrustCanStart(current))
                 throw new LinkFailure("unit.invalid_state");
             return setQuiet(current, settings.get(AirconFrame.Field.SILENT), verifying);
         }
@@ -319,22 +323,26 @@ final class LocalAircon {
             diagnostics.record("WF-RAC · SILENT write outcome uncertain; verify without replay");
         }
         verifying.run();
-        AirconFrame fresh = readStatus();
-        if (!fresh.verifiedStatus || !fresh.on || fresh.mode != current.mode)
-            throw new Unconfirmed(fresh);
-        if (Boolean.valueOf(value == 1).equals(fresh.outdoorQuiet)) return fresh;
-        checkWriteLock();
-        // The explicit operation-data query itself uses setAirconStat; no automatic polling.
-        AirconFrame answer;
-        try {
-            answer = quietExchange(fresh, true, value);
-        } catch (DeviceError | UncertainWrite error) {
-            throw new Unconfirmed(fresh);
+        AirconFrame fresh = current;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            Thread.sleep(2000);
+            fresh = readStatus();
+            if (!fresh.verifiedStatus || reducedSeen || fresh.reducedStatus || !fresh.on
+                    || fresh.mode != current.mode || fresh.setpoint != current.setpoint || fresh.fan != current.fan)
+                throw new Unconfirmed(fresh);
+            if (Boolean.valueOf(value == 1).equals(fresh.outdoorQuiet)) return fresh;
+            checkWriteLock();
+            try {
+                AirconFrame answer = quietExchange(fresh, true, value);
+                if (!answer.verifiedStatus || answer.reducedStatus || !answer.on
+                        || answer.mode != fresh.mode || answer.setpoint != fresh.setpoint || answer.fan != fresh.fan)
+                    throw new Unconfirmed(fresh);
+                if (Boolean.valueOf(value == 1).equals(answer.outdoorQuiet)) return answer;
+            } catch (DeviceError | UncertainWrite error) {
+                diagnostics.record("WF-RAC · SILENT verification not confirmed");
+            }
         }
-        if (!answer.verifiedStatus || !answer.on || answer.mode != fresh.mode
-                || !Boolean.valueOf(value == 1).equals(answer.outdoorQuiet))
-            throw new Unconfirmed(fresh);
-        return answer;
+        throw new Unconfirmed(fresh);
     }
 
     private AirconFrame quietExchange(AirconFrame frame, boolean query, int value) throws Exception {
@@ -556,7 +564,7 @@ final class LocalAircon {
             if (connection instanceof HttpsURLConnection) configureTls((HttpsURLConnection) connection);
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(recoveryNetwork == null ? 4500 : 1000);
-            connection.setReadTimeout(4500);
+            connection.setReadTimeout(10000);
             connection.setRequestMethod("POST");
             connection.setRequestProperty("Content-Type", "application/json");
             connection.setDoOutput(true);

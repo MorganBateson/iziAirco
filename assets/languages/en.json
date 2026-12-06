@@ -228,7 +228,13 @@
     "info.energy": "Observed energy today",
     "info.run_energy": "Energy counter (current/last run)",
     "info.unavailable": "Not available from verified protocol",
-    "info.note": "Partial estimates from observed intervals only. Gaps and midnight transitions may be omitted. Energy resolution 0.25 kWh; shared outdoor units may report duplicate consumption."
+    "info.note": "Partial estimates from observed intervals only. Gaps and midnight transitions may be omitted. Energy resolution 0.25 kWh; shared outdoor units may report duplicate consumption.",
+    "info.compressor": "Compressor active",
+    "info.frequency": "Compressor frequency",
+    "info.current": "Operating current",
+    "info.defrost": "Defrost active",
+    "info.reconnecting": "Reconnecting…",
+    "info.external": "External control detected. Control paused for %1$d s."
   },
   "order": 1
 }

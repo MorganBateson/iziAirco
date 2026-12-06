@@ -19,7 +19,10 @@ final class AirconFrame {
     final Boolean entrust;
     final Boolean outdoorQuiet;
     final Integer energyQuarters;
-    final boolean verifiedStatus;
+    final boolean verifiedStatus, reducedStatus;
+    final Boolean compressorRunning, defrosting;
+    final Integer faultCode;
+    final Double compressorHz, operatingAmps;
 
     AirconFrame(byte[] frame) {
         if (frame.length < 42) throw new IllegalArgumentException("Onvolledig aircobericht");
@@ -46,7 +49,13 @@ final class AirconFrame {
         horizontal = (state[12] & 3) == 1 ? 0 : leftRight <= 6 ? leftRight + 1 : -1;
         int flags = state[12] & 0x0C;
         int checkedThrough = checkedReceiveEnd(frame, receive);
-        verifiedStatus = checkedThrough != 0;
+        verifiedStatus = checkedThrough != 0 && model > 0 && setpoint >= 10 && setpoint <= 35;
+        boolean reduced = true;
+        for (int index : new int[]{5,8,9,10,11,12,15}) if (state[index] != 0) reduced = false;
+        reducedStatus = reduced;
+        compressorRunning = verifiedStatus && !reduced ? (state[9] & 2) != 0 : null;
+        defrosting = verifiedStatus && !reduced ? (state[9] & 1) != 0 : null;
+        faultCode = verifiedStatus && !reduced ? u(state[6]) : null;
         entrust = u(state[12]) != 1 && (flags == 0 || flags == 4) && verifiedStatus
             ? Boolean.valueOf(flags == 4) : null;
         int inside = u(frame[receive + 5]);
@@ -54,6 +63,7 @@ final class AirconFrame {
         Boolean quiet = null;
         Integer energy = null;
         boolean energyConflict = false;
+        Double hz = null, amps = null;
         boolean ambiguousQuiet = false;
         for (int i = receive + 19; i < receive + 19 + 4 * segments; i += 4) {
             if (u(frame[i]) == 0xDD && i + 3 < checkedThrough && u(frame[i + 1]) == 0x80
@@ -69,6 +79,13 @@ final class AirconFrame {
                     energy = count;
                 }
             }
+            if (verifiedStatus && !reducedStatus && i + 3 < checkedThrough) {
+                int op1 = u(frame[i+1]), op2 = u(frame[i+2]);
+                if (u(frame[i]) == 0x11 && op1 >= 0x10 && op1 <= 0x1F && op2 != 255)
+                    hz = (op1 - 0x10) * 25.6 + op2 * 0.1;
+                if (u(frame[i]) == 0x90 && op1 == 0x10 && op2 != 255)
+                    amps = op2 * 14.0 / 51.0;
+            }
             if (u(frame[i]) != 128) continue;
             if (u(frame[i + 1]) == 16) outside = u(frame[i + 2]);
             if (u(frame[i + 1]) == 32) inside = u(frame[i + 2]);
@@ -76,7 +93,9 @@ final class AirconFrame {
         indoor = inside;
         outdoor = outside;
         outdoorQuiet = ambiguousQuiet ? null : quiet;
-        energyQuarters = energyConflict ? null : energy;
+        energyQuarters = verifiedStatus && !energyConflict ? energy : null;
+        compressorHz = Boolean.TRUE.equals(compressorRunning) && hz != null && hz == 0 ? null : hz;
+        operatingAmps = Boolean.TRUE.equals(compressorRunning) && amps != null && amps == 0 ? null : amps;
     }
 
     boolean sameDisplay(AirconFrame other) {
@@ -84,7 +103,10 @@ final class AirconFrame {
             && fan == other.fan && vertical == other.vertical && horizontal == other.horizontal
             && indoor == other.indoor && outdoor == other.outdoor && verifiedStatus == other.verifiedStatus
             && java.util.Objects.equals(entrust, other.entrust)
-            && java.util.Objects.equals(outdoorQuiet, other.outdoorQuiet);
+            && java.util.Objects.equals(outdoorQuiet, other.outdoorQuiet)
+            && java.util.Objects.equals(compressorRunning, other.compressorRunning)
+            && java.util.Objects.equals(defrosting, other.defrosting)
+            && java.util.Objects.equals(faultCode, other.faultCode);
     }
 
     static byte[] encode(Field field, int value) {
@@ -189,7 +211,7 @@ final class AirconFrame {
     // WF-RAC operation data, documented in Mitsubishi-WF-RAC-Integration §5.4.
     // No setting bits: retain the current power value and cool/hot flag.
     byte[] encodeQuietSegment(boolean query, int value) {
-        if (!verifiedStatus || !on || (value != 0 && value != 1))
+        if (!verifiedStatus || reducedStatus || !on || (value != 0 && value != 1))
             throw new IllegalStateException("Unverified or inactive unit");
         byte[] command = blankBlock();
         command[2] = 1;

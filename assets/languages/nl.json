@@ -228,7 +228,13 @@
     "info.energy": "Waargenomen energie vandaag",
     "info.run_energy": "Energieteller (huidige/laatste run)",
     "info.unavailable": "Niet beschikbaar via geverifieerd protocol",
-    "info.note": "Deelmetingen op basis van waargenomen intervallen. Gaten en middernacht kunnen ontbreken. Energie in stappen van 0,25 kWh; gedeelde buitenunits kunnen dubbel tellen."
+    "info.note": "Deelmetingen op basis van waargenomen intervallen. Gaten en middernacht kunnen ontbreken. Energie in stappen van 0,25 kWh; gedeelde buitenunits kunnen dubbel tellen.",
+    "info.compressor": "Compressor actief",
+    "info.frequency": "Compressorfrequentie",
+    "info.current": "Bedrijfsstroom",
+    "info.defrost": "Ontdooicyclus actief",
+    "info.reconnecting": "Opnieuw verbinden…",
+    "info.external": "Externe bediening waargenomen. Bediening gepauzeerd: %1$d s."
   },
   "order": 2
 }

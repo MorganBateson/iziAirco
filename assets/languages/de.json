@@ -228,7 +228,13 @@
     "info.energy": "Beobachtete Energie heute",
     "info.run_energy": "Energiezähler (aktueller/letzter Lauf)",
     "info.unavailable": "Über verifiziertes Protokoll nicht verfügbar",
-    "info.note": "Teilwerte aus beobachteten Intervallen. Lücken und Mitternacht können fehlen. Energie in 0,25-kWh-Schritten; gemeinsame Außengeräte können doppelt zählen."
+    "info.note": "Teilwerte aus beobachteten Intervallen. Lücken und Mitternacht können fehlen. Energie in 0,25-kWh-Schritten; gemeinsame Außengeräte können doppelt zählen.",
+    "info.compressor": "Kompressor aktiv",
+    "info.frequency": "Kompressorfrequenz",
+    "info.current": "Betriebsstrom",
+    "info.defrost": "Abtauung aktiv",
+    "info.reconnecting": "Verbindung wird wiederhergestellt…",
+    "info.external": "Externe Bedienung erkannt. Bedienpause: %1$d s."
   },
   "order": 3
 }

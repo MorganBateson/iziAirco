@@ -120,6 +120,7 @@ public final class MainActivity extends Activity {
             for (Unit unit : units.values()) {
                 // A just-verified or recently operated module already has a fresh status.
                 if (unit.lastStatusAt == 0 || now - unit.lastStatusAt >= 10000) refresh(unit);
+                if (externalRemaining(unit) > 0 && OVERVIEW.equals(page)) updateUnit(unit);
             }
             ui.postDelayed(this, 15000);
         }
@@ -148,7 +149,10 @@ public final class MainActivity extends Activity {
         AirconFrame frame;
         Boolean lastEntrust, lastOutdoorQuiet;
         String airflowProfile;
-        long lastStatusAt;
+        long lastStatusAt, externalUntil, retryAfter;
+        Integer lastFault;
+        TextView externalNotice;
+        boolean transientLoss;
         final UsageToday usage = new UsageToday();
     }
 
@@ -275,6 +279,7 @@ public final class MainActivity extends Activity {
     }
 
     private void refresh(Unit unit) {
+        if (android.os.SystemClock.elapsedRealtime() < unit.retryAfter) return;
         if (!unit.testing && !unit.busy && !unit.recovering && !unit.client.throttled()
                 && (!unit.commands.hasQueued() || !online(unit))) submit(unit, null);
     }
@@ -435,6 +440,7 @@ public final class MainActivity extends Activity {
     private void sendPending(Unit unit) {
         if (unit.commandFlush != null) ui.removeCallbacks(unit.commandFlush);
         unit.commandFlush = null;
+        if (externalRemaining(unit) > 0) { clearPending(unit); return; }
         if (!unit.commands.hasQueued() || unit.busy || unit.recovering || unit.testing) return;
         long delay = Math.max(unit.commands.remaining(android.os.SystemClock.elapsedRealtime()), unit.client.cooldownRemaining());
         if (delay > 0) {
@@ -511,11 +517,20 @@ public final class MainActivity extends Activity {
                 else if (batch == null || lost) unit.error = controlError(problem);
                 if (result != null) {
                     unit.reachabilityFailures = unit.recoveryAttempts = 0;
+                    unit.retryAfter = 0;
+                    unit.transientLoss = false;
                     unit.nextRecovery = 0;
                     LanScope after = LanScope.current(this);
                     if (connection.identified() && before != null && after != null
                             && before.network.equals(after.network) && after.contains(unit.address)) {
                         verifiedLan = after.network;
+                    }
+                    if (batch == null && previous != null && previous.verifiedStatus && result.verifiedStatus
+                        && (previous.on != result.on || previous.mode != result.mode || previous.setpoint != result.setpoint
+                            || previous.fan != result.fan || previous.vertical != result.vertical || previous.horizontal != result.horizontal)
+                        && !unit.commands.isPending() && !unit.transientLoss) {
+                        unit.externalUntil = android.os.SystemClock.elapsedRealtime() + 30000;
+                        unit.diagnostics.record("WF-RAC · External setting change · local 30 s grace");
                     }
                     unit.frame = result;
                     if (!result.on) unit.commands.discardSettings();
@@ -528,7 +543,18 @@ public final class MainActivity extends Activity {
                         unit.horizontal = batch.settings.get(AirconFrame.Field.HORIZONTAL);
                     }
                 }
-                if (differentDevice || (batch == null && lost && ++unit.reachabilityFailures >= 2)) recoverAddress(unit);
+                if (differentDevice) recoverAddress(unit);
+                else if (batch == null && lost) {
+                    if (++unit.reachabilityFailures >= 2) { unit.transientLoss = false; recoverAddress(unit); }
+                    else {
+                        unit.transientLoss = true;
+                        unit.retryAfter = android.os.SystemClock.elapsedRealtime() + 10000;
+                        unit.error = t("info.reconnecting");
+                        clearPending(unit);
+                        ui.postDelayed(() -> { if (!destroyed && foreground && units.get(unit.id) == unit) refresh(unit); }, 10000);
+                    }
+                }
+                if (externalRemaining(unit) > 0) clearPending(unit);
                 if (batch == null && !lost) unit.reachabilityFailures = 0;
                 sendPending(unit);
                 if (batch != null || !java.util.Objects.equals(previousError, unit.error)
@@ -1111,6 +1137,10 @@ public final class MainActivity extends Activity {
         unit.usage.ensureDay(System.currentTimeMillis(), java.time.ZoneId.systemDefault());
         long minutes = unit.usage.runtimeMillis / 60000;
         infoRow(panel, t("info.runtime"), unit.usage.hasRuntime ? String.format(java.util.Locale.ROOT, "%02d:%02d", minutes / 60, minutes % 60) : null);
+        AirconFrame live = online(unit) ? unit.frame : null;
+        infoRow(panel, t("info.compressor"), live == null || live.compressorRunning == null ? null : t(live.compressorRunning ? "common.on" : "common.off"));
+        infoRow(panel, t("info.frequency"), live == null || live.compressorHz == null ? null : String.format(translations.locale(), "%.1f Hz", live.compressorHz));
+        infoRow(panel, t("info.current"), live == null || live.operatingAmps == null ? null : String.format(translations.locale(), "%.2f A", live.operatingAmps));
         infoRow(panel, t("info.power"), t("info.unavailable"));
         infoRow(panel, t("info.energy"), unit.usage.hasEnergy ? String.format(translations.locale(), "%.2f kWh", unit.usage.energyQuarters / 4.0) : null);
         infoRow(panel, t("info.run_energy"), online(unit) && unit.frame.energyQuarters != null
@@ -1144,7 +1174,33 @@ public final class MainActivity extends Activity {
         TextView moduleInfo = button((module.isEmpty() ? "WF-RAC" : module) + "  ⓘ", 14, Color.TRANSPARENT, BLUE_LINK);
         moduleInfo.setContentDescription(t("info.title"));
         moduleInfo.setOnClickListener(v -> showUnitInfo(unit));
-        add(content, moduleInfo, -2, 36);
+        LinearLayout moduleRow = row();
+        add(moduleRow, moduleInfo, -2, 36);
+        if (online(unit) && Boolean.TRUE.equals(unit.frame.compressorRunning)) {
+            TextView bolt = label("⚡", 19, true, 0xFFE5AF27);
+            bolt.setContentDescription(t("info.compressor"));
+            add(moduleRow, bolt, 30, -2);
+        }
+        if (online(unit) && Boolean.TRUE.equals(unit.frame.defrosting)) {
+            TextView snow = label("❄", 19, true, BLUE_LINK);
+            snow.setContentDescription(t("info.defrost"));
+            add(moduleRow, snow, 30, -2);
+        }
+        add(content, moduleRow, -1, 36);
+        long remaining = externalRemaining(unit);
+        if (remaining > 0) {
+            TextView notice = label(t("info.external", (remaining + 999)/1000), 14, true, NAVY);
+            add(content, notice, -1, -2);
+            ui.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (destroyed || !foreground || !unit.id.equals(page) || !notice.isAttachedToWindow()) return;
+                    long left = externalRemaining(unit);
+                    if (left <= 0) { updateUnit(unit); return; }
+                    notice.setText(t("info.external", (left + 999)/1000));
+                    ui.postDelayed(this, 1000);
+                }
+            }, 1000);
+        }
         TextView manage = button(t("unit.manage"), 14, BLUE_CARD, BLUE_LINK);
         manage.setOnClickListener(v -> manageUnit(unit));
         add(content, manage, -1, 44);
@@ -1169,6 +1225,23 @@ public final class MainActivity extends Activity {
             connectionProgress.setVisibility(View.INVISIBLE);
         }
         add(content, connectionProgress, -1, -2);
+
+        LinearLayout readings = detailPanel();
+        LinearLayout readingsRow = row();
+        LinearLayout inside = column();
+        LinearLayout outside = column();
+        temperatureReading(inside, t("temperature.inside"), indoor(unit));
+        temperatureReading(outside, t("temperature.outside"), outdoor(unit));
+        weight(readingsRow, inside);
+        weight(readingsRow, outside);
+        add(readings, readingsRow, -1, -2);
+        if (unit.sensorId != null) {
+            gap(readings, 7);
+            String measurement = unit.readingSensor ? t("sensor.reading")
+                : Double.isFinite(unit.sensorTemperature) ? format(unit.sensorTemperature) : t("sensor.unavailable");
+            add(readings, label(t("sensor.measurement", unit.sensorName, measurement), 14, true, BLUE_LINK), -1, -2);
+        }
+        add(content, readings, -1, -2);
 
         boolean controls = operatingControls(unit);
         LinearLayout modePanel = detailPanel();
@@ -1235,22 +1308,6 @@ public final class MainActivity extends Activity {
         add(content, additionalAirflowControls(unit), -1, -2);
         gap(content, 10);
 
-        LinearLayout readings = detailPanel();
-        LinearLayout readingsRow = row();
-        LinearLayout inside = column();
-        LinearLayout outside = column();
-        temperatureReading(inside, t("temperature.inside"), indoor(unit));
-        temperatureReading(outside, t("temperature.outside"), outdoor(unit));
-        weight(readingsRow, inside);
-        weight(readingsRow, outside);
-        add(readings, readingsRow, -1, -2);
-        if (unit.sensorId != null) {
-            gap(readings, 7);
-            String measurement = unit.readingSensor ? t("sensor.reading")
-                : Double.isFinite(unit.sensorTemperature) ? format(unit.sensorTemperature) : t("sensor.unavailable");
-            add(readings, label(t("sensor.measurement", unit.sensorName, measurement), 14, true, BLUE_LINK), -1, -2);
-        }
-        add(content, readings, -1, -2);
         if (unit.commandError != null) {
             gap(content, 7);
             TextView details = button(t("unit.details"), 14, Color.TRANSPARENT, BLUE_LINK);
@@ -1382,6 +1439,11 @@ public final class MainActivity extends Activity {
     }
 
     private void rememberAirflow(Unit unit, AirconFrame status) {
+        if (status.faultCode != null && !java.util.Objects.equals(unit.lastFault, status.faultCode)) {
+            if (status.faultCode != 0 || unit.lastFault != null)
+                unit.diagnostics.record("WF-RAC · Device fault raw code " + status.faultCode);
+            unit.lastFault = status.faultCode;
+        }
         if (foreground && status.verifiedStatus) {
             unit.usage.observe(System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime(),
                 java.time.ZoneId.systemDefault(), status.on, status.energyQuarters);
@@ -2278,7 +2340,10 @@ public final class MainActivity extends Activity {
                 ui.post(() -> {
                     if (discovery != this) return;
                     activeServices.remove(service.getServiceName());
-                    discovered.remove(service.getServiceName());
+                    String lostName = service.getServiceName();
+                    ui.postDelayed(() -> {
+                        if (discovery == this && !activeServices.containsKey(lostName)) discovered.remove(lostName);
+                    }, 10000);
                 });
             }
         };
@@ -2408,7 +2473,10 @@ public final class MainActivity extends Activity {
         return available(unit) && unit.frame.verifiedStatus && unit.frame.on && power(unit)
             && unit.commands.desired(AirconFrame.Field.POWER) == null;
     }
-    private boolean available(Unit unit) { return online(unit) && !unit.recovering && !unit.testing; }
+    private long externalRemaining(Unit unit) {
+        return Math.max(unit.client.foreignLockRemaining(), Math.max(0, unit.externalUntil - android.os.SystemClock.elapsedRealtime()));
+    }
+    private boolean available(Unit unit) { return online(unit) && unit.frame.verifiedStatus && !unit.recovering && !unit.testing && externalRemaining(unit) == 0; }
     private boolean online(Unit unit) { return unit.frame != null && unit.error == null; }
     private boolean power(Unit unit) { return desiredOr(unit, AirconFrame.Field.POWER, unit.frame != null && unit.frame.on ? 1 : 0) == 1; }
     private int mode(Unit unit) { return desiredOr(unit, AirconFrame.Field.MODE, unit.frame == null ? -1 : unit.frame.mode); }
@@ -2426,6 +2494,7 @@ public final class MainActivity extends Activity {
         return Temperatures.outdoor(unit.frame.outdoor);
     }
     private String connectionLabel(Unit unit) {
+        if (unit.transientLoss) return t("info.reconnecting");
         if (unit.recovering) return t("unit.recovering");
         if (unit.frame != null && unit.error != null) return t("unit.stale");
         if (unit.busy || unit.error == null) return t("common.connecting");
