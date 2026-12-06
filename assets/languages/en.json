@@ -219,7 +219,16 @@
     "command.unconfirmed": "The air conditioner did not confirm the requested change.",
     "command.waiting_status": "Waiting for current status…",
     "log.version_code": "Version code: %1$d",
-    "quiet.experimental": "Experimental: only for supported single-split units. Do not use on SCM multisplit systems. The module may refuse or fail to confirm the setting."
+    "quiet.experimental": "Experimental: only for supported single-split units. Do not use on SCM multisplit systems. The module may refuse or fail to confirm the setting.",
+    "info.title": "Air conditioner details",
+    "info.connection": "Connection",
+    "info.latency": "Mean status response",
+    "info.runtime": "Observed runtime today",
+    "info.power": "Instantaneous power",
+    "info.energy": "Observed energy today",
+    "info.run_energy": "Energy counter (current/last run)",
+    "info.unavailable": "Not available from verified protocol",
+    "info.note": "Partial estimates from observed intervals only. Gaps and midnight transitions may be omitted. Energy resolution 0.25 kWh; shared outdoor units may report duplicate consumption."
   },
   "order": 1
 }

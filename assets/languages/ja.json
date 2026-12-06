@@ -219,7 +219,16 @@
     "command.unconfirmed": "エアコンで要求した変更を確認できませんでした。",
     "command.waiting_status": "現在の状態を取得待ち…",
     "log.version_code": "バージョンコード：%1$d",
-    "quiet.experimental": "試験機能：対応するシングルスプリット機専用。SCMマルチスプリットでは使用しないでください。設定が拒否されたり確認できない場合があります。"
+    "quiet.experimental": "試験機能：対応するシングルスプリット機専用。SCMマルチスプリットでは使用しないでください。設定が拒否されたり確認できない場合があります。",
+    "info.title": "エアコン情報",
+    "info.connection": "接続",
+    "info.latency": "平均状態応答時間",
+    "info.runtime": "本日の観測運転時間",
+    "info.power": "瞬時電力",
+    "info.energy": "本日の観測消費電力量",
+    "info.run_energy": "電力量計（現在／前回の運転）",
+    "info.unavailable": "確認済みプロトコルでは取得不可",
+    "info.note": "観測間隔のみの部分的な推定値です。未観測期間や日付変更時は含まれない場合があります。0.25 kWh刻み。共用室外機では重複する場合があります。"
   },
   "order": 4
 }

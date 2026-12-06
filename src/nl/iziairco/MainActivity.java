@@ -149,6 +149,7 @@ public final class MainActivity extends Activity {
         Boolean lastEntrust, lastOutdoorQuiet;
         String airflowProfile;
         long lastStatusAt;
+        final UsageToday usage = new UsageToday();
     }
 
     @Override public void onCreate(Bundle saved) {
@@ -194,6 +195,7 @@ public final class MainActivity extends Activity {
     private Unit loadUnit(String id) {
         Unit unit = new Unit(id);
         unit.name = store.get(id, "name");
+        unit.usage.restore(store.get(id, "usage.today"));
         unit.sensorId = store.get(id, "sensor.id");
         unit.sensorName = store.get(id, "sensor.name");
         unit.diagnostics = new Diagnostics(getString(R.string.app_version), java.util.Objects.toString(store.get(id, "diagnostics"), ""), log ->
@@ -223,6 +225,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         foreground = false;
+        for (Unit unit : units.values()) unit.usage.breakObservation();
         appUpdates.pause();
         ui.removeCallbacks(poll);
         super.onPause();
@@ -253,6 +256,7 @@ public final class MainActivity extends Activity {
 
     private void configure(Unit unit, String address, AirconStore.Connection connection) {
         unit.address = address;
+        unit.usage.breakObservation();
         unit.frame = null;
         unit.lastStatusAt = 0;
         unit.busy = false;
@@ -1092,6 +1096,40 @@ public final class MainActivity extends Activity {
         gap(content, 11);
     }
 
+    private void showUnitInfo(Unit unit) {
+        AirconStore.Connection link = unit.client.connection();
+        LinearLayout panel = column();
+        panel.setPadding(dp(20), dp(12), dp(20), dp(16));
+        infoRow(panel, t("common.name"), unitName(unit));
+        infoRow(panel, "IP", unit.address);
+        infoRow(panel, "MAC", link.mac);
+        infoRow(panel, "WF-RAC", unit.client.profile());
+        infoRow(panel, t("transport.title"), link.scheme == null ? null : protocol(link.scheme));
+        infoRow(panel, t("info.connection"), online(unit) ? t("unit.wifi") : connectionLabel(unit));
+        Long mean = unit.diagnostics.meanStatusMillis(link.scheme);
+        infoRow(panel, t("info.latency"), mean == null ? null : mean + " ms (n=" + unit.diagnostics.statusSamples(link.scheme) + ")");
+        unit.usage.ensureDay(System.currentTimeMillis(), java.time.ZoneId.systemDefault());
+        long minutes = unit.usage.runtimeMillis / 60000;
+        infoRow(panel, t("info.runtime"), unit.usage.hasRuntime ? String.format(java.util.Locale.ROOT, "%02d:%02d", minutes / 60, minutes % 60) : null);
+        infoRow(panel, t("info.power"), t("info.unavailable"));
+        infoRow(panel, t("info.energy"), unit.usage.hasEnergy ? String.format(translations.locale(), "%.2f kWh", unit.usage.energyQuarters / 4.0) : null);
+        infoRow(panel, t("info.run_energy"), online(unit) && unit.frame.energyQuarters != null
+            ? String.format(translations.locale(), "%.2f kWh", unit.frame.energyQuarters / 4.0) : null);
+        add(panel, label(t("info.note"), 13, false, MUTED), -1, -2);
+        ScrollView body = new ScrollView(this);
+        body.addView(panel);
+        new AlertDialog.Builder(this).setTitle(t("info.title")).setView(body)
+            .setPositiveButton(t("common.close"), null).show();
+    }
+
+    private void infoRow(LinearLayout panel, String key, String value) {
+        add(panel, label(key, 13, false, MUTED), -1, -2);
+        TextView text = label(value == null || value.isEmpty() ? "—" : value, 16, true, NAVY);
+        text.setTextIsSelectable(true);
+        add(panel, text, -1, -2);
+        gap(panel, 9);
+    }
+
     private void detail(Unit unit) {
         LinearLayout header = row();
         TextView back = button("‹", 32, Color.TRANSPARENT, NAVY);
@@ -1102,6 +1140,11 @@ public final class MainActivity extends Activity {
         weight(header, name);
         add(header, powerSwitch(unit), 101, 48);
         add(content, header, -1, -2);
+        String module = unit.client.profile().split(" · ", 2)[0];
+        TextView moduleInfo = button((module.isEmpty() ? "WF-RAC" : module) + "  ⓘ", 14, Color.TRANSPARENT, BLUE_LINK);
+        moduleInfo.setContentDescription(t("info.title"));
+        moduleInfo.setOnClickListener(v -> showUnitInfo(unit));
+        add(content, moduleInfo, -2, 36);
         TextView manage = button(t("unit.manage"), 14, BLUE_CARD, BLUE_LINK);
         manage.setOnClickListener(v -> manageUnit(unit));
         add(content, manage, -1, 44);
@@ -1339,6 +1382,11 @@ public final class MainActivity extends Activity {
     }
 
     private void rememberAirflow(Unit unit, AirconFrame status) {
+        if (foreground && status.verifiedStatus) {
+            unit.usage.observe(System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime(),
+                java.time.ZoneId.systemDefault(), status.on, status.energyQuarters);
+            prefs.edit().putString(AirconStore.key(unit.id, "usage.today"), unit.usage.save()).apply();
+        }
         String profile = unit.client.capabilityProfile();
         if (!profile.isEmpty() && !profile.equals(unit.airflowProfile)) {
             unit.airflowProfile = profile;

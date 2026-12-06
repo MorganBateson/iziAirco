@@ -66,6 +66,7 @@ final class LocalAircon {
     private int requestedHorizontal = -1;
     private long requestTimestamp;
     private long identityCheckedAt;
+    private javax.net.ssl.SSLSocketFactory pinnedTlsFactory;
     private long lastStatusMillis;
     private long writeLockedUntil;
     private int uncheckedRefusal = -1;
@@ -273,7 +274,7 @@ final class LocalAircon {
         AirconFrame current = null;
         if (deviceId == null) current = readStatus();
         else if (!("https".equals(scheme) && connection().pin != null
-                && SystemClock.elapsedRealtime() - identityCheckedAt < 30000)) checkIdentity();
+                && SystemClock.elapsedRealtime() - identityCheckedAt < 120000)) checkIdentity();
         if (current == null) current = readStatus();
         if (!settings.containsKey(AirconFrame.Field.POWER) && (!current.verifiedStatus || !current.on))
             throw new LinkFailure("unit.invalid_state");
@@ -724,7 +725,11 @@ final class LocalAircon {
     }
 
     private void configureTls(HttpsURLConnection connection) throws Exception {
-        String known = expected.pin == null ? proposedPin : expected.pin;
+        if (pinnedTlsFactory != null) {
+            connection.setSSLSocketFactory(pinnedTlsFactory);
+            connection.setHostnameVerifier((host, session) -> address.equals(host) && proposedPin != null);
+            return;
+        }
         X509TrustManager trust = new X509TrustManager() {
             @Override public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
 
@@ -739,6 +744,7 @@ final class LocalAircon {
                 try {
                     byte[] digest = MessageDigest.getInstance("SHA-256").digest(chain[0].getEncoded());
                     String fingerprint = Base64.encodeToString(digest, Base64.NO_WRAP);
+                    String known = expected.pin == null ? proposedPin : expected.pin;
                     if (known != null && !known.equals(fingerprint)) throw new CertificateException("Certificaat gewijzigd");
                     proposedPin = fingerprint;
                 } catch (java.security.GeneralSecurityException error) {
@@ -748,7 +754,8 @@ final class LocalAircon {
         };
         SSLContext context = SSLContext.getInstance("TLS");
         context.init(null, new TrustManager[] {trust}, null);
-        connection.setSSLSocketFactory(context.getSocketFactory());
+        pinnedTlsFactory = context.getSocketFactory();
+        connection.setSSLSocketFactory(pinnedTlsFactory);
         // The module uses a self-signed certificate without an IP SAN. Use its saved fingerprint.
         connection.setHostnameVerifier((host, session) -> address.equals(host) && proposedPin != null);
     }

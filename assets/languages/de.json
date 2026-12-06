@@ -219,7 +219,16 @@
     "command.unconfirmed": "Das Klimagerät hat die angeforderte Änderung nicht bestätigt.",
     "command.waiting_status": "Warte auf den aktuellen Status…",
     "log.version_code": "Versionscode: %1$d",
-    "quiet.experimental": "Experimentell: nur für unterstützte Single-Split-Geräte. Nicht bei SCM-Multisplit verwenden. Das Modul kann die Einstellung ablehnen oder nicht bestätigen."
+    "quiet.experimental": "Experimentell: nur für unterstützte Single-Split-Geräte. Nicht bei SCM-Multisplit verwenden. Das Modul kann die Einstellung ablehnen oder nicht bestätigen.",
+    "info.title": "Klimageräteinformationen",
+    "info.connection": "Verbindung",
+    "info.latency": "Mittlere Statusantwortzeit",
+    "info.runtime": "Beobachtete Laufzeit heute",
+    "info.power": "Momentanleistung",
+    "info.energy": "Beobachtete Energie heute",
+    "info.run_energy": "Energiezähler (aktueller/letzter Lauf)",
+    "info.unavailable": "Über verifiziertes Protokoll nicht verfügbar",
+    "info.note": "Teilwerte aus beobachteten Intervallen. Lücken und Mitternacht können fehlen. Energie in 0,25-kWh-Schritten; gemeinsame Außengeräte können doppelt zählen."
   },
   "order": 3
 }

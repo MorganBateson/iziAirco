@@ -85,6 +85,9 @@ final class Diagnostics {
         return transportSuccesses[transport] == 0 ? null : transportDuration[transport] / transportSuccesses[transport];
     }
 
+    synchronized long statusSamples(String scheme) {
+        return scheme == null ? 0 : transportSuccesses["https".equals(scheme) ? 0 : 1];
+    }
     synchronized void recovery() { recoveries++; }
 
     synchronized String summary() {

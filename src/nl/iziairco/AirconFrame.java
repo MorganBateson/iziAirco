@@ -18,6 +18,7 @@ final class AirconFrame {
     final int outdoor;
     final Boolean entrust;
     final Boolean outdoorQuiet;
+    final Integer energyQuarters;
     final boolean verifiedStatus;
 
     AirconFrame(byte[] frame) {
@@ -51,6 +52,8 @@ final class AirconFrame {
         int inside = u(frame[receive + 5]);
         int outside = -1;
         Boolean quiet = null;
+        Integer energy = null;
+        boolean energyConflict = false;
         boolean ambiguousQuiet = false;
         for (int i = receive + 19; i < receive + 19 + 4 * segments; i += 4) {
             if (u(frame[i]) == 0xDD && i + 3 < checkedThrough && u(frame[i + 1]) == 0x80
@@ -59,6 +62,13 @@ final class AirconFrame {
                 ambiguousQuiet |= quiet != null && quiet != candidate;
                 quiet = candidate;
             }
+            if (i + 3 < checkedThrough && u(frame[i]) == 0x94 && u(frame[i + 1]) == 0x10) {
+                int count = u(frame[i + 2]) | (u(frame[i + 3]) << 8);
+                if (count != 65535) {
+                    energyConflict |= energy != null && energy != count;
+                    energy = count;
+                }
+            }
             if (u(frame[i]) != 128) continue;
             if (u(frame[i + 1]) == 16) outside = u(frame[i + 2]);
             if (u(frame[i + 1]) == 32) inside = u(frame[i + 2]);
@@ -66,6 +76,7 @@ final class AirconFrame {
         indoor = inside;
         outdoor = outside;
         outdoorQuiet = ambiguousQuiet ? null : quiet;
+        energyQuarters = energyConflict ? null : energy;
     }
 
     boolean sameDisplay(AirconFrame other) {

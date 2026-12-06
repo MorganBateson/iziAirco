@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.15 RC3 · 2026-12-06
+
+- Add localized WF-RAC information panel and partial observed daily runtime and energy counters.
+- Reuse per-client pinned TLS context/socket factory and avoid redundant HTTPS identity checks within existing 120-second window. Performance not yet benchmarked.
+- No instantaneous power value without verified telemetry; no aggregation across multisplit units.
+
 ## 0.4.15 RC2 · 2026-12-06
 
 - Disable operating controls while the unit is off; discard queued settings on stop and verify power before sending settings.

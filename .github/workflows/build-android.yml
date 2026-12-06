@@ -2,7 +2,7 @@ name: Experimental unsigned Android build
 on:
   push:
     branches:
-      - feature/0.4.15-RC2
+      - feature/0.4.15-RC3
 permissions:
   contents: read
 jobs:
@@ -47,8 +47,8 @@ jobs:
           "$ANDROID_BUILD_TOOLS/zipalign" -c -p 4 "$apk"
           "$ANDROID_BUILD_TOOLS/aapt2" dump badging "$apk" > out/badging.txt
           cat out/badging.txt
-          grep -F "package: name='nl.mijnairco' versionCode='21'" out/badging.txt
-          grep -F "versionName='0.4.15 RC2'" out/badging.txt
+          grep -F "package: name='nl.mijnairco' versionCode='22'" out/badging.txt
+          grep -F "versionName='0.4.15 RC3'" out/badging.txt
           python3 - "$apk" <<'PY'
           import sys, zipfile
           with open(sys.argv[1], 'rb') as f:
@@ -66,7 +66,7 @@ jobs:
           cat out/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: iziAirco-RC2-unsigned
+          name: iziAirco-RC3-unsigned
           path: |
             out/iziairco-ci-unsigned.apk
             out/SHA256SUMS.txt
