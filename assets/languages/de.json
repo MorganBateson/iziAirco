@@ -218,7 +218,8 @@
     "command.cooldown": "Warte auf das Ende des Anfragelimits…",
     "command.unconfirmed": "Das Klimagerät hat die angeforderte Änderung nicht bestätigt.",
     "command.waiting_status": "Warte auf den aktuellen Status…",
-    "log.version_code": "Versionscode: %1$d"
+    "log.version_code": "Versionscode: %1$d",
+    "quiet.experimental": "Experimentell: nur für unterstützte Single-Split-Geräte. Nicht bei SCM-Multisplit verwenden. Das Modul kann die Einstellung ablehnen oder nicht bestätigen."
   },
   "order": 3
 }

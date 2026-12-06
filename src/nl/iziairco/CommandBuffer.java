@@ -96,6 +96,10 @@ final class CommandBuffer {
         pending.putAll(restored);
     }
 
+    void discardSettings() {
+        pending.keySet().removeIf(field -> field != AirconFrame.Field.POWER);
+    }
+
     void clear() {
         pending.clear();
         inFlight = null;

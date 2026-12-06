@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.15 RC2 · 2026-12-06
+
+- Disable operating controls while the unit is off; discard queued settings on stop and verify power before sending settings.
+- Disable fan adjustment in DRY.
+- Experimental explicit SILENT on/off with separate operation-data verification; support varies by unit, and SCM multisplit is not supported by the referenced manual. No automatic probe or write replay.
+- HIGH POWER and ECONOMY remain pending verified protocol evidence.
+
 ## 0.4.15 RC1 · 2026-12-05
 
 - Show requested control changes immediately while keeping confirmation separate.

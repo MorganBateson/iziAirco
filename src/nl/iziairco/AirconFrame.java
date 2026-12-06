@@ -5,7 +5,7 @@ import java.util.Arrays;
 final class AirconFrame {
     static final int COOL = 8, HEAT = 16, DRY = 4;
     private static final int[] FAN_CODES = {7, 0, 1, 2, 6};
-    enum Field { POWER, MODE, TEMPERATURE, FAN, VERTICAL, HORIZONTAL, ENTRUST }
+    enum Field { POWER, MODE, TEMPERATURE, FAN, VERTICAL, HORIZONTAL, ENTRUST, SILENT }
 
     private final byte[] state;
     final int model;
@@ -173,6 +173,19 @@ final class AirconFrame {
             receive[12] |= (byte) selfClean;
         }
         return combine(command, receive);
+    }
+
+    // WF-RAC operation data, documented in Mitsubishi-WF-RAC-Integration §5.4.
+    // No setting bits: retain the current power value and cool/hot flag.
+    byte[] encodeQuietSegment(boolean query, int value) {
+        if (!verifiedStatus || !on || (value != 0 && value != 1))
+            throw new IllegalStateException("Unverified or inactive unit");
+        byte[] command = blankBlock();
+        command[2] = 1;
+        command[8] = (byte) (state[8] & 8);
+        command[19] = (byte) (query ? 0xDD : 0x21);
+        command[20] = (byte) (query ? 0xFF : value);
+        return combine(command, blankBlock());
     }
 
     private static void validate(Field field, int value) {

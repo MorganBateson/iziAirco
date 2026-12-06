@@ -218,7 +218,8 @@
     "command.cooldown": "Waiting for the module’s request limit…",
     "command.unconfirmed": "The air conditioner did not confirm the requested change.",
     "command.waiting_status": "Waiting for current status…",
-    "log.version_code": "Version code: %1$d"
+    "log.version_code": "Version code: %1$d",
+    "quiet.experimental": "Experimental: only for supported single-split units. Do not use on SCM multisplit systems. The module may refuse or fail to confirm the setting."
   },
   "order": 1
 }

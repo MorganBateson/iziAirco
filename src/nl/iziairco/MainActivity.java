@@ -394,6 +394,7 @@ public final class MainActivity extends Activity {
                 unit.horizontal = -1;
                 unit.client = candidate;
                 unit.frame = status;
+                if (!status.on) unit.commands.discardSettings();
                 rememberAirflow(unit, status);
                 unit.lastStatusAt = android.os.SystemClock.elapsedRealtime();
                 verifiedLan = lan.network;
@@ -413,6 +414,9 @@ public final class MainActivity extends Activity {
 
     private void change(Unit unit, AirconFrame.Field field, int value) {
         if (!available(unit)) return;
+        if (field != AirconFrame.Field.POWER && !operatingControls(unit)) return;
+        if (field == AirconFrame.Field.FAN && mode(unit) == AirconFrame.DRY) return;
+        if (field == AirconFrame.Field.POWER && value == 0) unit.commands.discardSettings();
         unit.commandError = null;
         if (field == AirconFrame.Field.ENTRUST || field == AirconFrame.Field.VERTICAL
                 || field == AirconFrame.Field.HORIZONTAL) unit.entrustMessage = null;
@@ -437,7 +441,7 @@ public final class MainActivity extends Activity {
             return;
         }
         if (!online(unit)) return;
-
+        if (!unit.frame.on || !power(unit)) unit.commands.discardSettings();
         CommandBuffer.Batch batch = unit.commands.begin(android.os.SystemClock.elapsedRealtime(),
             unit.client.canCombine(), field -> confirmedValue(unit, field));
         if (batch == null) {
@@ -510,6 +514,7 @@ public final class MainActivity extends Activity {
                         verifiedLan = after.network;
                     }
                     unit.frame = result;
+                    if (!result.on) unit.commands.discardSettings();
                     rememberAirflow(unit, result);
                     if (batch != null && problem == null && batch.settings.containsKey(AirconFrame.Field.ENTRUST)) {
                         unit.lastEntrust = result.entrust;
@@ -551,6 +556,7 @@ public final class MainActivity extends Activity {
             case VERTICAL: return Boolean.TRUE.equals(frame.entrust) ? null : frame.vertical;
             case HORIZONTAL: return !Boolean.TRUE.equals(frame.entrust) && unit.client.knowsHorizontalPosition(frame)
                 ? frame.horizontal : null;
+            case SILENT: return frame.outdoorQuiet == null ? null : frame.outdoorQuiet ? 1 : 0;
             case ENTRUST: Boolean entrust = confirmedEntrust(unit); return entrust == null ? null : entrust ? 1 : 0;
             default: return null;
         }
@@ -1121,7 +1127,7 @@ public final class MainActivity extends Activity {
         }
         add(content, connectionProgress, -1, -2);
 
-        boolean controls = available(unit);
+        boolean controls = operatingControls(unit);
         LinearLayout modePanel = detailPanel();
         add(modePanel, label(t("mode.title"), 20, true, NAVY), -1, -2);
         gap(modePanel, 7);
@@ -1142,6 +1148,7 @@ public final class MainActivity extends Activity {
             if (i < MODES.length - 1) add(modes, new View(this), 5, 1);
         }
         add(modePanel, modes, -1, -2);
+        if (!controls) modePanel.setAlpha(.45f);
         add(content, modePanel, -1, -2);
         gap(content, 10);
 
@@ -1174,10 +1181,13 @@ public final class MainActivity extends Activity {
         weight(limits, label(format(18), 14, false, BLUE_LINK));
         add(limits, label(format(30), 14, false, BLUE_LINK), -2, -2);
         add(tempPanel, limits, -1, -2);
+        if (!controls) tempPanel.setAlpha(.45f);
         add(content, tempPanel, -1, -2);
         gap(content, 10);
 
-        add(content, fanControls(unit, controls), -1, -2);
+        View fanPanel = fanControls(unit, controls);
+        if (!controls) fanPanel.setAlpha(.45f);
+        add(content, fanPanel, -1, -2);
         gap(content, 10);
         add(content, additionalAirflowControls(unit), -1, -2);
         gap(content, 10);
@@ -1268,6 +1278,7 @@ public final class MainActivity extends Activity {
     }
 
     private LinearLayout speedControls(Unit unit, boolean controls) {
+        controls = controls && mode(unit) != AirconFrame.DRY;
         LinearLayout fanPanel = detailPanel();
         LinearLayout fanHeader = row();
         weight(fanHeader, label(t("fan.speed"), 18, true, NAVY));
@@ -1280,6 +1291,7 @@ public final class MainActivity extends Activity {
         add(fanHeader, auto, 51, 43);
         add(fanHeader, new View(this), 5, 1);
         TextView direction = button(t("fan.direction"), 13, 0xFFF8FAFF, BLUE_LINK);
+        direction.setEnabled(operatingControls(unit));
         direction.setOnClickListener(v -> switchFan());
         add(fanHeader, direction, 74, 43);
         add(fanPanel, fanHeader, -1, -2);
@@ -1310,6 +1322,7 @@ public final class MainActivity extends Activity {
         LinearLayout header = row();
         weight(header, label(t("direction.title"), 19, true, NAVY));
         TextView speed = button(t("fan.speed_short"), 13, 0xFFF8FAFF, BLUE_LINK);
+        speed.setEnabled(operatingControls(unit));
         speed.setOnClickListener(v -> switchFan());
         add(header, speed, 84, 37);
         add(panel, header, -1, 43);
@@ -1382,7 +1395,7 @@ public final class MainActivity extends Activity {
         LinearLayout actions = row();
         for (int value : new int[]{1, 0}) {
             TextView action = button(t(value == 1 ? "airflow.enable" : "airflow.disable"), 14, BLUE_CARD, NAVY);
-            action.setEnabled(available(unit) && (value == 0 || entrustCanStart(unit)));
+            action.setEnabled(operatingControls(unit) && (value == 0 || entrustCanStart(unit)));
             action.setSelected(Boolean.valueOf(value == 1).equals(displayed));
             if (!action.isEnabled()) action.setAlpha(.55f);
             action.setOnClickListener(v -> {
@@ -1421,9 +1434,11 @@ public final class MainActivity extends Activity {
         TextView status = button(quietState(confirmed), 13,
             Boolean.TRUE.equals(confirmed) ? BLUE_CARD : 0xFFF8FAFF, BLUE_LINK);
         status.setContentDescription(t("quiet.title") + " · " + status.getText());
+        status.setEnabled(operatingControls(unit));
         status.setOnClickListener(v -> showOutdoorQuiet(unit));
         add(row, status, -2, 44);
         add(panel, row, -1, -2);
+        if (!operatingControls(unit)) panel.setAlpha(.45f);
         return panel;
     }
 
@@ -1437,11 +1452,14 @@ public final class MainActivity extends Activity {
         if (confirmed == null && unit.lastOutdoorQuiet != null) {
             detail += "\n" + t("airflow.last_confirmed", quietState(unit.lastOutdoorQuiet));
         }
-        // The operation-data path can change indoor-unit settings on some models.
-        // Keep this control informational until there is a safe, confirmable command.
-        new AlertDialog.Builder(this).setTitle(t("quiet.title"))
-            .setMessage(detail + "\n\n" + t("quiet.remote_only"))
-            .setPositiveButton(t("common.close"), null).show();
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle(t("quiet.title"))
+            .setMessage(detail + "\n\n" + t("quiet.experimental"))
+            .setNeutralButton(t("common.close"), null);
+        if (operatingControls(unit) && entrustCanStart(unit)) {
+            dialog.setPositiveButton(t("airflow.enable"), (d, w) -> change(unit, AirconFrame.Field.SILENT, 1));
+            dialog.setNegativeButton(t("airflow.disable"), (d, w) -> change(unit, AirconFrame.Field.SILENT, 0));
+        }
+        dialog.show();
     }
 
     private final class QuietIcon extends View {
@@ -2338,6 +2356,10 @@ public final class MainActivity extends Activity {
             .setMessage(unit.commandError).setPositiveButton(t("common.close"), null).show();
     }
 
+    private boolean operatingControls(Unit unit) {
+        return available(unit) && unit.frame.verifiedStatus && unit.frame.on && power(unit)
+            && unit.commands.desired(AirconFrame.Field.POWER) == null;
+    }
     private boolean available(Unit unit) { return online(unit) && !unit.recovering && !unit.testing; }
     private boolean online(Unit unit) { return unit.frame != null && unit.error == null; }
     private boolean power(Unit unit) { return desiredOr(unit, AirconFrame.Field.POWER, unit.frame != null && unit.frame.on ? 1 : 0) == 1; }

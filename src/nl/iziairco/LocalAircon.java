@@ -274,7 +274,16 @@ final class LocalAircon {
         if (deviceId == null) current = readStatus();
         else if (!("https".equals(scheme) && connection().pin != null
                 && SystemClock.elapsedRealtime() - identityCheckedAt < 30000)) checkIdentity();
-        if (current == null && (v2 || settings.containsKey(AirconFrame.Field.ENTRUST))) current = readStatus();
+        if (current == null) current = readStatus();
+        if (!settings.containsKey(AirconFrame.Field.POWER) && (!current.verifiedStatus || !current.on))
+            throw new LinkFailure("unit.invalid_state");
+        if (settings.containsKey(AirconFrame.Field.FAN) && current.mode == AirconFrame.DRY)
+            throw new LinkFailure("unit.invalid_state");
+        if (settings.containsKey(AirconFrame.Field.SILENT)) {
+            if (settings.size() != 1 || !entrustCanStart(current))
+                throw new LinkFailure("unit.invalid_state");
+            return setQuiet(current, settings.get(AirconFrame.Field.SILENT), verifying);
+        }
         Integer entrust = settings.get(AirconFrame.Field.ENTRUST);
         if (entrust != null) checkEntrust(current, entrust);
         checkWriteLock();
@@ -293,6 +302,49 @@ final class LocalAircon {
             }
             throw error;
         }
+    }
+
+    private AirconFrame setQuiet(AirconFrame current, int value, Runnable verifying) throws Exception {
+        checkWriteLock();
+        if (!registered) registerWithFallback();
+        checkWriteLock();
+        // One explicit write only. A refusal 11 or malformed response may mean applied.
+        try {
+            quietExchange(current, false, value);
+        } catch (DeviceError error) {
+            if (error.code != 11) throw error;
+            uncheckedRefusal = error.code;
+        } catch (UncertainWrite error) {
+            diagnostics.record("WF-RAC · SILENT write outcome uncertain; verify without replay");
+        }
+        verifying.run();
+        AirconFrame fresh = readStatus();
+        if (!fresh.verifiedStatus || !fresh.on || fresh.mode != current.mode)
+            throw new Unconfirmed(fresh);
+        if (Boolean.valueOf(value == 1).equals(fresh.outdoorQuiet)) return fresh;
+        checkWriteLock();
+        // The explicit operation-data query itself uses setAirconStat; no automatic polling.
+        AirconFrame answer;
+        try {
+            answer = quietExchange(fresh, true, value);
+        } catch (DeviceError | UncertainWrite error) {
+            throw new Unconfirmed(fresh);
+        }
+        if (!answer.verifiedStatus || !answer.on || answer.mode != fresh.mode
+                || !Boolean.valueOf(value == 1).equals(answer.outdoorQuiet))
+            throw new Unconfirmed(fresh);
+        return answer;
+    }
+
+    private AirconFrame quietExchange(AirconFrame frame, boolean query, int value) throws Exception {
+        checkWriteLock();
+        JSONObject body = new JSONObject().put("airconId", deviceId)
+            .put("airconStat", Base64.encodeToString(frame.encodeQuietSegment(query, value), Base64.NO_WRAP));
+        // Reference implementation uses API 1.0; preserve our negotiated transport and identity.
+        JSONObject response = request("setAirconStat", body, false);
+        observeWriteLock(response);
+        try { return decode(response); }
+        catch (Exception error) { throw new UncertainWrite(error); }
     }
 
     private void checkIdentity() throws Exception {

@@ -218,7 +218,8 @@
     "command.cooldown": "機器の待機時間が終わるのを待っています…",
     "command.unconfirmed": "エアコンで要求した変更を確認できませんでした。",
     "command.waiting_status": "現在の状態を取得待ち…",
-    "log.version_code": "バージョンコード：%1$d"
+    "log.version_code": "バージョンコード：%1$d",
+    "quiet.experimental": "試験機能：対応するシングルスプリット機専用。SCMマルチスプリットでは使用しないでください。設定が拒否されたり確認できない場合があります。"
   },
   "order": 4
 }

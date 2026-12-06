@@ -218,7 +218,8 @@
     "command.cooldown": "Wachten tot de verzoeklimiet voorbij is…",
     "command.unconfirmed": "De airco heeft de aangevraagde wijziging niet bevestigd.",
     "command.waiting_status": "Wachten op actuele status…",
-    "log.version_code": "Versiecode: %1$d"
+    "log.version_code": "Versiecode: %1$d",
+    "quiet.experimental": "Experimenteel: alleen voor ondersteunde single-splitunits. Niet gebruiken bij SCM-multisplit. De module kan de instelling weigeren of niet bevestigen."
   },
   "order": 2
 }
