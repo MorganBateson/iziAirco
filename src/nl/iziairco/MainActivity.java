@@ -1804,17 +1804,6 @@ public final class MainActivity extends Activity {
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(t("sensor.setup"))
             .setView(viewport).setNegativeButton(t("common.cancel"), null).setPositiveButton(t("sensor.save"), null).create();
         dialog.show();
-        if (unit == null && matchingUnit(null, LocalAircon.DEMO, null) == null) {
-            TextView demo = button(t("demo.add"), 16, BLUE_CARD, NAVY);
-            demo.setOnClickListener(v -> {
-                if (matchingUnit(null, LocalAircon.DEMO, null) != null) return;
-                String id = UUID.randomUUID().toString();
-                store.save(id, t("demo.name"), LocalAircon.DEMO, new AirconStore.Connection(null,null,null));
-                Unit added = loadUnit(id); units.put(id,added); savedNew[0]=true;
-                dialog.dismiss(); refresh(added); update();
-            });
-            form.addView(demo, 2);
-        }
         View save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         Runnable check = () -> save.setEnabled(Patterns.EMAIL_ADDRESS.matcher(email.getText().toString().trim()).matches()
             && password.length() != 0 && sensorAddress(octets) != null);
@@ -2199,6 +2188,17 @@ public final class MainActivity extends Activity {
             if (unit != null) updateUnit(unit);
         });
         dialog.show();
+        if (unit == null && matchingUnit(null, LocalAircon.DEMO, null) == null) {
+            TextView demo = button(t("demo.add"), 16, BLUE_CARD, NAVY);
+            demo.setOnClickListener(v -> {
+                if (matchingUnit(null, LocalAircon.DEMO, null) != null) return;
+                String id = UUID.randomUUID().toString();
+                store.save(id, t("demo.name"), LocalAircon.DEMO, new AirconStore.Connection(null,null,null));
+                Unit added = loadUnit(id); units.put(id,added); savedNew[0]=true;
+                dialog.dismiss(); refresh(added); update();
+            });
+            form.addView(demo, 2);
+        }
         View save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         View[] inputs = {save, name, address, discoverButton, preferHttp, test, both};
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
