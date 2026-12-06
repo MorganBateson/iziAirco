@@ -252,7 +252,9 @@
     "log.continue": "Doorgaan",
     "quiet.failed": "SILENT kon niet worden bevestigd. Bekijk de foutdetails.",
     "log.privacy_intro": "Help ons iziAirco te verbeteren door technische gegevens, opdrachten en foutcodes te delen.",
-    "log.preview": "Log bekijken"
+    "log.preview": "Log bekijken",
+    "quiet.tail_note": "Door de module gemeld; de laatste twee bytes vallen buiten de firmwarechecksum.",
+    "info.stats": "Verbruik en diagnostiek"
   },
   "order": 2
 }

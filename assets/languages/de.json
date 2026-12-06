@@ -252,7 +252,9 @@
     "log.continue": "Weiter",
     "quiet.failed": "SILENT konnte nicht bestätigt werden. Fehlerdetails prüfen.",
     "log.privacy_intro": "Helfen Sie uns, iziAirco mit technischen Daten, Befehlen und Fehlercodes zu verbessern.",
-    "log.preview": "Diagnoseprotokoll ansehen"
+    "log.preview": "Diagnoseprotokoll ansehen",
+    "quiet.tail_note": "Vom Modul gemeldet; die letzten zwei Bytes liegen außerhalb der Firmware-Prüfsumme.",
+    "info.stats": "Verbrauch und Diagnose"
   },
   "order": 3
 }

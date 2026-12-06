@@ -252,7 +252,9 @@
     "log.continue": "続行",
     "quiet.failed": "静音運転を確認できませんでした。エラー詳細を確認してください。",
     "log.privacy_intro": "技術情報、操作、エラーコードを共有してiziAircoの改善にご協力ください。",
-    "log.preview": "診断ログを表示"
+    "log.preview": "診断ログを表示",
+    "quiet.tail_note": "モジュールの報告値です。末尾2バイトはファームウェアのチェックサム対象外です。",
+    "info.stats": "使用状況と診断"
   },
   "order": 4
 }

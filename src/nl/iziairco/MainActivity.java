@@ -70,8 +70,8 @@ import java.util.concurrent.Executors;
 public final class MainActivity extends Activity {
     private static final String OVERVIEW = "overview", DONATIONS = "donations", SETTINGS = "settings";
     private static final String SUPPORT_EMAIL = "hagipro@gmail.com";
-    private static final int BLUE = 0xFF688CC8, BLUE_CARD = 0xFFE8EFFA;
-    private static final int NAVY = 0xFF142646, BLUE_LINK = 0xFF365B97;
+    private static final int BLUE = 0xFF367DCE, BLUE_CARD = 0xFFF9FCFF;
+    private static final int NAVY = 0xFF152C50, BLUE_LINK = 0xFF2865A8;
     private static final int CARD = BLUE_CARD, TEAL = BLUE_LINK;
     private static final int MUTED = Color.rgb(75,94,122), LINE = Color.rgb(208,220,237);
     private static final int[] MODES = {AirconFrame.COOL, AirconFrame.HEAT, AirconFrame.DRY};
@@ -676,9 +676,7 @@ public final class MainActivity extends Activity {
             scroll.setFillViewport(true);
             getWindow().setStatusBarColor(Color.WHITE);
             getWindow().setNavigationBarColor(Color.WHITE);
-            scroll.setBackground(new LayerDrawable(new Drawable[] {
-                new ColorDrawable(Color.WHITE), getDrawable(R.drawable.waves)
-            }));
+            scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xFFE2F0FF,0xFFF5FAFF,0xFFE7F2FE}));
             scroll.setClipToPadding(false);
             content = column();
             content.setPadding(dp(16), dp(12), dp(16), dp(12));
@@ -712,6 +710,7 @@ public final class MainActivity extends Activity {
         else if (DONATIONS.equals(page)) donations();
         else if (units.containsKey(page)) detail(units.get(page));
         else overview();
+        addPageWaves();
         redrawPending = false;
     }
 
@@ -725,7 +724,11 @@ public final class MainActivity extends Activity {
     }
 
     private void settings() {
-        add(content, label(t("settings.title"), 30, true, NAVY), -1, -2);
+        LinearLayout top=row(); styleHeader(top);
+        TextView back=button("‹",30,Color.TRANSPARENT,Color.WHITE);
+        back.setOnClickListener(v->navigate(OVERVIEW));add(top,back,40,44);
+        weight(top,label(t("settings.title"),24,true,Color.WHITE));
+        add(content,top,-1,-2);
         gap(content, 16);
         add(content, label(t("settings.language"), 15, true, BLUE_LINK), -1, -2);
         gap(content, 8);
@@ -1031,17 +1034,50 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private GradientDrawable headerGradient() {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xFF419CEB,0xFF286DC0,0xFF163765});
+        g.setCornerRadius(dp(22)); return g;
+    }
+    private void styleHeader(LinearLayout header) {
+        header.setBackground(headerGradient());
+        header.setPadding(dp(12),dp(10),dp(12),dp(10));
+    }
+    private View brandMark() {
+        LinearLayout brand=row();
+        TextView izi=label("izi",27,true,Color.WHITE);
+        izi.setGravity(Gravity.CENTER);
+        GradientDrawable badge=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xFF8BCCFF,0xFF246BB8,0xFF164D93});
+        badge.setCornerRadius(dp(13)); badge.setStroke(dp(1),0xFFB8DEFF);
+        izi.setBackground(badge); add(brand,izi,54,44);
+        add(brand,new View(this),8,1);
+        add(brand,label("Airco",26,true,Color.WHITE),-2,-2);
+        return brand;
+    }
+    private void addPageWaves() {
+        content.addView(new View(this),new LinearLayout.LayoutParams(0,0,1));
+        add(content,new View(this) {
+            private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas c) {
+                float w=getWidth(),h=getHeight();
+                for(int i=0;i<3;i++){
+                    p.setColor(new int[]{0xFFB6D8F9,0xFF75B3ED,0xFF327BC9}[i]);
+                    android.graphics.Path path=new android.graphics.Path();
+                    float y=h*(.24f+i*.21f);
+                    path.moveTo(0,y);path.cubicTo(w*.28f,y-h*.35f,w*.69f,y+h*.45f,w,y-h*.08f);
+                    path.lineTo(w,h);path.lineTo(0,h);path.close();c.drawPath(path,p);
+                }
+            }
+        },-1,70);
+    }
     private void overview() {
-        ImageView title = new ImageView(this);
-        title.setImageResource(R.drawable.iziairco_logo);
-        title.setAdjustViewBounds(true);
-        title.setContentDescription(getString(R.string.app_name));
         LinearLayout header = row();
-        add(header, title, 220, -2);
+        styleHeader(header);
+        add(header, brandMark(), -2, 48);
         // The spacer only distributes width. A wrap-content View can consume the viewport height.
         weight(header, new View(this), 0);
         ImageView gear = new ImageView(this);
         gear.setImageResource(R.drawable.settings);
+        gear.setColorFilter(Color.WHITE);
         gear.setPadding(dp(10), dp(10), dp(10), dp(10));
         gear.setBackground(touch(Color.TRANSPARENT, 12));
         gear.setContentDescription(t("settings.title"));
@@ -1098,14 +1134,17 @@ public final class MainActivity extends Activity {
 
     private void donations() {
         LinearLayout header = row();
-        TextView back = button("‹", 32, Color.TRANSPARENT, NAVY);
+        styleHeader(header);
+        TextView back = button("‹", 32, Color.TRANSPARENT, Color.WHITE);
         back.setContentDescription(t("common.back", getString(R.string.app_name)));
         back.setOnClickListener(v -> navigate(OVERVIEW));
         add(header, back, 44, 49);
-        weight(header, label(t("donate.title"), 30, true, NAVY));
-        add(content, header, -1, 49);
+        weight(header, label(t("donate.title"), 24, true, Color.WHITE));
+        add(content, header, -1, -2);
         gap(content, 12);
 
+        ImageView heart=new ImageView(this);heart.setImageResource(R.drawable.donation);heart.setAdjustViewBounds(true);
+        LinearLayout hero=detailPanel();hero.setGravity(Gravity.CENTER_HORIZONTAL);add(hero,heart,150,90);add(content,hero,-1,-2);gap(content,12);
         addDonationButton();
         gap(content, 11);
 
@@ -1116,7 +1155,6 @@ public final class MainActivity extends Activity {
         paragraph.setBackground(shape(BLUE_CARD, 18, 0));
         add(content, paragraph, -1, -2);
         gap(content, 11);
-        addDonationButton();
     }
 
     private void addDonationButton() {
@@ -1149,7 +1187,8 @@ public final class MainActivity extends Activity {
     private void overviewCard(Unit unit) {
         LinearLayout card = row();
         card.setPadding(dp(15), dp(9), dp(12), dp(9));
-        card.setBackground(shape(BLUE_CARD, 20, 0));
+        card.setBackground(shape(Color.WHITE, 20, 0));
+        card.setElevation(dp(2));
 
         LinearLayout left = column();
         AirconIcon icon = new AirconIcon(power(unit));
@@ -1246,10 +1285,14 @@ public final class MainActivity extends Activity {
         back.setContentDescription(t("common.back", getString(R.string.app_name)));
         back.setOnClickListener(v -> navigate(OVERVIEW));
         add(header, back, 44, 49);
-        TextView name = label(unitName(unit), 30, true, NAVY);
+        styleHeader(header);
+        back.setTextColor(Color.WHITE);
+        TextView name = label(unitName(unit), 23, true, Color.WHITE);
         weight(header, name);
-        add(header, powerSwitch(unit), 101, 48);
+        TextView gear=button("⚙",24,Color.TRANSPARENT,Color.WHITE);gear.setContentDescription(t("settings.title"));gear.setOnClickListener(v->navigate(SETTINGS));add(header,gear,40,44);
         add(content, header, -1, -2);
+        gap(content,10);
+        LinearLayout identity=row();weight(identity,label(unitName(unit),23,true,NAVY));add(identity,powerSwitch(unit),101,48);add(content,identity,-1,-2);
         String module = unit.client.profile().split(" · ", 2)[0];
         TextView moduleInfo = button((module.isEmpty() ? "WF-RAC" : module) + "  ⓘ", 14, Color.TRANSPARENT, BLUE_LINK);
         moduleInfo.setContentDescription(t("info.title"));
@@ -1309,6 +1352,12 @@ public final class MainActivity extends Activity {
         add(content, connectionProgress, -1, -2);
 
         LinearLayout readings = detailPanel();
+        LinearLayout hero=row();
+        add(hero,new AirconIcon(power(unit)),126,54);
+        LinearLayout heroStatus=column();
+        add(heroStatus,label(LocalAircon.DEMO.equals(unit.address)?t("demo.simulated"):online(unit)?t("unit.wifi"):connectionLabel(unit),13,true,BLUE_LINK),-1,-2);
+        add(heroStatus,label(modeLabel(mode(unit)),16,true,NAVY),-1,-2);
+        weight(hero,heroStatus);add(readings,hero,-1,-2);gap(readings,10);
         LinearLayout readingsRow = row();
         LinearLayout inside = column();
         LinearLayout outside = column();
@@ -1324,6 +1373,7 @@ public final class MainActivity extends Activity {
             add(readings, label(t("sensor.measurement", unit.sensorName, measurement), 14, true, BLUE_LINK), -1, -2);
         }
         add(content, readings, -1, -2);
+        gap(content,10);
 
         boolean controls = operatingControls(unit);
         LinearLayout modePanel = detailPanel();
@@ -1362,7 +1412,7 @@ public final class MainActivity extends Activity {
         minus.setOnClickListener(v -> change(unit, AirconFrame.Field.TEMPERATURE,
             Math.max(18, (int) Math.ceil(temperature(unit)) - 1)));
         add(tempRow, minus, 48, 47);
-        TextView degrees = label(unit.frame != null ? format(actual) : "—", 41, true, NAVY);
+        TextView degrees = label(unit.frame != null ? format(actual) : "—", 46, true, NAVY);
         degrees.setGravity(Gravity.CENTER);
         weight(tempRow, degrees);
         TextView plus = button("+", 28, BLUE_CARD, NAVY);
@@ -1375,6 +1425,7 @@ public final class MainActivity extends Activity {
         SeekBar temperature = slider(12, target - 18, controls, t("temperature.title"), 4,
             value -> degrees.setText(format(value + 18)),
             value -> change(unit, AirconFrame.Field.TEMPERATURE, value + 18));
+        // Keep the existing accessible temperature slider in the first redesign candidate.
         add(tempPanel, temperature, -1, 40);
         LinearLayout limits = row();
         weight(limits, label(format(18), 14, false, BLUE_LINK));
@@ -1388,6 +1439,7 @@ public final class MainActivity extends Activity {
         if (!controls) fanPanel.setAlpha(.45f);
         add(content, fanPanel, -1, -2);
         gap(content, 10);
+        TextView stats=button("▥  "+t("info.stats"),15,BLUE_CARD,BLUE_LINK);stats.setOnClickListener(v->showUnitInfo(unit));add(content,stats,-1,48);gap(content,10);
         add(content, additionalAirflowControls(unit), -1, -2);
         gap(content, 10);
 
@@ -1642,6 +1694,7 @@ public final class MainActivity extends Activity {
     private void showOutdoorQuiet(Unit unit) {
         Boolean confirmed = online(unit) ? unit.frame.outdoorQuiet : null;
         String detail = t("quiet.help") + "\n\n" + t("airflow.current", quietState(confirmed));
+        if (confirmed != null && unit.frame.quietTailOutsideCrc) detail += "\n" + t("quiet.tail_note");
         if (confirmed == null && unit.lastOutdoorQuiet != null) {
             detail += "\n" + t("airflow.last_confirmed", quietState(unit.lastOutdoorQuiet));
         }
@@ -1818,7 +1871,8 @@ public final class MainActivity extends Activity {
     private LinearLayout detailPanel() {
         LinearLayout panel = column();
         panel.setPadding(dp(14), dp(12), dp(14), dp(12));
-        panel.setBackground(shape(BLUE_CARD, 20, 0));
+        panel.setBackground(shape(Color.WHITE, 20, 0));
+        panel.setElevation(dp(2));
         return panel;
     }
 

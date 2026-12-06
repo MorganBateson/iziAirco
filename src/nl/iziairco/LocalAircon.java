@@ -367,7 +367,7 @@ final class LocalAircon {
         observeWriteLock(response);
         try {
             AirconFrame answer = decode(response);
-            diagnostics.record("WF-RAC · SILENT " + (query ? "query" : "write") + " response · " + answer.serviceDiagnostic + " · quiet=" + answer.outdoorQuiet);
+            diagnostics.record("WF-RAC · SILENT " + (query ? "query" : "write") + " response · " + answer.serviceDiagnostic + " · quiet=" + answer.outdoorQuiet + " · tail outside CRC=" + answer.quietTailOutsideCrc);
             return answer;
         } catch (Exception error) {
             diagnostics.record("WF-RAC · SILENT response decode failed · " + error.getClass().getSimpleName());

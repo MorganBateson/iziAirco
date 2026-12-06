@@ -10,7 +10,25 @@ public final class FrameSmoke {
         c=AirconFrame.crc16(recv,recv.length);b[40]=(byte)c;b[41]=(byte)(c>>>8);
         return b;
     }
+    static byte[] quietFrame(boolean shifted, int value, int trailer) {
+        byte[] b=new byte[50];
+        b[18]=1; b[19]=(byte)255;b[20]=(byte)255;b[21]=(byte)255;b[22]=(byte)255;
+        int c=AirconFrame.crc16(b,23);b[23]=(byte)c;b[24]=(byte)(c>>>8);
+        b[25]=(byte)0x81;b[26]=4;b[27]=17;b[28]=7;b[29]=44;b[30]=(byte)140;b[34]=2;
+        b[43]=1;b[44]=(byte)0xDD;b[45]=(byte)0x80;b[46]=(byte)value;b[47]=(byte)trailer;
+        byte[] rx=java.util.Arrays.copyOfRange(b,shifted?23:25,shifted?46:48);
+        c=AirconFrame.crc16(rx,rx.length);b[48]=(byte)c;b[49]=(byte)(c>>>8);
+        return b;
+    }
     public static void main(String[] args) {
+        AirconFrame q=new AirconFrame(quietFrame(true,32,0));
+        if(!Boolean.TRUE.equals(q.outdoorQuiet)||!q.quietTailOutsideCrc) throw new AssertionError("shifted silent on");
+        if(!Boolean.FALSE.equals(new AirconFrame(quietFrame(true,0,0)).outdoorQuiet)) throw new AssertionError("shifted silent off");
+        if(new AirconFrame(quietFrame(true,33,0)).outdoorQuiet!=null || new AirconFrame(quietFrame(true,32,1)).outdoorQuiet!=null) throw new AssertionError("invalid tail");
+        AirconFrame standard=new AirconFrame(quietFrame(false,32,0));
+        if(!Boolean.TRUE.equals(standard.outdoorQuiet)||standard.quietTailOutsideCrc) throw new AssertionError("standard silent");
+        byte[] broken=quietFrame(true,32,0);broken[49]^=1;
+        if(new AirconFrame(broken).outdoorQuiet!=null) throw new AssertionError("bad crc silent");
         AirconFrame a=new AirconFrame(frame(false,3));
         if(!a.verifiedStatus || !Boolean.TRUE.equals(a.compressorRunning) || !Boolean.TRUE.equals(a.defrosting)) throw new AssertionError("normal");
         AirconFrame b=new AirconFrame(frame(true,0));

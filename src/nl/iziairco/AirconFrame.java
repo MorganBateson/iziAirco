@@ -18,6 +18,7 @@ final class AirconFrame {
     final int outdoor;
     final Boolean entrust;
     final Boolean outdoorQuiet;
+    final boolean quietTailOutsideCrc;
     final String serviceDiagnostic;
     final Integer energyQuarters;
     final boolean verifiedStatus, reducedStatus;
@@ -66,14 +67,17 @@ final class AirconFrame {
         boolean energyConflict = false;
         Double hz = null, amps = null;
         boolean ambiguousQuiet = false;
+        boolean quietTail = false;
         StringBuilder service = new StringBuilder();
         for (int i = receive + 19; i < receive + 19 + 4 * segments; i += 4) {
             if (i + 3 < frame.length - 2) {
                 if (service.length() > 0) service.append(' ');
                 service.append(String.format(java.util.Locale.ROOT,"%02X/%02X/%02X/%02X",u(frame[i]),u(frame[i+1]),u(frame[i+2]),u(frame[i+3])));
             }
-            if (u(frame[i]) == 0xDD && i + 3 < checkedThrough && u(frame[i + 1]) == 0x80
+            if (u(frame[i]) == 0xDD && (i + 3 < checkedThrough || (receive == 25 && checkedThrough == frame.length - 4 && i + 2 == checkedThrough && i + 3 == frame.length - 3)) && u(frame[i + 1]) == 0x80
                     && (u(frame[i + 2]) == 0 || u(frame[i + 2]) == 0x20) && frame[i + 3] == 0) {
+                // Documented bridge receive CRC starts two bytes early. Strict DD selector/value/trailer only.
+                quietTail |= i + 3 >= checkedThrough;
                 boolean candidate = frame[i + 2] != 0;
                 ambiguousQuiet |= quiet != null && quiet != candidate;
                 quiet = candidate;
@@ -100,6 +104,7 @@ final class AirconFrame {
         indoor = inside;
         outdoor = outside;
         outdoorQuiet = !verifiedStatus || reducedStatus || ambiguousQuiet ? null : quiet;
+        quietTailOutsideCrc = outdoorQuiet != null && quietTail;
         energyQuarters = verifiedStatus && !energyConflict ? energy : null;
         compressorHz = Boolean.TRUE.equals(compressorRunning) && hz != null && hz == 0 ? null : hz;
         operatingAmps = Boolean.TRUE.equals(compressorRunning) && amps != null && amps == 0 ? null : amps;

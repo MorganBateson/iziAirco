@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 RC1 · 2026-12-06
+
+- First new visual candidate: blue gradient headers, white raised cards, page-end waves, refreshed detail, settings and donation presentation.
+- SILENT recognizes strictly structured DD status with documented shifted firmware CRC; explicitly flags unprotected tail. No changes to write replay or reduced-status guard.
+- Existing controls and diagnostics preserved; historical charts and unverified commands remain pending.
+
 ## 0.4.15 RC7 · 2026-12-06
 
 - SILENT: one write and one delayed service readback; diagnostic segment/CRC and lease classification, without raw identifiers.

@@ -252,7 +252,9 @@
     "log.continue": "Continue",
     "quiet.failed": "SILENT could not be confirmed. See command rejection details.",
     "log.privacy_intro": "Help us improve iziAirco by sharing technical information, commands and error codes.",
-    "log.preview": "View diagnostic log"
+    "log.preview": "View diagnostic log",
+    "quiet.tail_note": "Reported by the module; the final two bytes are outside its firmware checksum.",
+    "info.stats": "Usage & diagnostics"
   },
   "order": 1
 }
