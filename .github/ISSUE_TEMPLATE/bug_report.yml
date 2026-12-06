@@ -1,0 +1,50 @@
+name: Bug report
+description: Report a reproducible problem with iziAirco
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check existing open and closed issues first. This issue is public. Do not post passwords, tokens, Wi-Fi names, IP or MAC addresses, or unredacted diagnostic logs. Use the app's private log-sharing option if requested.
+  - type: input
+    id: version
+    attributes:
+      label: iziAirco version
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android version and phone model
+    validations:
+      required: true
+  - type: input
+    id: module
+    attributes:
+      label: Air conditioner model, WF-RAC type and firmware (if known)
+      description: Do not include serial numbers or network identifiers.
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: What happened and how can we reproduce it?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: network
+    attributes:
+      label: Relevant network conditions and error messages
+      description: Wi-Fi or mobile data, HTTP or HTTPS, and non-identifying error codes if available.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked existing issues and removed personal or sensitive information.
+          required: true
