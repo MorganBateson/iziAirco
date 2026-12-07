@@ -11,6 +11,10 @@ An independent native Android preview app for local control of Mitsubishi Heavy 
 **[Download the latest Android APK](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)**
 
 
+## Roadmap — Android tablet optimization (planned)
+
+We plan to optimize iziAirco for Android tablets, including the Samsung Galaxy Tab S10: adaptive portrait and landscape layouts, a side-by-side unit list and control panel on wide screens, multi-column layouts, and resizable Samsung DeX windows. The familiar branding and existing functionality will be retained. Tablet optimization is planned ahead of the iOS edition; no release date has been set.
+
 ## Roadmap — iPhone & iPad (planned)
 
 We are planning an iOS/iPadOS edition of iziAirco, bringing the same local, cloud-free WF-RAC control and familiar design to Apple devices. Our goal is a shared protocol implementation where practical, matching core controls and translations, device discovery, Tapo support and diagnostics within iOS privacy restrictions. Development will start with a separate proof of concept, followed by real-device testing, TestFlight and an App Store release subject to approval. Android remains supported. No release date has been set; iOS beta testers and community support will be welcome.
