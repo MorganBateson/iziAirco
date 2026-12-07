@@ -17,7 +17,7 @@ Hulp met vertalingen is welkom. Zie de [vertaalhandleiding](TRANSLATING.md).
 
 ## Roadmap — Android-tabletoptimalisatie (gepland)
 
-We gaan iziAirco optimaliseren voor Android-tablets, waaronder de Samsung Galaxy Tab S10: adaptieve staande en liggende layouts, een airco-overzicht naast het bedieningspaneel op brede schermen, meerdere kolommen en schaalbare Samsung DeX-vensters. De vertrouwde huisstijl en bestaande functionaliteit blijven behouden. Tabletoptimalisatie is gepland vóór de iOS-versie; een releasedatum is nog niet vastgesteld.
+We gaan iziAirco optimaliseren voor compatibele Android-tablets: adaptieve staande en liggende layouts, een airco-overzicht naast het bedieningspaneel op brede schermen, meerdere kolommen en schaalbare Samsung DeX-vensters. De vertrouwde huisstijl en bestaande functionaliteit blijven behouden. Tabletoptimalisatie is gepland vóór de iOS-versie; een releasedatum is nog niet vastgesteld.
 
 ## Roadmap — iPhone en iPad (gepland)
 
