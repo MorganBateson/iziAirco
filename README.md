@@ -13,7 +13,7 @@ An independent native Android preview app for local control of Mitsubishi Heavy 
 
 ## Roadmap — Android tablet optimization (planned)
 
-We plan to optimize iziAirco for Android tablets, including the Samsung Galaxy Tab S10: adaptive portrait and landscape layouts, a side-by-side unit list and control panel on wide screens, multi-column layouts, and resizable Samsung DeX windows. The familiar branding and existing functionality will be retained. Tablet optimization is planned ahead of the iOS edition; no release date has been set.
+We plan to optimize iziAirco for compatible Android tablets: adaptive portrait and landscape layouts, a side-by-side unit list and control panel on wide screens, multi-column layouts, and resizable Samsung DeX windows. The familiar branding and existing functionality will be retained. Tablet optimization is planned ahead of the iOS edition; no release date has been set.
 
 ## Roadmap — iPhone & iPad (planned)
 
