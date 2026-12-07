@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1 · 2026-12-07
+
+- Stop collecting Wi-Fi network names (SSID). Remove previously recorded SSID fields from diagnostic logs and exports, while retaining signal strength and other non-name Wi-Fi metrics.
+- Privacy-minimization change; no claim that the Play Protect classification has been resolved.
+
 ## 0.5.0
 
 - Add bounded, exportable network diagnostics with timestamped request context and privacy-controlled Wi-Fi identifiers.

@@ -30,6 +30,7 @@ final class Diagnostics {
         for (String line : saved.split("\n")) {
             if (!line.isEmpty()) append(line);
         }
+        if (!snapshot().equals(saved)) save.accept(snapshot());
     }
 
     synchronized void record(String event) {
@@ -117,16 +118,7 @@ final class Diagnostics {
                 try {
                     JSONObject event = new JSONObject(line.substring(STRUCTURED.length()));
                     put(event, "deviceReference", deviceReference);
-                    if (!identify) {
-                        for (String field : new String[]{"networkStart", "networkEnd"}) {
-                            JSONObject context = event.optJSONObject(field);
-                            if (context == null) continue;
-                            context.remove("wifiSsid");
-                            if ("AVAILABLE".equals(context.optString("wifiSsidStatus"))) {
-                                put(context, "wifiSsidStatus", "REDACTED");
-                            }
-                        }
-                    }
+                    removeLegacyNetworkNames(event);
                     // Malformed machine entries are omitted rather than exported without redaction.
                     line = STRUCTURED + event;
                 } catch (org.json.JSONException invalid) { continue; }
@@ -188,7 +180,23 @@ final class Diagnostics {
             + "\n";
     }
 
+    private static void removeLegacyNetworkNames(JSONObject event) {
+        for (String field : new String[]{"networkStart", "networkEnd"}) {
+            JSONObject context = event.optJSONObject(field);
+            if (context == null) continue;
+            context.remove("wifiSsid");
+            context.remove("wifiSsidStatus");
+        }
+    }
+
     private void append(String line) {
+        if (line.startsWith(STRUCTURED)) {
+            try {
+                JSONObject event = new JSONObject(line.substring(STRUCTURED.length()));
+                removeLegacyNetworkNames(event);
+                line = STRUCTURED + event;
+            } catch (org.json.JSONException invalid) { return; }
+        }
         if (entries.size() >= CAPACITY) entries.removeFirst();
         entries.addLast(line);
     }

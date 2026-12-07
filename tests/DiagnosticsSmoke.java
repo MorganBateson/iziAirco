@@ -25,14 +25,23 @@ public final class DiagnosticsSmoke {
         if (exact.split("\\n").length != 1) throw new AssertionError("line framing");
         String shared = Diagnostics.forExport(exact, true, "Device_01");
         String hidden = Diagnostics.forExport(exact + "\nIZI_EVENT unparseable ExampleWiFi", false, "Device_01");
-        if (!shared.contains("ExampleWiFi") || hidden.contains("ExampleWiFi") ||
-                hidden.contains("\"wifiSsid\":") || !hidden.contains("REDACTED") ||
-                !hidden.contains("\"wifiRssiDbm\":-78") || !hidden.contains("Device_01")) {
+        if (exact.contains("ExampleWiFi") || shared.contains("ExampleWiFi") || hidden.contains("ExampleWiFi")
+                || shared.contains("wifiSsid") || hidden.contains("wifiSsid")
+                || !hidden.contains("wifiRssiDbm") || !hidden.contains("Device_01")) {
             throw new AssertionError("export privacy");
+        }
+        String old = "IZI_EVENT " + event.toString();
+        String[] migrated = {null};
+        Diagnostics legacy = new Diagnostics("test", old, value -> migrated[0] = value);
+        if (legacy.snapshot().contains("ExampleWiFi") || legacy.snapshot().contains("wifiSsid")
+                || migrated[0] == null || !migrated[0].equals(legacy.snapshot())
+                || !legacy.snapshot().contains("wifiRssiDbm")
+                || Diagnostics.forExport(old, true, "Device_01").contains("ExampleWiFi")) {
+            throw new AssertionError("legacy SSID migration");
         }
         if (!log.snapshot().equals(exact)) throw new AssertionError("raw snapshot must be immutable for clear");
         log.clearExported(exact);
         if (!log.snapshot().isEmpty()) throw new AssertionError("clear exported machine events");
-        System.out.println("PASS: RSSI boundaries, bands, stable JSON framing, export SSID opt-in/opt-out, malformed events and clear snapshot");
+        System.out.println("PASS: RSSI boundaries, bands, stable JSON framing, SSID removal and legacy migration, malformed events and clear snapshot");
     }
 }

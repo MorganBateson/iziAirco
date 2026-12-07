@@ -20,13 +20,10 @@ final class NetworkDiagnostics {
         JSONObject details = new JSONObject();
         boolean wifiState = granted(context, "android.permission.ACCESS_WIFI_STATE");
         boolean networkState = granted(context, "android.permission.ACCESS_NETWORK_STATE");
-        boolean location = granted(context, "android.permission.ACCESS_FINE_LOCATION");
         put(details, "networkPermission", networkState ? "AVAILABLE" : "DENIED");
         put(details, "wifiStatePermission", wifiState ? "AVAILABLE" : "DENIED");
-        put(details, "locationPermission", location ? "AVAILABLE" : "DENIED");
         put(details, "lanPermission", LanScope.permitted(context) ? "AVAILABLE" : "DENIED");
         put(details, "networkType", "UNKNOWN");
-        put(details, "wifiSsidStatus", location ? "UNAVAILABLE" : "PERMISSION_DENIED");
         put(details, "wifiMetricsStatus", "UNAVAILABLE");
         put(details, "wfRacSignalStatus", "UNAVAILABLE");
         if (manager == null || !networkState) return details;
@@ -59,14 +56,6 @@ final class NetworkDiagnostics {
     }
 
     private static void addWifi(JSONObject details, WifiInfo info) {
-        String ssid = info.getSSID();
-        if (ssid != null && !ssid.isEmpty() && !WifiManager.UNKNOWN_SSID.equals(ssid)) {
-            if (ssid.length() >= 2 && ssid.startsWith("\"") && ssid.endsWith("\"")) {
-                ssid = ssid.substring(1, ssid.length() - 1);
-            }
-            put(details, "wifiSsid", ssid);
-            put(details, "wifiSsidStatus", "AVAILABLE");
-        }
         int rssi = info.getRssi();
         if (rssi >= -126 && rssi < 0) {
             put(details, "wifiRssiDbm", rssi);
