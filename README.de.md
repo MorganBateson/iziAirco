@@ -13,6 +13,10 @@ Eine unabhängige native Android-Testversion zur lokalen Steuerung von Klimaanla
 **Upgrade von 0.4.13 oder älter.** Version 0.5.0 verwendet ein neues Signaturzertifikat. Android kann diese Version nicht über eine ältere, mit dem bisherigen Zertifikat signierte APK installieren. Notiere benötigte Angaben vor der Deinstallation. Bei einer Neuinstallation gehen lokal gespeicherte Klimageräte, Sensorverknüpfungen und Einstellungen verloren.
 
 
+## Roadmap — Desktop-Apps (geplant)
+
+Desktop-Integration für macOS und Windows ist geplant: Menüleisten- bzw. Infobereichssymbol, kompakte Live-Übersicht mit Schnellsteuerung und ein skalierbares Bedienfenster nach dem Tablet-Design. Lokale Steuerung ohne Cloud bleibt das Ziel. Gemeinsam mit der geplanten iOS/iPadOS-App wird eine plattformübergreifende Architektur geprüft; Framework und Veröffentlichungstermin stehen noch nicht fest.
+
 ## Roadmap — Android-Tablet-Optimierung (geplant)
 
 Wir planen die Optimierung für kompatible Android-Tablets: adaptive Hoch- und Querformatlayouts, Geräteliste und Bedienfeld nebeneinander auf breiten Bildschirmen, mehrspaltige Ansichten und skalierbare Samsung-DeX-Fenster. Design und bestehende Funktionen bleiben erhalten. Die Tablet-Optimierung ist vor der iOS-Version geplant; ein Veröffentlichungstermin steht noch nicht fest.
