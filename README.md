@@ -11,6 +11,10 @@ An independent native Android preview app for local control of Mitsubishi Heavy 
 **[Download the latest Android APK](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)**
 
 
+## Roadmap — desktop apps (planned)
+
+Native desktop integration for macOS and Windows is planned: a menu-bar or system-tray icon, a compact live overview of air conditioners with quick controls, and a resizable full control window based on the tablet design. Local, cloud-free operation remains the goal. A shared cross-platform architecture will be evaluated alongside the planned iOS/iPadOS app; no framework or release date has been finalized.
+
 ## Roadmap — Android tablet optimization (planned)
 
 We plan to optimize iziAirco for compatible Android tablets: adaptive portrait and landscape layouts, a side-by-side unit list and control panel on wide screens, multi-column layouts, and resizable Samsung DeX windows. The familiar branding and existing functionality will be retained. Tablet optimization is planned ahead of the iOS edition; no release date has been set.
