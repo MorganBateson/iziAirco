@@ -15,6 +15,10 @@ Hulp met vertalingen is welkom. Zie de [vertaalhandleiding](TRANSLATING.md).
 **Upgraden vanaf 0.4.13 of ouder.** Versie 0.5.0 gebruikt een nieuw ondertekeningscertificaat. Android kan deze versie niet over een oudere APK met het vorige certificaat installeren. Noteer de gegevens die je wilt bewaren voordat je de app verwijdert. Bij een schone installatie gaan lokaal opgeslagen airco’s, sensorkoppelingen en instellingen verloren.
 
 
+## Roadmap — Android-tabletoptimalisatie (gepland)
+
+We gaan iziAirco optimaliseren voor Android-tablets, waaronder de Samsung Galaxy Tab S10: adaptieve staande en liggende layouts, een airco-overzicht naast het bedieningspaneel op brede schermen, meerdere kolommen en schaalbare Samsung DeX-vensters. De vertrouwde huisstijl en bestaande functionaliteit blijven behouden. Tabletoptimalisatie is gepland vóór de iOS-versie; een releasedatum is nog niet vastgesteld.
+
 ## Roadmap — iPhone en iPad (gepland)
 
 We gaan een iOS/iPadOS-versie ontwikkelen met dezelfde lokale WF-RAC-bediening zonder cloud en herkenbare huisstijl. Het doel is gedeelde protocollogica waar mogelijk, dezelfde kernfuncties en vertalingen, apparaatdetectie, Tapo-ondersteuning en diagnostiek binnen de privacybeperkingen van iOS. Eerst een afzonderlijk prototype, daarna praktijktesten, TestFlight en publicatie in de App Store onder voorbehoud van goedkeuring. Android blijft ondersteund. Er is nog geen releasedatum; bètatesters en steun vanuit de community zijn welkom.
