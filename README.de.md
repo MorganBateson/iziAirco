@@ -15,7 +15,7 @@ Eine unabhängige native Android-Testversion zur lokalen Steuerung von Klimaanla
 
 ## Roadmap — Android-Tablet-Optimierung (geplant)
 
-Wir planen die Optimierung für Android-Tablets, einschließlich Samsung Galaxy Tab S10: adaptive Hoch- und Querformatlayouts, Geräteliste und Bedienfeld nebeneinander auf breiten Bildschirmen, mehrspaltige Ansichten und skalierbare Samsung-DeX-Fenster. Design und bestehende Funktionen bleiben erhalten. Die Tablet-Optimierung ist vor der iOS-Version geplant; ein Veröffentlichungstermin steht noch nicht fest.
+Wir planen die Optimierung für kompatible Android-Tablets: adaptive Hoch- und Querformatlayouts, Geräteliste und Bedienfeld nebeneinander auf breiten Bildschirmen, mehrspaltige Ansichten und skalierbare Samsung-DeX-Fenster. Design und bestehende Funktionen bleiben erhalten. Die Tablet-Optimierung ist vor der iOS-Version geplant; ein Veröffentlichungstermin steht noch nicht fest.
 
 ## Roadmap — iPhone und iPad (geplant)
 
