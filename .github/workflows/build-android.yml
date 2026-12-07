@@ -42,20 +42,20 @@ jobs:
           mkdir -p "$RUNNER_TEMP/frame-tests"
           javac -d "$RUNNER_TEMP/frame-tests" src/nl/iziairco/AirconFrame.java tests/FrameSmoke.java
           java -cp "$RUNNER_TEMP/frame-tests" nl.iziairco.FrameSmoke
+      - name: Build unsigned APK
+        run: bash build.sh --unsigned out/iziairco-0.5.1-unsigned.apk
       - name: Diagnostic privacy smoke tests
         shell: bash
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --location https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o "$RUNNER_TEMP/json.jar"
           mkdir -p "$RUNNER_TEMP/diagnostics-tests"
-          javac -cp "$RUNNER_TEMP/json.jar:$ANDROID_JAR" -d "$RUNNER_TEMP/diagnostics-tests" src/nl/iziairco/Diagnostics.java src/nl/iziairco/NetworkDiagnostics.java src/nl/iziairco/LanScope.java tests/DiagnosticsSmoke.java
-          java -cp "$RUNNER_TEMP/diagnostics-tests:$RUNNER_TEMP/json.jar:$ANDROID_JAR" nl.iziairco.DiagnosticsSmoke
+          javac -cp "$RUNNER_TEMP/json.jar:$ANDROID_JAR:out/classes" -d "$RUNNER_TEMP/diagnostics-tests" tests/DiagnosticsSmoke.java
+          java -cp "$RUNNER_TEMP/diagnostics-tests:$RUNNER_TEMP/json.jar:out/classes:$ANDROID_JAR" nl.iziairco.DiagnosticsSmoke
           if grep -F 'getSSID(' src/nl/iziairco/NetworkDiagnostics.java; then
             echo "SSID collection remains" >&2
             exit 1
           fi
-      - name: Build unsigned APK
-        run: bash build.sh --unsigned out/iziairco-0.5.1-unsigned.apk
       - name: Verify build
         shell: bash
         run: |
