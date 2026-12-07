@@ -13,6 +13,10 @@ Eine unabhängige native Android-Testversion zur lokalen Steuerung von Klimaanla
 **Upgrade von 0.4.13 oder älter.** Version 0.5.0 verwendet ein neues Signaturzertifikat. Android kann diese Version nicht über eine ältere, mit dem bisherigen Zertifikat signierte APK installieren. Notiere benötigte Angaben vor der Deinstallation. Bei einer Neuinstallation gehen lokal gespeicherte Klimageräte, Sensorverknüpfungen und Einstellungen verloren.
 
 
+## Roadmap — Android-Tablet-Optimierung (geplant)
+
+Wir planen die Optimierung für Android-Tablets, einschließlich Samsung Galaxy Tab S10: adaptive Hoch- und Querformatlayouts, Geräteliste und Bedienfeld nebeneinander auf breiten Bildschirmen, mehrspaltige Ansichten und skalierbare Samsung-DeX-Fenster. Design und bestehende Funktionen bleiben erhalten. Die Tablet-Optimierung ist vor der iOS-Version geplant; ein Veröffentlichungstermin steht noch nicht fest.
+
 ## Roadmap — iPhone und iPad (geplant)
 
 Wir planen eine iOS/iPadOS-Version mit derselben lokalen WF-RAC-Steuerung ohne Cloud und vertrautem Design. Ziel sind eine möglichst gemeinsame Protokollimplementierung, Kernfunktionen, Übersetzungen, Gerätesuche, Tapo-Unterstützung und Diagnostik im Rahmen der iOS-Datenschutzbeschränkungen. Auf einen separaten Prototyp folgen Gerätetests, TestFlight und eine Veröffentlichung im App Store vorbehaltlich der Freigabe. Android bleibt unterstützt. Ein Veröffentlichungstermin steht noch nicht fest; Betatester und Unterstützung der Community sind willkommen.
