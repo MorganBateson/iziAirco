@@ -247,7 +247,7 @@
     "demo.simulated": "Lokaal gesimuleerd",
     "info.external_notice": "Instellingen extern gewijzigd",
     "log.privacy_title": "Privacy van diagnostische log",
-    "log.identify": "Apparaatnamen, wifi-naam, lokale IP- en MAC-adressen opnemen",
+    "log.identify": "Apparaatnamen, lokale IP- en MAC-adressen opnemen",
     "log.privacy_note": "Logs worden nooit automatisch geüpload. Inloggegevens worden bewust niet opgenomen.\n\nBij verzending per e-mail kunnen uw provider en de ontvanger de log bewaren.",
     "log.continue": "Doorgaan",
     "quiet.failed": "SILENT kon niet worden bevestigd. Bekijk de foutdetails.",

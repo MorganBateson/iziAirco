@@ -247,7 +247,7 @@
     "demo.simulated": "Lokal simuliert",
     "info.external_notice": "Einstellungen extern geändert",
     "log.privacy_title": "Datenschutz für Diagnoseprotokolle",
-    "log.identify": "Gerätenamen, WLAN-Name, lokale IP- und MAC-Adressen aufnehmen",
+    "log.identify": "Gerätenamen, lokale IP- und MAC-Adressen aufnehmen",
     "log.privacy_note": "Protokolle werden nie automatisch hochgeladen. Zugangsdaten werden absichtlich nicht aufgenommen.\n\nBeim E-Mail-Versand können Anbieter und Empfänger das Protokoll speichern.",
     "log.continue": "Weiter",
     "quiet.failed": "SILENT konnte nicht bestätigt werden. Fehlerdetails prüfen.",

@@ -247,7 +247,7 @@
     "demo.simulated": "Simulated locally",
     "info.external_notice": "Settings changed externally",
     "log.privacy_title": "Diagnostic log privacy",
-    "log.identify": "Include device names, Wi-Fi name, local IP and MAC addresses",
+    "log.identify": "Include device names, local IP and MAC addresses",
     "log.privacy_note": "Logs are never uploaded automatically. Credentials are not intentionally included.\n\nIf sent by email, your email provider and the recipient may store the log.",
     "log.continue": "Continue",
     "quiet.failed": "SILENT could not be confirmed. See command rejection details.",
