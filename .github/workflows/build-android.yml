@@ -1,8 +1,8 @@
-name: 0.5.1 unsigned privacy build
+name: 0.5.2 RC1 unsigned build
 on:
   push:
     branches:
-      - feature/0.5.1-ssid-privacy
+      - feature/0.5.2-RC1
 permissions:
   contents: read
 jobs:
@@ -43,7 +43,7 @@ jobs:
           javac -d "$RUNNER_TEMP/frame-tests" src/nl/iziairco/AirconFrame.java tests/FrameSmoke.java
           java -cp "$RUNNER_TEMP/frame-tests" nl.iziairco.FrameSmoke
       - name: Build unsigned APK
-        run: bash build.sh --unsigned out/iziairco-0.5.1-unsigned.apk
+        run: bash build.sh --unsigned out/iziairco-0.5.2-RC1-unsigned.apk
       - name: Diagnostic privacy smoke tests
         shell: bash
         run: |
@@ -60,12 +60,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apk=out/iziairco-0.5.1-unsigned.apk
+          apk=out/iziairco-0.5.2-RC1-unsigned.apk
           "$ANDROID_BUILD_TOOLS/zipalign" -c -p 4 "$apk"
           "$ANDROID_BUILD_TOOLS/aapt2" dump badging "$apk" > out/badging.txt
           cat out/badging.txt
-          grep -F "package: name='nl.mijnairco' versionCode='31'" out/badging.txt
-          grep -F "versionName='0.5.1'" out/badging.txt
+          grep -F "package: name='nl.mijnairco' versionCode='32'" out/badging.txt
+          grep -F "versionName='0.5.2 RC1'" out/badging.txt
           python3 - "$apk" <<'PY'
           import sys, zipfile
           with open(sys.argv[1], 'rb') as f:
@@ -79,13 +79,13 @@ jobs:
             echo "Unexpected signed APK" >&2
             exit 1
           fi
-          (cd out && sha256sum iziairco-0.5.1-unsigned.apk > SHA256SUMS.txt)
+          (cd out && sha256sum iziairco-0.5.2-RC1-unsigned.apk > SHA256SUMS.txt)
           cat out/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: iziAirco-0.5.1-unsigned
+          name: iziAirco-0.5.2-RC1-unsigned
           path: |
-            out/iziairco-0.5.1-unsigned.apk
+            out/iziairco-0.5.2-RC1-unsigned.apk
             out/SHA256SUMS.txt
             out/badging.txt
           if-no-files-found: error

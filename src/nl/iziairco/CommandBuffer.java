@@ -34,7 +34,7 @@ final class CommandBuffer {
     }
 
     boolean request(AirconFrame.Field field, int value, Integer confirmed, long now) {
-        deadline = now + DEBOUNCE_MS;
+        deadline = now + ((field == AirconFrame.Field.POWER || field == AirconFrame.Field.FAN) && pending.isEmpty() ? 500 : DEBOUNCE_MS);
         pending.remove(field);
         if (field == AirconFrame.Field.VERTICAL || field == AirconFrame.Field.HORIZONTAL) {
             pending.remove(AirconFrame.Field.ENTRUST);

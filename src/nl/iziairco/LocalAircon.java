@@ -683,6 +683,15 @@ final class LocalAircon {
             if (status == 401 || status == 403) throw new LinkFailure("transport.auth");
             if (status == 426 && "http".equals(scheme)) throw new LinkFailure("transport.unsupported");
             if (status >= 300 && status < 400) throw new IOException("Onverwachte omleiding.");
+            boolean fastBody = write && useV2 && status == 200 && "https".equals(scheme)
+                && "WF-RAC-HTTPS · wifi 33 · MCU 222".equals(firmwareSummary)
+                && connection.getHeaderField("Transfer-Encoding") == null
+                && connection.getHeaderField("Content-Encoding") == null
+                && connection.getContentLengthLong() < 0;
+            if (fastBody) {
+                connection.setReadTimeout(750);
+                diagnostics.record("WF-RAC · Candidate empty-body wait · 750 ms");
+            }
             InputStream response = status < 300 ? connection.getInputStream() : connection.getErrorStream();
             if (response == null) throw new IOException("Geen antwoord van de airco.");
             ByteArrayOutputStream buffer = new ByteArrayOutputStream();
@@ -698,6 +707,7 @@ final class LocalAircon {
                         : (int) Math.min(chunk.length, expectedLength - receivedBytes);
                     int n = in.read(chunk, 0, limit);
                     if (n < 0) break;
+                    if (fastBody && receivedBytes == 0 && n > 0) connection.setReadTimeout(10000);
                     receivedBytes += n;
                     if (receivedBytes > 32768) throw new IOException("Oversized response");
                     buffer.write(chunk, 0, n);

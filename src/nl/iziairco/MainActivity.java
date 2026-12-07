@@ -83,7 +83,8 @@ public final class MainActivity extends Activity {
     private NsdManager nsd;
     private NsdManager.DiscoveryListener discovery;
     private boolean resolving;
-    private boolean pairing, foreground;
+    private boolean pairing;
+    private volatile boolean foreground;
     private android.net.wifi.WifiManager.MulticastLock multicast;
     private android.net.Network verifiedLan;
     private android.net.ConnectivityManager connectivity;
@@ -270,6 +271,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         foreground = true;
+        discoveryDiagnostics.record("APP_RESUMED · polling enabled");
         ui.removeCallbacks(poll);
         ui.post(poll);
         appUpdates.resume();
@@ -277,6 +279,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         foreground = false;
+        discoveryDiagnostics.record("APP_PAUSED · polling stopped");
         for (Unit unit : units.values()) unit.usage.breakObservation();
         appUpdates.pause();
         ui.removeCallbacks(poll);
@@ -430,7 +433,7 @@ public final class MainActivity extends Activity {
     }
 
     private void refresh(Unit unit) {
-        if (!routeAllows(unit)) return;
+        if (!foreground || !routeAllows(unit)) return;
         if (!LocalAircon.DEMO.equals(unit.address) && !store.connection(unit.id).identified()) {
             if (unit.error == null) { unit.error = t("rc3.verify_pairing"); updateUnit(unit); }
             return;
@@ -598,6 +601,7 @@ public final class MainActivity extends Activity {
     }
 
     private void sendPending(Unit unit) {
+        if (!foreground) { clearPending(unit); return; }
         if (unit.commandFlush != null) ui.removeCallbacks(unit.commandFlush);
         unit.commandFlush = null;
         if (!routeAllows(unit) || externalRemaining(unit) > 0) { clearPending(unit); return; }
@@ -630,7 +634,7 @@ public final class MainActivity extends Activity {
     }
 
     private void submit(Unit unit, CommandBuffer.Batch batch) {
-        if (!routeAllows(unit)) return;
+        if (!foreground || !routeAllows(unit)) return;
         LocalAircon client = unit.client;
         LanScope before = localRoute;
         long generation = routeGeneration;
@@ -2330,7 +2334,7 @@ public final class MainActivity extends Activity {
     private void readSensor(Unit unit) {
         String id = unit.sensorId;
         LanScope route = localRoute;
-        if (id == null || unit.readingSensor || route == null) return;
+        if (!foreground || id == null || unit.readingSensor || route == null) return;
         // A demo-only installation can still link a real hub. The hub must prove its identity in the handshake.
         if (!LocalAircon.DEMO.equals(unit.address) && !route.network.equals(verifiedLan)) return;
         long routeEpoch = routeGeneration;
