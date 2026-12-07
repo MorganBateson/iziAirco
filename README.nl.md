@@ -14,6 +14,11 @@ Hulp met vertalingen is welkom. Zie de [vertaalhandleiding](TRANSLATING.md).
 
 **Upgraden vanaf 0.4.13 of ouder.** Versie 0.5.0 gebruikt een nieuw ondertekeningscertificaat. Android kan deze versie niet over een oudere APK met het vorige certificaat installeren. Noteer de gegevens die je wilt bewaren voordat je de app verwijdert. Bij een schone installatie gaan lokaal opgeslagen airco’s, sensorkoppelingen en instellingen verloren.
 
+
+## Roadmap — iPhone en iPad (gepland)
+
+We gaan een iOS/iPadOS-versie ontwikkelen met dezelfde lokale WF-RAC-bediening zonder cloud en herkenbare huisstijl. Het doel is gedeelde protocollogica waar mogelijk, dezelfde kernfuncties en vertalingen, apparaatdetectie, Tapo-ondersteuning en diagnostiek binnen de privacybeperkingen van iOS. Eerst een afzonderlijk prototype, daarna praktijktesten, TestFlight en publicatie in de App Store onder voorbehoud van goedkeuring. Android blijft ondersteund. Er is nog geen releasedatum; bètatesters en steun vanuit de community zijn welkom.
+
 ## In gebruik nemen
 
 1. Open en installeer `iziAirco.apk` op Android. Android kan om toestemming vragen om vanuit de app te installeren waarin je het bestand hebt geopend.
