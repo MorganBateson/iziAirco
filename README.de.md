@@ -12,6 +12,11 @@ Eine unabhängige native Android-Testversion zur lokalen Steuerung von Klimaanla
 
 **Upgrade von 0.4.13 oder älter.** Version 0.5.0 verwendet ein neues Signaturzertifikat. Android kann diese Version nicht über eine ältere, mit dem bisherigen Zertifikat signierte APK installieren. Notiere benötigte Angaben vor der Deinstallation. Bei einer Neuinstallation gehen lokal gespeicherte Klimageräte, Sensorverknüpfungen und Einstellungen verloren.
 
+
+## Roadmap — iPhone und iPad (geplant)
+
+Wir planen eine iOS/iPadOS-Version mit derselben lokalen WF-RAC-Steuerung ohne Cloud und vertrautem Design. Ziel sind eine möglichst gemeinsame Protokollimplementierung, Kernfunktionen, Übersetzungen, Gerätesuche, Tapo-Unterstützung und Diagnostik im Rahmen der iOS-Datenschutzbeschränkungen. Auf einen separaten Prototyp folgen Gerätetests, TestFlight und eine Veröffentlichung im App Store vorbehaltlich der Freigabe. Android bleibt unterstützt. Ein Veröffentlichungstermin steht noch nicht fest; Betatester und Unterstützung der Community sind willkommen.
+
 ## Funktionen
 
 Lokale WLAN-Steuerung, Gerätesuche oder manuelle IPv4-Konfiguration, Ein-/Ausschalten, Betriebsarten, Temperatur, Lüfter und Luftstrom. Die verfügbaren Funktionen hängen vom Modul und der Firmware ab. Sensorwerte werden angezeigt, sofern das Modul sie liefert. Verbindungsprotokolle können exportiert werden. Übersetzungen sind willkommen: [Übersetzungsanleitung](TRANSLATING.md).
