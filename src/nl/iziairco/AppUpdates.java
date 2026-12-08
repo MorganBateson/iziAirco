@@ -30,7 +30,7 @@ final class AppUpdates {
     static final String DIRECTORY = "official-update";
     static final String MIME = "application/vnd.android.package-archive";
     static final int SOURCE_SETTINGS = 91, INSTALLER = 92;
-    private static final String FILE = "update.file", CODE = "update.code";
+    private static final String FILE = "update.file", CODE = "update.code", DIGEST = "update.digest";
     private static final long DAY = 86400000L;
 
     private final MainActivity activity;
@@ -60,6 +60,7 @@ final class AppUpdates {
     private void prune() {
         File pending = pendingFile();
         boolean cleanPending = pending != null && (!pending.isFile()
+            || !UpdateIntegrity.validDigest(prefs.getString(DIGEST, ""))
             || current.getLongVersionCode() >= prefs.getLong(CODE, -1) || olderThanDay(pending));
         if (cleanPending) discardPending();
         File[] files = directory.listFiles();
@@ -233,7 +234,8 @@ final class AppUpdates {
                     return;
                 }
                 discardPending();
-                prefs.edit().putString(FILE, downloaded.getName()).putLong(CODE, versionCode).apply();
+                prefs.edit().putString(FILE, downloaded.getName()).putLong(CODE, versionCode)
+                    .putString(DIGEST, release.digest).apply();
                 if (foreground) requestInstallation();
                 else deferredInstall = true;
             });
@@ -266,7 +268,7 @@ final class AppUpdates {
 
     private void discardPending() {
         File previous = pendingFile();
-        prefs.edit().remove(FILE).remove(CODE).apply();
+        prefs.edit().remove(FILE).remove(CODE).remove(DIGEST).apply();
         if (previous != null) previous.delete();
     }
 
@@ -285,7 +287,11 @@ final class AppUpdates {
         if (apk == null || !apk.isFile()) return;
         worker.execute(() -> {
             String error = null;
-            try { verifyArchive(apk, null); }
+            try {
+                UpdateIntegrity.verifyFile(apk, prefs.getString(DIGEST, ""));
+                verifyArchive(apk, null);
+            }
+            catch (IOException failure) { error = "update.invalid_apk"; }
             catch (InvalidArchive invalid) { error = invalid.key; }
             catch (RuntimeException failure) { error = "update.invalid_apk"; }
             String failure = error;

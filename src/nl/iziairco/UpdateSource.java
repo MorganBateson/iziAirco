@@ -88,7 +88,7 @@ final class UpdateSource {
             }
             long size = asset.optLong("size", -1);
             String digest = asset.isNull("digest") ? "" : asset.optString("digest");
-            if (size <= 0 || size > MAX_BYTES || (!digest.isEmpty() && !digest.matches("sha256:[a-f0-9]{64}"))) {
+            if (size <= 0 || size > MAX_BYTES || !UpdateIntegrity.validDigest(digest)) {
                 throw new IOException("Invalid APK size or digest");
             }
             if (selected != null) throw new IOException("Ambiguous release APK");
@@ -127,7 +127,9 @@ final class UpdateSource {
     }
 
     static void download(Release release, File destination, BooleanSupplier cancel, IntConsumer progress) throws Exception {
+        if (!UpdateIntegrity.validDigest(release.digest)) throw new IOException("Missing or invalid trusted APK digest");
         URL url = release.asset;
+        if (!safeUrl(url) || !"github.com".equalsIgnoreCase(url.getHost())) throw new IOException("Invalid download origin");
         for (int redirects = 0; redirects < 5; redirects++) {
             if (cancel.getAsBoolean()) throw new IOException("Cancelled");
             HttpURLConnection conn = connect(url);
@@ -173,7 +175,7 @@ final class UpdateSource {
         }
         StringBuilder digest = new StringBuilder("sha256:");
         for (byte value : hash.digest()) digest.append(String.format(Locale.ROOT, "%02x", value & 255));
-        if (count != release.size || (!release.digest.isEmpty() && !release.digest.contentEquals(digest))
+        if (count != release.size || !UpdateIntegrity.matches(release.digest, digest.toString())
                 || cancel.getAsBoolean()) throw new IOException("APK incomplete or invalid");
     }
 
