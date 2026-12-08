@@ -7,6 +7,6 @@ final class UpdateSchedule {
     static long delay(long now,long checkAt,long retryAt,boolean busy) {
         long delay=Math.max(0L,Math.max(checkAt,retryAt)-now);
         if(delay==0L && busy) delay=60000L;
-        return Math.min(delay,60000L);
+        return delay;
     }
 }

@@ -36,7 +36,10 @@ public final class Rc3Smoke {
         }
         long now=1700000000000L, due=UpdateSchedule.next(now);
         check(due-now==21600000L,"six hours");
-        check(UpdateSchedule.delay(now,due,0,false)==60000L,"bounded foreground timer");
+        check(UpdateSchedule.delay(now,due,0,false)==UpdateSchedule.INTERVAL,"actual six-hour deadline");
+        check(UpdateSchedule.delay(now,due,due+600000L,false)==UpdateSchedule.INTERVAL+600000L,"later server retry deadline");
+        check(UpdateSchedule.delay(now-3600000L,due,0,false)==UpdateSchedule.INTERVAL+3600000L,"clock moved backward");
+        check(UpdateSchedule.delay(due+1,due,0,false)==0,"clock moved forward past deadline");
         check(UpdateSchedule.delay(due-1000,due,0,false)==1000,"deadline");
         check(UpdateSchedule.delay(due,due,0,false)==0,"persisted deadline due");
         check(UpdateSchedule.delay(due,due,due+5000,false)==5000,"retry cooldown");

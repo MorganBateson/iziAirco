@@ -3,6 +3,10 @@ package nl.iziairco;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
+import android.os.Build;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -43,6 +47,12 @@ final class AppUpdates {
     private UpdateSource.Release deferred;
     private AtomicBoolean cancellation;
     private boolean closed, foreground, checking, deferredInstall;
+    private boolean clockRegistered;
+    private final BroadcastReceiver clockChanged = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (Intent.ACTION_TIME_CHANGED.equals(intent.getAction())) scheduleAuto();
+        }
+    };
     private final Runnable autoCheck = () -> { if (!closed && foreground) { check(false); scheduleAuto(); } };
 
     AppUpdates(MainActivity activity, SharedPreferences prefs) {
@@ -74,6 +84,12 @@ final class AppUpdates {
 
     void resume() {
         foreground = true;
+        if (!clockRegistered) {
+            IntentFilter filter = new IntentFilter(Intent.ACTION_TIME_CHANGED);
+            if (Build.VERSION.SDK_INT >= 33) activity.registerReceiver(clockChanged, filter, Context.RECEIVER_NOT_EXPORTED);
+            else activity.registerReceiver(clockChanged, filter);
+            clockRegistered = true;
+        }
         if (deferredInstall) {
             deferredInstall = false;
             requestInstallation();
@@ -93,15 +109,22 @@ final class AppUpdates {
         long now = System.currentTimeMillis();
         long delay = UpdateSchedule.delay(now,prefs.getLong("update.check_at",0),prefs.getLong("update.retry_at",0),
             checking || cancellation!=null || popup!=null);
-        // Re-evaluate the persisted wall-clock deadline while foregrounded, including after clock changes.
+        // Schedule the actual wall-clock deadline; a system clock-change broadcast reschedules it.
         ui.postDelayed(autoCheck, delay);
     }
 
-    void pause() { foreground = false; ui.removeCallbacks(autoCheck); }
+    void pause() {
+        foreground = false;
+        ui.removeCallbacks(autoCheck);
+        if (clockRegistered) {
+            activity.unregisterReceiver(clockChanged);
+            clockRegistered = false;
+        }
+    }
 
     void close() {
         closed = true;
-        ui.removeCallbacks(autoCheck);
+        pause();
         if (cancellation != null) cancellation.set(true);
         worker.shutdownNow();
     }
@@ -168,7 +191,7 @@ final class AppUpdates {
             .setNegativeButton(text("update.later"), (dialog, button) -> later(release))
             .setPositiveButton(text("update.install"), (dialog, button) -> download(release))
             .setOnCancelListener(dialog -> later(release)).create();
-        popup.setOnDismissListener(dialog -> popup = null);
+        popup.setOnDismissListener(dialog -> { popup = null; scheduleAuto(); });
         popup.show();
         popup.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xFF365B97);
     }
@@ -224,6 +247,7 @@ final class AppUpdates {
             }
             ui.post(() -> {
                 cancellation = null;
+                scheduleAuto();
                 if (closed || cancelled.get()) {
                     if (downloaded != null) downloaded.delete();
                     return;
