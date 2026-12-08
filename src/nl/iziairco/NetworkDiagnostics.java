@@ -24,6 +24,7 @@ final class NetworkDiagnostics {
         put(details, "wifiStatePermission", wifiState ? "AVAILABLE" : "DENIED");
         put(details, "lanPermission", LanScope.permitted(context) ? "AVAILABLE" : "DENIED");
         put(details, "networkType", "UNKNOWN");
+        put(details, "internetStatus", internetStatus(context));
         put(details, "wifiMetricsStatus", "UNAVAILABLE");
         put(details, "wfRacSignalStatus", "UNAVAILABLE");
         if (manager == null || !networkState) return details;
@@ -53,6 +54,22 @@ final class NetworkDiagnostics {
             put(details, "wifiMetricsStatus", "PERMISSION_DENIED");
         }
         return details;
+    }
+
+    // Internet validation concerns the active default route, not local WF-RAC reachability.
+    static String internetStatus(Context context) {
+        try {
+            if (!granted(context, "android.permission.ACCESS_NETWORK_STATE")) return "UNKNOWN";
+            ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
+            if (manager == null) return "UNKNOWN";
+            Network active = manager.getActiveNetwork();
+            if (active == null) return "UNAVAILABLE";
+            NetworkCapabilities caps = manager.getNetworkCapabilities(active);
+            if (caps == null) return "UNKNOWN";
+            return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                ? "VALIDATED" : "UNAVAILABLE";
+        } catch (RuntimeException unavailable) { return "UNKNOWN"; }
     }
 
     private static void addWifi(JSONObject details, WifiInfo info) {

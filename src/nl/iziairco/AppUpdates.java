@@ -42,7 +42,8 @@ final class AppUpdates {
     private AlertDialog popup;
     private UpdateSource.Release deferred;
     private AtomicBoolean cancellation;
-    private boolean closed, foreground, checking, checkedAuto, deferredInstall;
+    private boolean closed, foreground, checking, deferredInstall;
+    private final Runnable autoCheck = () -> { if (!closed && foreground) { check(false); scheduleAuto(); } };
 
     AppUpdates(MainActivity activity, SharedPreferences prefs) {
         this.activity = activity;
@@ -81,16 +82,26 @@ final class AppUpdates {
             deferred = null;
             offer(release);
         }
-        if (!checkedAuto) {
-            checkedAuto = true;
-            check(false);
-        }
+        ui.removeCallbacks(autoCheck);
+        scheduleAuto();
     }
 
-    void pause() { foreground = false; }
+    private void scheduleAuto() {
+        ui.removeCallbacks(autoCheck);
+        if (closed || !foreground) return;
+        long now = System.currentTimeMillis();
+        long due = Math.max(prefs.getLong("update.check_at", 0), prefs.getLong("update.retry_at", 0));
+        long delay = Math.max(0L, due - now);
+        if (delay == 0 && (checking || cancellation != null || popup != null)) delay = 60000L;
+        // Re-evaluate the persisted wall-clock deadline while foregrounded, including after clock changes.
+        ui.postDelayed(autoCheck, Math.min(delay, 60000L));
+    }
+
+    void pause() { foreground = false; ui.removeCallbacks(autoCheck); }
 
     void close() {
         closed = true;
+        ui.removeCallbacks(autoCheck);
         if (cancellation != null) cancellation.set(true);
         worker.shutdownNow();
     }
@@ -103,8 +114,17 @@ final class AppUpdates {
             return;
         }
         if (!manual && now < prefs.getLong("update.check_at", 0)) return;
+        String internet = NetworkDiagnostics.internetStatus(activity);
+        if (!"VALIDATED".equals(internet)) {
+            if (manual) message("update.offline");
+            else {
+                prefs.edit().putLong("update.check_at", now + UpdateSchedule.INTERVAL).apply();
+                activity.recordUpdateDiagnostic("UPDATE · automatic check deferred · internet " + internet);
+            }
+            return;
+        }
         checking = true;
-        prefs.edit().putLong("update.check_at", now + 6 * 3600000L).apply();
+        prefs.edit().putLong("update.check_at", now + UpdateSchedule.INTERVAL).apply();
         if (manual) message("update.checking");
         worker.execute(() -> {
             UpdateSource.Release release = null;
@@ -123,10 +143,12 @@ final class AppUpdates {
             ui.post(() -> {
                 if (closed) return;
                 checking = false;
+                activity.recordUpdateDiagnostic("UPDATE · server result · " + (found != null ? "RELEASE_AVAILABLE" : status));
                 if (found != null && (manual || !found.version.equals(prefs.getString("update.later", null)))) {
                     if (foreground) offer(found);
                     else deferred = found;
                 } else if (manual && foreground) message(status);
+                scheduleAuto();
             });
         });
     }

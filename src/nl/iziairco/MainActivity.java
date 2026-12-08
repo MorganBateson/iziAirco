@@ -217,6 +217,7 @@ public final class MainActivity extends Activity {
         localRoute = LanScope.current(this);
         mobileOnly = LanScope.mobileOnly(this);
         lastNetworkContext = discoveryDiagnostics.networkContext(null);
+        recordUpdateDiagnostic("INTERNET · " + lastNetworkContext.optString("internetStatus", "UNKNOWN"));
         if (connectivity != null) {
             try {
                 connectivity.registerDefaultNetworkCallback(networkCallback);
@@ -327,6 +328,7 @@ public final class MainActivity extends Activity {
         }
     }
 
+    void recordUpdateDiagnostic(String event) { discoveryDiagnostics.record(event); }
     String updateText(String key, Object... args) { return t(key, args); }
     java.util.Locale updateLocale() { return translations.selected().locale; }
 
@@ -386,7 +388,8 @@ public final class MainActivity extends Activity {
         org.json.JSONObject current = discoveryDiagnostics.networkContext(null);
         lastNetworkContext = current;
         if (!sameRoute || !previous.optString("networkType").equals(current.optString("networkType"))
-                || !previous.optString("localNetworkType").equals(current.optString("localNetworkType"))) {
+                || !previous.optString("localNetworkType").equals(current.optString("localNetworkType"))
+                || !previous.optString("internetStatus").equals(current.optString("internetStatus"))) {
             org.json.JSONObject transition = Diagnostics.event("NETWORK_TRANSITION", "INFO");
             Diagnostics.put(transition, "networkStart", previous);
             Diagnostics.put(transition, "networkEnd", current);

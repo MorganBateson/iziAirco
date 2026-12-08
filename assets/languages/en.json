@@ -93,6 +93,7 @@
     "quiet.help": "Quiet mode reduces outdoor unit noise and may reduce capacity.",
     "quiet.remote_only": "Use your air conditioner’s remote to turn quiet mode on or off. iziAirco cannot safely change this setting for the connected unit.",
     "direction.entrust_unconfirmed": "The air conditioner did not confirm the requested 3D Auto setting.",
+    "update.offline": "No validated internet connection. Local air conditioner control remains available on the local network.",
     "update.check": "Check for updates",
     "update.checking": "Checking for updates…",
     "update.none": "No newer stable version is available.",
