@@ -119,6 +119,11 @@ final class AirconStore {
             .putString(INDEX, String.join(",", ids)).apply();
     }
 
+    boolean reorder(List<String> order) {
+        if (!OverviewOrder.isPermutation(ids(),order)) return false;
+        return prefs.edit().putString(INDEX,String.join(",",order)).commit();
+    }
+
     void rename(String id, String name) {
         prefs.edit().putString(key(id, "name"), name).apply();
     }

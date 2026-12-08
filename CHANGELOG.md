@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2 RC2 · candidate
+
+- Adaptive master-detail overview and selected-unit controls on expanded screens, compact fallback on smaller widths.
+- Reorder overview cards by long press and drag, animated insertion space and locally stored stable-ID order; accessible move up/down actions.
+- Retain existing RC1 transport behavior and updater. Host layout/order tests added; emulator and physical acceptance pending. Not an official release.
+
 ## 0.5.1 · 2026-12-07
 
 - Stop collecting Wi-Fi network names (SSID). Remove previously recorded SSID fields from diagnostic logs and exports, while retaining signal strength and other non-name Wi-Fi metrics.

@@ -278,7 +278,11 @@
     "rc3.stale": "Last reading",
     "rc3.mobile": "You are currently using mobile data. Connect to your home Wi-Fi network to control your air conditioners.",
     "rc3.no_lan": "Connect to a local network that can reach your air conditioners. Controls will resume after a fresh status check.",
-    "rc3.verify_pairing": "Verify this air conditioner in the device settings before using it."
+    "rc3.verify_pairing": "Verify this air conditioner in the device settings before using it.",
+    "unit.overview": "My air conditioners",
+    "unit.move_up": "Move up",
+    "unit.move_down": "Move down",
+    "unit.order_failed": "Could not save the air conditioner order."
   },
   "order": 1
 }

@@ -135,6 +135,11 @@ public final class MainActivity extends Activity {
     private String operator;
     private ScrollView scroll;
     private LinearLayout content;
+    private boolean wideLayout;
+    private ScrollView overviewScroll;
+    private LinearLayout overviewContent, detailContent;
+    private View activeDragCard;
+    private int overviewScrollY;
 
     private final Runnable poll = new Runnable() {
         @Override public void run() {
@@ -278,6 +283,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        cancelCardDrag();
         foreground = false;
         discoveryDiagnostics.record("APP_PAUSED · polling stopped");
         for (Unit unit : units.values()) unit.usage.breakObservation();
@@ -300,8 +306,16 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (!OVERVIEW.equals(page)) navigate(OVERVIEW);
+        if (wideLayout && units.containsKey(page)) super.onBackPressed();
+        else if (!OVERVIEW.equals(page)) navigate(OVERVIEW);
         else super.onBackPressed();
+    }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        cancelCardDrag();
+        touching = false;
+        draw(false);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -817,6 +831,7 @@ public final class MainActivity extends Activity {
     }
 
     private void navigate(String destination) {
+        cancelCardDrag();
         page = destination;
         scrolledAt = 0;
         touching = false;
@@ -825,7 +840,7 @@ public final class MainActivity extends Activity {
         showDirections = false;
         dragging = false;
         draw(false);
-        Unit selected = units.get(destination);
+        Unit selected = units.get(page);
         if (selected != null) {
             readSensor(selected);
             if (!selected.commands.isPending() && android.os.SystemClock.elapsedRealtime() - selected.lastStatusAt >= 10000) {
@@ -835,7 +850,7 @@ public final class MainActivity extends Activity {
     }
 
     private void updateUnit(Unit unit) {
-        if (OVERVIEW.equals(page) || unit.id.equals(page)) update();
+        if (wideLayout || OVERVIEW.equals(page) || unit.id.equals(page)) update();
     }
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
@@ -868,7 +883,33 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private int availableWidthDp() {
+        int width = getResources().getConfiguration().screenWidthDp;
+        return width > 0 ? width : Math.round(getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density);
+    }
+
+    private boolean wantsWideLayout() {
+        return !SETTINGS.equals(page) && !DONATIONS.equals(page)
+            && AdaptiveLayout.masterDetail(availableWidthDp(), getResources().getConfiguration().fontScale);
+    }
+
+    private boolean detailColumns() {
+        return wideLayout && AdaptiveLayout.detailColumns(availableWidthDp(), getResources().getConfiguration().fontScale);
+    }
+
     private void draw(boolean preserveScroll) {
+        if (dragging) { redrawPending = true; return; }
+        if (wantsWideLayout()) {
+            if (!units.isEmpty() && !units.containsKey(page)) page = units.keySet().iterator().next();
+            drawWide(preserveScroll);
+            return;
+        }
+        if (wideLayout) {
+            if (overviewScroll != null) overviewScrollY = overviewScroll.getScrollY();
+            wideLayout = false;
+            overviewScroll = null; overviewContent = null; detailContent = null;
+            preserveScroll = false;
+        }
         if (!preserveScroll || scroll == null) {
             restoreScrollY = -1;
             LinearLayout screen = column();
@@ -894,7 +935,12 @@ public final class MainActivity extends Activity {
             LinearLayout pageBody = column();
             content = column();
             content.setPadding(dp(12), dp(12), dp(12), dp(5));
-            add(pageBody, content, -1, -2);
+            int width = availableWidthDp();
+            if (width > 640) {
+                LinearLayout.LayoutParams centered = new LinearLayout.LayoutParams(dp(640), -2);
+                centered.gravity = Gravity.CENTER_HORIZONTAL;
+                pageBody.addView(content, centered);
+            } else add(pageBody, content, -1, -2);
             pageBody.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
             add(pageBody, new Rc2Artwork(this, "waves", BLUE), -1, 81);
             scroll.addView(pageBody, new ScrollView.LayoutParams(-1, -2));
@@ -935,6 +981,92 @@ public final class MainActivity extends Activity {
         else if (units.containsKey(page)) detail(units.get(page));
         else overview();
         redrawPending = false;
+    }
+
+    // Wide screens retain a visible master list while operating the selected unit.
+    private void drawWide(boolean preserveScroll) {
+        boolean reuse = wideLayout && preserveScroll && overviewScroll != null && scroll != null;
+        int leftY = wideLayout && overviewScroll != null ? overviewScroll.getScrollY() : overviewScrollY;
+        int rightY = reuse ? scroll.getScrollY() : 0;
+        wideLayout = true;
+        restoreScrollY = -1;
+        if (!reuse) {
+            LinearLayout screen = column();
+            getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(0xFFD3EBFF);
+            screen.setBackground(surface(0,0xFFE0F0FF,0xFFF7FBFF,0xFFDCEFFF,0));
+            LinearLayout header = pageHeader();
+            header.setBackground(headerGradient());
+            header.setOnApplyWindowInsetsListener((view,insets)->{
+                view.setPadding(dp(9),insets.getSystemWindowInsetTop(),dp(9),0);
+                return insets;
+            });
+            add(screen,header,-1,-2);
+            LinearLayout panes = row();
+            panes.setGravity(Gravity.TOP);
+            overviewScroll = new ScrollView(this);
+            scroll = new ScrollView(this);
+            overviewContent = column();
+            detailContent = column();
+            overviewContent.setPadding(dp(12),dp(12),dp(12),dp(8));
+            detailContent.setPadding(dp(14),dp(12),dp(14),dp(8));
+            configurePane(overviewScroll,overviewContent);
+            configurePane(scroll,detailContent);
+            panes.addView(overviewScroll,new LinearLayout.LayoutParams(dp(AdaptiveLayout.railWidth(availableWidthDp())),-1));
+            View boundary = new View(this);
+            boundary.setBackgroundColor(LINE);
+            add(panes,boundary,1,-1);
+            panes.addView(scroll,new LinearLayout.LayoutParams(0,-1,1f));
+            screen.addView(panes,new LinearLayout.LayoutParams(-1,0,1f));
+            add(screen,new Rc2Artwork(this,"waves",BLUE),-1,58);
+            setContentView(screen);
+            header.requestApplyInsets();
+        } else {
+            overviewContent.removeAllViews();
+            detailContent.removeAllViews();
+        }
+        content = overviewContent;
+        add(content,label(t("unit.overview"),21,true,NAVY),-1,-2);
+        gap(content,10);
+        overview();
+        content = detailContent;
+        Unit selected = units.get(page);
+        if (selected != null) {
+            showRouteBanner();
+            detail(selected);
+        } else {
+            add(content,label(t("unit.empty_hint"),17,false,BLUE_LINK),-1,-2);
+        }
+        restorePaneScroll(overviewScroll,leftY);
+        restorePaneScroll(scroll,rightY);
+        redrawPending = false;
+    }
+
+    private void configurePane(ScrollView pane, LinearLayout body) {
+        pane.setFillViewport(true);
+        pane.setClipToPadding(false);
+        pane.setVerticalScrollBarEnabled(false);
+        pane.addView(body,new ScrollView.LayoutParams(-1,-2));
+        pane.setOnScrollChangeListener((view,x,y,oldX,oldY)->{
+            if (y != oldY) {
+                scrolledAt = android.os.SystemClock.uptimeMillis();
+                if (redrawPending && !dragging) scheduleRedraw();
+            }
+        });
+    }
+
+    private void restorePaneScroll(ScrollView pane,int y) {
+        if (y == 0) return;
+        pane.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                pane.getViewTreeObserver().removeOnPreDrawListener(this);
+                if (pane == scroll || pane == overviewScroll) pane.scrollTo(0,y);
+                return true;
+            }
+        });
     }
 
     private String t(String key, Object... args) { return translations.text(key, args); }
@@ -1282,12 +1414,12 @@ public final class MainActivity extends Activity {
     private LinearLayout pageHeader() {
         LinearLayout inset = column();
         FrameLayout bar = new FrameLayout(this);
-        if (!OVERVIEW.equals(page)) {
+        if (!OVERVIEW.equals(page) && !wideLayout) {
             View back = iconAction("back", t("common.back", getString(R.string.app_name)), Color.WHITE,
                 () -> navigate(OVERVIEW));
             bar.addView(back, new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.START | Gravity.CENTER_VERTICAL));
         }
-        bar.addView(brandMark(), new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
+        bar.addView(brandMark(), new FrameLayout.LayoutParams(-2,-2,wideLayout ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.CENTER));
         LinearLayout actions = row();
         add(actions, iconAction("stats",t("rc3.charts"),Color.WHITE,this::openStats), 48,48);
         FrameLayout settings = new FrameLayout(this);
@@ -1373,7 +1505,8 @@ public final class MainActivity extends Activity {
         } else {
             addAddButton(content);
             gap(content, 12);
-            for (Unit unit : units.values()) overviewCard(unit);
+            OverviewCards cards = new OverviewCards();
+            add(content,cards,-1,-2);
         }
         gap(content, 8);
         LinearLayout donation = column();
@@ -1469,17 +1602,20 @@ public final class MainActivity extends Activity {
         add(parent, addUnit, -1, 50);
     }
 
-    private void overviewCard(Unit unit) {
+    private LinearLayout overviewCard(Unit unit) {
         LinearLayout card=compactCard();
         card.setPadding(dp(12),dp(8),dp(12),dp(8));
         LinearLayout left=column();
-        add(left,new Rc2Artwork(this,"unit",NAVY),-1,45);
-        add(left,powerSwitch(unit),-1,38);
-        add(card,left,110,-2);
-        divider(card,0xFFD6E7F5,60);
+        add(left,new Rc2Artwork(this,"unit",NAVY),-1,wideLayout?40:45);
+        if (!wideLayout) add(left,powerSwitch(unit),-1,38);
+        add(card,left,wideLayout?52:110,-2);
+        if (wideLayout) add(card,new View(this),7,1);
+        else divider(card,0xFFD6E7F5,60);
         LinearLayout words=column();
-        add(words,label(unitName(unit),21,true,NAVY),-1,-2);
-        add(words,connectionBadge(unit,false),-1,-2);
+        TextView title = label(unitName(unit),wideLayout?16:21,true,NAVY);
+        if (wideLayout) { title.setMaxLines(2); title.setEllipsize(android.text.TextUtils.TruncateAt.END); }
+        add(words,title,-1,-2);
+        add(words,connectionBadge(unit,wideLayout),-1,-2);
         if(power(unit) && unit.frame!=null) {
             gap(words,5);
             LinearLayout badge=row();
@@ -1487,7 +1623,7 @@ public final class MainActivity extends Activity {
             badge.setBackground(surface(15,0xFFE2F2FF,0xFFD3E9FD,0xFFCAE5FF,0));
             add(badge,new Rc2Artwork(this,modeIcon(mode(unit)),mode(unit)==AirconFrame.HEAT?0xFFA84B12:mode(unit)==AirconFrame.DRY?MUTED:BLUE_LINK),20,20);
             add(badge,new View(this),5,1);
-            add(badge,label(format(temperature(unit)),17,true,NAVY),-2,-2);
+            add(badge,label(format(temperature(unit)),wideLayout?14:17,true,NAVY),-2,-2);
             LinearLayout.LayoutParams position=new LinearLayout.LayoutParams(-2,-2);
             position.gravity=Gravity.END;
             words.addView(badge,position);
@@ -1498,8 +1634,170 @@ public final class MainActivity extends Activity {
         add(link,new Rc2Artwork(this,"chevron",NAVY),19,21);
         bindClick(link,t("unit.open",unitName(unit)),()->navigate(unit.id));
         weight(card,link);
-        add(content,card,-1,-2);
-        gap(content,9);
+        if (wideLayout && unit.id.equals(page)) card.setBackground(surface(17,0xFFE5F3FF,0xFFD1E6FC,0xFFBBD8F8,BLUE));
+        card.setTag(link);
+        return card;
+    }
+
+    private void cancelCardDrag() {
+        View card = activeDragCard;
+        activeDragCard = null;
+        dragging = false;
+        if (card != null) card.cancelDragAndDrop();
+    }
+
+    private boolean moveOverviewUnit(Unit unit, int slot) {
+        if (units.get(unit.id) != unit) return false;
+        List<String> old = new ArrayList<>(units.keySet());
+        List<String> next = OverviewOrder.move(old,unit.id,slot);
+        if (next.equals(old)) return true;
+        if (!store.reorder(next)) {
+            Toast.makeText(this,t("unit.order_failed"),Toast.LENGTH_LONG).show();
+            return false;
+        }
+        LinkedHashMap<String,Unit> reordered = new LinkedHashMap<>();
+        for (String id : next) reordered.put(id,units.get(id));
+        units.clear(); units.putAll(reordered);
+        return true;
+    }
+
+    private final class OverviewCards extends LinearLayout {
+        private final List<Unit> order = new ArrayList<>(units.values());
+        private final List<View> cards = new ArrayList<>(), slots = new ArrayList<>();
+        private Unit source;
+        private int sourceIndex = -1, target = -1, expanded = 0;
+        private android.animation.ValueAnimator animation;
+        OverviewCards() {
+            super(MainActivity.this);
+            setOrientation(VERTICAL);
+            setClipChildren(false);
+            setClipToPadding(false);
+            for (int i=0;i<order.size();i++) {
+                addSlot(i);
+                Unit unit = order.get(i);
+                LinearLayout card = overviewCard(unit);
+                View link = (View)card.getTag();
+                card.setTag(null);
+                cards.add(card);
+                addView(card,new LinearLayout.LayoutParams(-1,-2));
+                if (order.size()>1) {
+                    View.OnLongClickListener start = ignored -> startMove(unit,card);
+                    card.setOnLongClickListener(start);
+                    link.setOnLongClickListener(start);
+                    link.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                        @Override public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                            super.onInitializeAccessibilityNodeInfo(host,info);
+                            int index=order.indexOf(unit);
+                            if (index>0) info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(0x010f0001,t("unit.move_up")));
+                            if (index<order.size()-1) info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(0x010f0002,t("unit.move_down")));
+                        }
+                        @Override public boolean performAccessibilityAction(View host,int action,Bundle args) {
+                            int index = new ArrayList<>(units.values()).indexOf(unit);
+                            if (!dragging && index>=0 && (action==0x010f0001 || action==0x010f0002)) {
+                                int slot=action==0x010f0001?index-1:index+2;
+                                if (slot>=0 && slot<=units.size() && moveOverviewUnit(unit,slot)) { update(); return true; }
+                            }
+                            return super.performAccessibilityAction(host,action,args);
+                        }
+                    });
+                }
+            }
+            addSlot(order.size());
+            setOnDragListener((view,event)->handleDrag(event));
+        }
+        private int baseGap(int i) { return i==0?0:dp(9); }
+        private void addSlot(int i) {
+            View gap=new View(MainActivity.this);
+            gap.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            slots.add(gap);
+            addView(gap,new LinearLayout.LayoutParams(-1,baseGap(i)));
+        }
+        private boolean startMove(Unit unit,View card) {
+            if (dragging || order.size()<2 || !foreground) return false;
+            expanded=Math.max(dp(48),card.getHeight());
+            activeDragCard=card;
+            dragging=true;
+            boolean started=card.startDragAndDrop(ClipData.newPlainText("", ""),new View.DragShadowBuilder(card),unit,0);
+            if (!started) { activeDragCard=null; dragging=false; }
+            return started;
+        }
+        private int slotAt(float y) {
+            for (int i=0;i<cards.size();i++) {
+                if (i==sourceIndex) continue;
+                View card=cards.get(i);
+                if (y < card.getTop()+card.getHeight()/2f) return i;
+            }
+            return cards.size();
+        }
+        private void height(View view,int height) {
+            android.view.ViewGroup.LayoutParams lp=view.getLayoutParams();
+            if (lp.height!=height) { lp.height=height; view.setLayoutParams(lp); }
+        }
+        private void showSlot(int next) {
+            if (target==next) return;
+            target=next;
+            if (animation!=null) animation.cancel();
+            int[] start=new int[slots.size()];
+            for(int i=0;i<slots.size();i++) {
+                start[i]=slots.get(i).getLayoutParams().height;
+                slots.get(i).setBackground(i==next?shape(0x28688CC8,12,BLUE):null);
+            }
+            animation=android.animation.ValueAnimator.ofFloat(0,1);
+            animation.setDuration(140);
+            animation.addUpdateListener(a->{
+                float f=(Float)a.getAnimatedValue();
+                for(int i=0;i<slots.size();i++) {
+                    int end=i==next?expanded:baseGap(i);
+                    height(slots.get(i),Math.round(start[i]+(end-start[i])*f));
+                }
+            });
+            animation.start();
+        }
+        private void edgeScroll(float y) {
+            ScrollView viewport=wideLayout?overviewScroll:scroll;
+            if (viewport==null) return;
+            int[] listLocation=new int[2], viewportLocation=new int[2];
+            getLocationOnScreen(listLocation); viewport.getLocationOnScreen(viewportLocation);
+            float localY=y+listLocation[1]-viewportLocation[1];
+            if (localY<dp(38)) viewport.scrollBy(0,-dp(12));
+            else if (localY>viewport.getHeight()-dp(38)) viewport.scrollBy(0,dp(12));
+        }
+        private boolean handleDrag(android.view.DragEvent event) {
+            Object state=event.getLocalState();
+            switch(event.getAction()) {
+                case android.view.DragEvent.ACTION_DRAG_STARTED:
+                    if (!(state instanceof Unit) || !dragging || !order.contains(state)) return false;
+                    source=(Unit)state; sourceIndex=order.indexOf(source);
+                    if (cards.get(sourceIndex)!=activeDragCard) { source=null; sourceIndex=-1; return false; }
+                    cards.get(sourceIndex).setVisibility(View.GONE);
+                    showSlot(sourceIndex);
+                    return true;
+                case android.view.DragEvent.ACTION_DRAG_ENTERED:
+                case android.view.DragEvent.ACTION_DRAG_LOCATION:
+                    if (source==null) return false;
+                    showSlot(slotAt(event.getY()));
+                    edgeScroll(event.getY());
+                    return true;
+                case android.view.DragEvent.ACTION_DRAG_EXITED:
+                    showSlot(-1); return true;
+                case android.view.DragEvent.ACTION_DROP:
+                    if (source==null || !dragging || activeDragCard!=cards.get(sourceIndex)) return false;
+                    return moveOverviewUnit(source,slotAt(event.getY()));
+                case android.view.DragEvent.ACTION_DRAG_ENDED:
+                    if (source==null) return false;
+                    if (animation!=null) animation.cancel();
+                    View card=cards.get(sourceIndex);
+                    card.setVisibility(View.VISIBLE);
+                    for(int i=0;i<slots.size();i++) { height(slots.get(i),baseGap(i)); slots.get(i).setBackground(null); }
+                    if (activeDragCard==card) {
+                        activeDragCard=null; dragging=false; touching=false;
+                        ui.post(()->{ if (!destroyed && !dragging && isAttachedToWindow()) draw(true); });
+                    }
+                    source=null; sourceIndex=-1; target=-1;
+                    return true;
+                default: return true;
+            }
+        }
     }
 
     private View connectionBadge(Unit unit, boolean detail) {
@@ -1673,26 +1971,46 @@ public final class MainActivity extends Activity {
         add(content,modes,-1,-2);
         gap(content,5);
 
+        LinearLayout detailHost=content;
+        boolean pairControls=detailColumns();
+        LinearLayout pair=null, setpointPanel=null, fanPanel=null;
+        if (pairControls) {
+            pair=row(); pair.setGravity(Gravity.TOP);
+            setpointPanel=detailPanel(); setpointPanel.setMinimumHeight(dp(110));
+            setpointPanel.setPadding(dp(8),dp(8),dp(8),dp(8));
+            fanPanel=column();
+            weight(pair,setpointPanel); add(pair,new View(this),8,1); weight(pair,fanPanel);
+            add(content,pair,-1,-2);
+            content=setpointPanel;
+            add(content,label(t("rc.setpoint"),14,true,NAVY),-1,-2);
+            gap(content,6);
+        }
         LinearLayout setpoint=row();
-        setpoint.setPadding(dp(22),0,dp(22),0);
+        setpoint.setPadding(dp(pairControls?0:22),0,dp(pairControls?0:22),0);
         double value=temperature(unit);
         add(setpoint,tempAction("−","temperature.down",controls && value>18,
             ()->change(unit,AirconFrame.Field.TEMPERATURE,Math.max(18,(int)Math.ceil(temperature(unit))-1))),43,43);
         LinearLayout degrees=column();
         degrees.setGravity(Gravity.CENTER);
-        TextView reading=label(unit.frame!=null?format(value):"—",42,true,NAVY);
+        TextView reading=label(unit.frame!=null?format(value):"—",pairControls?29:42,true,NAVY);
         reading.setGravity(Gravity.CENTER);
         add(degrees,reading,-1,-2);
         TextView caption=label(t("rc.setpoint"),12,false,NAVY);
         caption.setGravity(Gravity.CENTER);
-        add(degrees,caption,-1,-2);
+        if (!pairControls) add(degrees,caption,-1,-2);
         weight(setpoint,degrees);
         add(setpoint,tempAction("+","temperature.up",controls && value<30,
             ()->change(unit,AirconFrame.Field.TEMPERATURE,Math.min(30,(int)Math.floor(temperature(unit))+1))),43,43);
         add(content,setpoint,-1,-2);
-        gap(content,7);
-
-        compactFan(unit,controls);
+        if (pairControls) {
+            content=fanPanel;
+            compactFan(unit,controls,true);
+            content=detailHost;
+            gap(content,7);
+        } else {
+            gap(content,7);
+            compactFan(unit,controls,false);
+        }
         compactFlow(unit,controls);
         compactAirflow(unit,controls);
 
@@ -1756,13 +2074,20 @@ public final class MainActivity extends Activity {
         return reading;
     }
 
-    private void compactFan(Unit unit, boolean controls) {
-        LinearLayout card=compactCard();
-        card.setPadding(dp(8),dp(3),dp(6),dp(3));
-        add(card,new Rc2Artwork(this,"fan",BLUE_LINK),21,21);
-        add(card,new View(this),5,1);
-        add(card,label(t("rc.fan"),12,true,NAVY),-2,-2);
-        add(card,new View(this),5,1);
+    private void compactFan(Unit unit, boolean controls, boolean stacked) {
+        LinearLayout card=stacked?detailPanel():compactCard();
+        card.setPadding(dp(8),dp(stacked?8:3),dp(6),dp(stacked?8:3));
+        LinearLayout heading=stacked?row():card;
+        add(heading,new Rc2Artwork(this,"fan",BLUE_LINK),21,21);
+        add(heading,new View(this),5,1);
+        add(heading,label(t("rc.fan"),stacked?14:12,true,NAVY),-2,-2);
+        add(heading,new View(this),5,1);
+        LinearLayout buttons=card;
+        if (stacked) {
+            card.setMinimumHeight(dp(110));
+            add(card,heading,-1,-2); gap(card,6);
+            buttons=row(); add(card,buttons,-1,-2);
+        }
         boolean enabled=controls && mode(unit)!=AirconFrame.DRY;
         for(int i=0;i<5;i++){
             int speed=i;
@@ -1773,10 +2098,10 @@ public final class MainActivity extends Activity {
             action.setEnabled(enabled);
             action.setAlpha(enabled?1f:.5f);
             if(i==0) action.setMinWidth(dp(46));
-            weight(card,action,43);
+            weight(buttons,action,43);
         }
         add(content,card,-1,-2);
-        gap(content,7);
+        if (!stacked) gap(content,7);
     }
 
     private void compactFlow(Unit unit, boolean controls) {
@@ -1815,18 +2140,30 @@ public final class MainActivity extends Activity {
         String entrustStatus=unit.commands.desired(AirconFrame.Field.ENTRUST)!=null
             ? t(unit.verifyingCommand?"airflow.verifying":"airflow.requested",airflowState(entrust))
             : unit.entrustMessage==null?airflowState(entrust):unit.entrustMessage;
-        featureCard("cube",t("direction.entrust"),entrustStatus,entrust,controls,()->showEntrust(unit));
-        featureCard("bolt","HIGH POWER",t("rc.unsupported"),null,false,null);
-        featureCard("leaf","ECONOMY",t("rc.unsupported"),null,false,null);
+        List<LinearLayout> features=new ArrayList<>();
+        features.add(featureCard("cube",t("direction.entrust"),entrustStatus,entrust,controls,()->showEntrust(unit)));
+        features.add(featureCard("bolt","HIGH POWER",t("rc.unsupported"),null,false,null));
+        features.add(featureCard("leaf","ECONOMY",t("rc.unsupported"),null,false,null));
         Boolean actual=online(unit)&&!unit.quietStatusStale?unit.frame.outdoorQuiet:null;
         Integer requested=unit.commands.desired(AirconFrame.Field.SILENT);
         String status=requested!=null?t(unit.verifyingCommand?"airflow.verifying":"airflow.requested",quietState(requested==1))
             : actual!=null?quietState(actual):unit.lastOutdoorQuiet==null?quietState(null):t("rc.last_reported",quietState(unit.lastOutdoorQuiet));
-        featureCard("moon","SILENT",status,requested!=null?Boolean.valueOf(requested==1):actual,
-            controls,()->showOutdoorQuiet(unit));
+        features.add(featureCard("moon","SILENT",status,requested!=null?Boolean.valueOf(requested==1):actual,
+            controls,()->showOutdoorQuiet(unit)));
+        if (detailColumns()) {
+            int columns=AdaptiveLayout.featureColumns(availableWidthDp(),getResources().getConfiguration().fontScale);
+            for (int start=0;start<features.size();start+=columns) {
+                LinearLayout line=row(); line.setGravity(Gravity.TOP);
+                for(int i=start;i<Math.min(features.size(),start+columns);i++) {
+                    if(i>start) add(line,new View(this),7,1);
+                    weight(line,features.get(i));
+                }
+                add(content,line,-1,-2); gap(content,5);
+            }
+        } else for (LinearLayout card:features) { add(content,card,-1,-2); gap(content,5); }
     }
 
-    private void featureCard(String icon,String title,String subtitle,Boolean value,boolean enabled,Runnable action) {
+    private LinearLayout featureCard(String icon,String title,String subtitle,Boolean value,boolean enabled,Runnable action) {
         LinearLayout card=compactCard();
         card.setPadding(dp(10),dp(3),dp(9),dp(3));
         card.setMinimumHeight(dp(44));
@@ -1848,8 +2185,7 @@ public final class MainActivity extends Activity {
         if(action!=null) bindClick(card,title + " · " + subtitle,action);
         card.setEnabled(enabled);
         card.setAlpha(enabled?1f:.60f);
-        add(content,card,-1,-2);
-        gap(content,5);
+        return card;
     }
 
     private void showEntrust(Unit unit) {

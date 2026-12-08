@@ -278,7 +278,11 @@
     "rc3.stale": "Letzte Messung",
     "rc3.mobile": "Sie nutzen derzeit mobile Daten. Verbinden Sie sich mit Ihrem Heim-WLAN, um Ihre Klimageräte zu steuern.",
     "rc3.no_lan": "Verbinden Sie sich mit einem lokalen Netzwerk, das Ihre Klimageräte erreichen kann. Nach einer aktuellen Statusabfrage ist die Steuerung wieder verfügbar.",
-    "rc3.verify_pairing": "Überprüfen Sie dieses Klimagerät zuerst in den Geräteeinstellungen."
+    "rc3.verify_pairing": "Überprüfen Sie dieses Klimagerät zuerst in den Geräteeinstellungen.",
+    "unit.overview": "Meine Klimaanlagen",
+    "unit.move_up": "Nach oben verschieben",
+    "unit.move_down": "Nach unten verschieben",
+    "unit.order_failed": "Die Reihenfolge der Klimaanlagen konnte nicht gespeichert werden."
   },
   "order": 3
 }

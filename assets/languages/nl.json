@@ -278,7 +278,11 @@
     "rc3.stale": "Laatste meting",
     "rc3.mobile": "Je gebruikt momenteel mobiel internet. Verbind met je thuisnetwerk om je airco’s te bedienen.",
     "rc3.no_lan": "Verbind met een lokaal netwerk dat je airco’s kan bereiken. Je kunt ze weer bedienen zodra hun status is opgehaald.",
-    "rc3.verify_pairing": "Verifieer deze airco eerst via de apparaatinstellingen."
+    "rc3.verify_pairing": "Verifieer deze airco eerst via de apparaatinstellingen.",
+    "unit.overview": "Mijn airco's",
+    "unit.move_up": "Omhoog verplaatsen",
+    "unit.move_down": "Omlaag verplaatsen",
+    "unit.order_failed": "De volgorde van de airco's kon niet worden opgeslagen."
   },
   "order": 2
 }
