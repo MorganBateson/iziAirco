@@ -481,9 +481,9 @@ public final class MainActivity extends Activity {
 
     private void showRouteBanner() {
         Unit selected = units.get(page);
-        if (selected != null ? routeAllows(selected) : localRoute != null
+        if (selected != null ? routeAllows(selected) : !units.isEmpty()
                 && (units.values().stream().allMatch(unit -> LocalAircon.DEMO.equals(unit.address))
-                    || units.values().stream().anyMatch(unit -> !LocalAircon.DEMO.equals(unit.address) && routeAllows(unit)))) return;
+                    || localRoute != null && units.values().stream().anyMatch(unit -> !LocalAircon.DEMO.equals(unit.address) && routeAllows(unit)))) return;
         LinearLayout banner = compactCard();
         add(banner, new Rc2Artwork(this, "info", BLUE_LINK), 21, 21);
         add(banner, new View(this), 8, 1);
@@ -897,7 +897,12 @@ public final class MainActivity extends Activity {
     }
 
     private void updateUnit(Unit unit) {
-        if (wideLayout || OVERVIEW.equals(page) || unit.id.equals(page)) update();
+        if (wideLayout || OVERVIEW.equals(page) || unit.id.equals(page)) {
+            if(LocalAircon.DEMO.equals(unit.address) && (wideLayout || OVERVIEW.equals(page))) {
+                redrawPending=true;
+                scheduleRedraw();
+            } else update();
+        }
     }
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
@@ -1502,6 +1507,11 @@ public final class MainActivity extends Activity {
     }
 
     private void menuCard(LinearLayout parent, String icon, String title, String subtitle, Runnable action) {
+        add(parent,menuCardView(icon,title,subtitle,action),-1,-2);
+        gap(parent,9);
+    }
+
+    private LinearLayout menuCardView(String icon, String title, String subtitle, Runnable action) {
         LinearLayout card = compactCard();
         card.setMinimumHeight(dp(54));
         add(card,new Rc2Artwork(this,icon,BLUE_LINK),27,27);
@@ -1515,8 +1525,7 @@ public final class MainActivity extends Activity {
         weight(card,words);
         add(card,new Rc2Artwork(this,"chevron",NAVY),16,20);
         bindClick(card,null,action);
-        add(parent,card,-1,-2);
-        gap(parent,9);
+        return card;
     }
 
     private LinearLayout compactCard() {
@@ -1994,6 +2003,7 @@ public final class MainActivity extends Activity {
             trashAnimation.start();
         }
         final void abort() { finish(false); }
+        final void discardDrop() { finish(true); }
         private void finish(boolean redraw) {
             if(finishing) return;
             finishing=true;
@@ -2050,6 +2060,140 @@ public final class MainActivity extends Activity {
         }
         @Override boolean move(Unit unit,int slot) { return moveOverviewUnit(unit,slot); }
         @Override void droppedOnTrash(Unit unit) { confirmTrash(unit,()->removeUnitLocally(unit)); }
+    }
+
+    private DetailPanelOrder panelOrder(Unit unit) {
+        return new DetailPanelOrder(store.get(unit.id,"detail.panels"));
+    }
+
+    private boolean savePanelOrder(Unit unit,DetailPanelOrder order) {
+        if(units.get(unit.id)!=unit) return false;
+        if(!prefs.edit().putString(AirconStore.key(unit.id,"detail.panels"),order.save()).commit()) {
+            Toast.makeText(this,t("unit.order_failed"),Toast.LENGTH_LONG).show();
+            return false;
+        }
+        return true;
+    }
+
+    private String panelTitle(String id) {
+        switch(id) {
+            case "readings": return t("panel.readings");
+            case "modes": return t("panel.modes");
+            case "temperature": return t("rc.setpoint");
+            case "fan": return t("rc.fan");
+            case "flow": return t("rc.flow");
+            case "entrust": return t("direction.entrust");
+            case "high_power": return "HIGH POWER";
+            case "economy": return "ECONOMY";
+            case "silent": return "SILENT";
+            case "sensor": return t("rc.tapo_sensor");
+            case "log": return t("log.download");
+            default: return id;
+        }
+    }
+
+    private boolean featurePanel(String id) {
+        return "entrust".equals(id)||"high_power".equals(id)||"economy".equals(id)||"silent".equals(id);
+    }
+
+    private List<List<String>> detailGroups(List<String> order) {
+        List<List<String>> groups=new ArrayList<>();
+        boolean columns=detailColumns();
+        int max=AdaptiveLayout.featureColumns(availableWidthDp(),getResources().getConfiguration().fontScale);
+        for(int i=0;i<order.size();) {
+            String id=order.get(i++);
+            List<String> group=new ArrayList<>();
+            group.add(id);
+            if(columns && i<order.size()) {
+                String next=order.get(i);
+                if(("temperature".equals(id)&&"fan".equals(next))||("fan".equals(id)&&"temperature".equals(next))) {
+                    group.add(next);i++;
+                } else if(featurePanel(id)) {
+                    while(i<order.size() && group.size()<max && featurePanel(order.get(i))) group.add(order.get(i++));
+                }
+            }
+            groups.add(group);
+        }
+        return groups;
+    }
+
+    private final class DetailCards extends DragCards<String> {
+        final Unit unit;
+        DetailCards(Unit unit,DetailPanelOrder state,java.util.Map<String,View> panels) {
+            super(state.visible(),false);
+            this.unit=unit;
+            java.util.Map<String,View> views=new LinkedHashMap<>();
+            for(String id:order) {
+                FrameLayout wrapper=new FrameLayout(MainActivity.this);
+                wrapper.setClipChildren(false);
+                wrapper.setClipToPadding(false);
+                wrapper.addView(panels.get(id),new FrameLayout.LayoutParams(-1,-2));
+                views.put(id,wrapper);
+            }
+            build(views,detailGroups(order));
+        }
+        private void bindDrag(View view,View.OnLongClickListener start) {
+            if(view.isEnabled() && view.isClickable() && !view.isLongClickable()) view.setOnLongClickListener(start);
+            if(view instanceof android.view.ViewGroup) {
+                android.view.ViewGroup parent=(android.view.ViewGroup)view;
+                for(int i=0;i<parent.getChildCount();i++) bindDrag(parent.getChildAt(i),start);
+            }
+        }
+        @Override void attach(String id,View card) {
+            View.OnLongClickListener start=ignored->startMove(id,card);
+            card.setOnLongClickListener(start);
+            bindDrag(card,start);
+            card.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host,info);
+                    int index=order.indexOf(id);
+                    if(index>0) info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(0x010f0001,t("unit.move_up")));
+                    if(index<order.size()-1) info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(0x010f0002,t("unit.move_down")));
+                    info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(0x010f0003,t("panel.hide",panelTitle(id))));
+                }
+                @Override public boolean performAccessibilityAction(View host,int action,Bundle args) {
+                    if(!dragging && units.get(unit.id)==unit) {
+                        DetailPanelOrder state=panelOrder(unit);
+                        int index=state.visible().indexOf(id);
+                        if(index>=0 && (action==0x010f0001 || action==0x010f0002)) {
+                            int slot=action==0x010f0001?index-1:index+2;
+                            if(slot>=0 && slot<=state.visible().size() && move(id,slot)) { update();return true; }
+                        } else if(action==0x010f0003 && state.hide(id) && savePanelOrder(unit,state)) {
+                            if(interactionSounds!=null) interactionSounds.lid();
+                            update();return true;
+                        }
+                    }
+                    return super.performAccessibilityAction(host,action,args);
+                }
+            });
+        }
+        @Override boolean move(String id,int slot) {
+            DetailPanelOrder state=panelOrder(unit);
+            if(!state.visible().equals(order)) return false;
+            return !state.move(id,slot)||savePanelOrder(unit,state);
+        }
+        @Override void droppedOnTrash(String id) {
+            DetailPanelOrder state=panelOrder(unit);
+            if(state.hide(id) && savePanelOrder(unit,state)) animateTrash(); else discardDrop();
+        }
+    }
+
+    private void restorePanel(Unit unit,String id) {
+        DetailPanelOrder state=panelOrder(unit);
+        if(state.restore(id) && savePanelOrder(unit,state)) {
+            if(interactionSounds!=null) interactionSounds.restore();
+            update();
+        }
+    }
+
+    private void chooseHiddenPanel(Unit unit) {
+        List<String> hidden=panelOrder(unit).hidden();
+        if(hidden.isEmpty()) return;
+        if(hidden.size()==1) { restorePanel(unit,hidden.get(0));return; }
+        String[] names=new String[hidden.size()];
+        for(int i=0;i<names.length;i++) names[i]=panelTitle(hidden.get(i));
+        dialogBuilder().setTitle(t("panel.add")).setItems(names,(dialog,index)->restorePanel(unit,hidden.get(index)))
+            .setNegativeButton(t("common.cancel"),null).show();
     }
 
     private View connectionBadge(Unit unit, boolean detail) {
@@ -2120,6 +2264,7 @@ public final class MainActivity extends Activity {
     }
 
     private void detail(Unit unit) {
+        java.util.Map<String,View> panels=new LinkedHashMap<>();
         LinearLayout identity = row();
         LinearLayout words = column();
         TextView name = label(unitName(unit),21,true,NAVY);
@@ -2168,8 +2313,7 @@ public final class MainActivity extends Activity {
             snow.setContentDescription(t("info.defrost"));
             add(readings,snow,17,17);
         }
-        add(content,readings,-1,-2);
-        gap(content,7);
+        panels.put("readings",readings);
 
         if (android.os.SystemClock.elapsedRealtime() < unit.externalNoticeUntil)
             add(content, label(t("info.external_notice"), 14, true, BLUE_LINK), -1, -2);
@@ -2220,22 +2364,15 @@ public final class MainActivity extends Activity {
             tile.setAlpha(tile.isEnabled()?1f:.53f);
             weight(modes,tile);
         }
-        add(content,modes,-1,-2);
-        gap(content,5);
+        panels.put("modes",modes);
 
-        LinearLayout detailHost=content;
         boolean pairControls=detailColumns();
-        LinearLayout pair=null, setpointPanel=null, fanPanel=null;
-        if (pairControls) {
-            pair=row(); pair.setGravity(Gravity.TOP);
-            setpointPanel=detailPanel(); setpointPanel.setMinimumHeight(dp(110));
-            setpointPanel.setPadding(dp(8),dp(8),dp(8),dp(8));
-            fanPanel=column();
-            weight(pair,setpointPanel); add(pair,new View(this),8,1); weight(pair,fanPanel);
-            add(content,pair,-1,-2);
-            content=setpointPanel;
-            add(content,label(t("rc.setpoint"),14,true,NAVY),-1,-2);
-            gap(content,6);
+        LinearLayout setpointPanel=detailPanel();
+        setpointPanel.setMinimumHeight(dp(pairControls?110:74));
+        setpointPanel.setPadding(dp(8),dp(8),dp(8),dp(8));
+        if(pairControls) {
+            add(setpointPanel,label(t("rc.setpoint"),14,true,NAVY),-1,-2);
+            gap(setpointPanel,6);
         }
         LinearLayout setpoint=row();
         setpoint.setPadding(dp(pairControls?0:22),0,dp(pairControls?0:22),0);
@@ -2253,18 +2390,15 @@ public final class MainActivity extends Activity {
         weight(setpoint,degrees);
         add(setpoint,tempAction("+","temperature.up",controls && value<30,
             ()->change(unit,AirconFrame.Field.TEMPERATURE,Math.min(30,(int)Math.floor(temperature(unit))+1))),43,43);
-        add(content,setpoint,-1,-2);
-        if (pairControls) {
-            content=fanPanel;
-            compactFan(unit,controls,true);
-            content=detailHost;
-            gap(content,7);
-        } else {
-            gap(content,7);
-            compactFan(unit,controls,false);
-        }
-        compactFlow(unit,controls);
-        compactAirflow(unit,controls);
+        add(setpointPanel,setpoint,-1,-2);
+        panels.put("temperature",setpointPanel);
+        panels.put("fan",compactFan(unit,controls,pairControls));
+        panels.put("flow",compactFlow(unit,controls));
+        List<LinearLayout> features=compactAirflow(unit,controls);
+        panels.put("entrust",features.get(0));
+        panels.put("high_power",features.get(1));
+        panels.put("economy",features.get(2));
+        panels.put("silent",features.get(3));
 
         LinearLayout sensor = compactCard();
         add(sensor,new Rc2Artwork(this,"tapo",BLUE_LINK),22,22);
@@ -2290,10 +2424,12 @@ public final class MainActivity extends Activity {
         add(sensor,new Rc2Artwork(this,"chevron",NAVY),17,20);
         bindClick(sensor,t(unit.sensorId==null?"sensor.link":"sensor.unlink"),
             ()->{ if(unit.sensorId==null) setupSensor(unit); else confirmUnlinkSensor(unit); });
-        add(content,sensor,-1,-2);
-        gap(content,7);
+        panels.put("sensor",sensor);
         int number=new ArrayList<>(units.keySet()).indexOf(unit.id)+1;
-        menuCard(content,"file",t("log.download"),null,()->{ if (!exporting) exportLog(unit,number); });
+        panels.put("log",menuCardView("file",t("log.download"),null,()->{ if (!exporting) exportLog(unit,number); }));
+        DetailPanelOrder state=panelOrder(unit);
+        add(content,new DetailCards(unit,state,panels),-1,-2);
+        if(!state.hidden().isEmpty()) menuCard(content,"plus",t("panel.add"),null,()->chooseHiddenPanel(unit));
         if(unit.commandError!=null) menuCard(content,"info",t("unit.details"),unit.commandError,()->showCommandError(unit));
     }
 
@@ -2326,7 +2462,7 @@ public final class MainActivity extends Activity {
         return reading;
     }
 
-    private void compactFan(Unit unit, boolean controls, boolean stacked) {
+    private View compactFan(Unit unit, boolean controls, boolean stacked) {
         LinearLayout card=stacked?detailPanel():compactCard();
         card.setPadding(dp(8),dp(stacked?8:3),dp(6),dp(stacked?8:3));
         LinearLayout heading=stacked?row():card;
@@ -2352,11 +2488,10 @@ public final class MainActivity extends Activity {
             if(i==0) action.setMinWidth(dp(46));
             weight(buttons,action,43);
         }
-        add(content,card,-1,-2);
-        if (!stacked) gap(content,7);
+        return card;
     }
 
-    private void compactFlow(Unit unit, boolean controls) {
+    private View compactFlow(Unit unit, boolean controls) {
         LinearLayout card=detailPanel();
         card.setPadding(dp(8),dp(3),dp(8),dp(3));
         LinearLayout head=row();
@@ -2379,15 +2514,14 @@ public final class MainActivity extends Activity {
         }
         SwipePanel swipe=new SwipePanel(this,()->{showDirections=!showDirections;update();});
         swipe.addView(card,new FrameLayout.LayoutParams(-1,-2));
-        add(content,swipe,-1,-2);
-        gap(content,7);
+        return swipe;
     }
 
     private String directionLabel(int value,int total) {
         return value < 0 || value > total ? t("rc3.unknown") : value == 0 ? t("direction.swing") : value + " / " + total;
     }
 
-    private void compactAirflow(Unit unit, boolean controls) {
+    private List<LinearLayout> compactAirflow(Unit unit, boolean controls) {
         Boolean entrust=displayedEntrust(unit);
         String entrustStatus=unit.commands.desired(AirconFrame.Field.ENTRUST)!=null
             ? t(unit.verifyingCommand?"airflow.verifying":"airflow.requested",airflowState(entrust))
@@ -2402,17 +2536,7 @@ public final class MainActivity extends Activity {
             : actual!=null?quietState(actual):unit.lastOutdoorQuiet==null?quietState(null):t("rc.last_reported",quietState(unit.lastOutdoorQuiet));
         features.add(featureCard("moon","SILENT",status,requested!=null?Boolean.valueOf(requested==1):actual,
             controls,()->showOutdoorQuiet(unit)));
-        if (detailColumns()) {
-            int columns=AdaptiveLayout.featureColumns(availableWidthDp(),getResources().getConfiguration().fontScale);
-            for (int start=0;start<features.size();start+=columns) {
-                LinearLayout line=row(); line.setGravity(Gravity.TOP);
-                for(int i=start;i<Math.min(features.size(),start+columns);i++) {
-                    if(i>start) add(line,new View(this),7,1);
-                    weight(line,features.get(i));
-                }
-                add(content,line,-1,-2); gap(content,5);
-            }
-        } else for (LinearLayout card:features) { add(content,card,-1,-2); gap(content,5); }
+        return features;
     }
 
     private LinearLayout featureCard(String icon,String title,String subtitle,Boolean value,boolean enabled,Runnable action) {

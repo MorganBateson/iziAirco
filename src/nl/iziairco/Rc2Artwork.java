@@ -68,6 +68,7 @@ final class Rc2Artwork extends View {
                 lines(c,21,4,21,9,16,9);lines(c,3,20,3,15,8,15);break;
             case "send":
                 lines(c,2,10,22,3,17,21,11,14,2,10);lines(c,11,14,22,3);break;
+            case "plus": lines(c,12,4,12,20);lines(c,4,12,20,12);break;
             case "trash":
                 lines(c,4,6,20,6);lines(c,9,6,9,3,15,3,15,6);
                 lines(c,6,6,7,21,17,21,18,6);lines(c,10,10,10,17);lines(c,14,10,14,17);break;
