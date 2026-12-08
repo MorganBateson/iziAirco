@@ -481,9 +481,9 @@ public final class MainActivity extends Activity {
 
     private void showRouteBanner() {
         Unit selected = units.get(page);
-        if (selected != null ? routeAllows(selected) : !units.isEmpty()
-                && (units.values().stream().allMatch(unit -> LocalAircon.DEMO.equals(unit.address))
-                    || localRoute != null && units.values().stream().anyMatch(unit -> !LocalAircon.DEMO.equals(unit.address) && routeAllows(unit)))) return;
+        if (selected != null ? routeAllows(selected) : units.isEmpty() ? localRoute!=null
+                : units.values().stream().allMatch(unit -> LocalAircon.DEMO.equals(unit.address))
+                    || localRoute!=null && units.values().stream().anyMatch(unit -> !LocalAircon.DEMO.equals(unit.address) && routeAllows(unit))) return;
         LinearLayout banner = compactCard();
         add(banner, new Rc2Artwork(this, "info", BLUE_LINK), 21, 21);
         add(banner, new View(this), 8, 1);
@@ -1734,7 +1734,8 @@ public final class MainActivity extends Activity {
         private android.animation.ValueAnimator animation, trashAnimation;
         private android.graphics.Bitmap ghost;
         private AlertDialog confirmation;
-        private boolean trashDrop, finishing, committedTrash;
+        private boolean trashDrop, finishing, committedTrash, locationSeen, moved, trashArmed;
+        private float initialX, initialY;
         private int edgeDirection;
         private float lastX,lastY;
         private final Runnable edgeLoop = new Runnable() {
@@ -1747,7 +1748,7 @@ public final class MainActivity extends Activity {
                 int delta=viewport.getScrollY()-before;
                 if(delta==0) return;
                 lastY+=delta;
-                showSlot(overTrash(lastY)?-1:slotAt(lastX,lastY));
+                showSlot(trashTarget(lastY)?-1:slotAt(lastX,lastY));
                 ui.postDelayed(this,45);
             }
         };
@@ -1900,6 +1901,16 @@ public final class MainActivity extends Activity {
         private boolean overTrash(float y) {
             return trash.getVisibility()==View.VISIBLE && y>=trash.getTop() && y<trash.getBottom();
         }
+        private boolean trashTarget(float y) {
+            return overTrash(y) && moved && (trashArmed || y < initialY-dp(18));
+        }
+        private void noteLocation(float x,float y) {
+            if(!locationSeen) {
+                locationSeen=true;initialX=x;initialY=y;
+                trashArmed=!overTrash(y);
+            } else if(Math.abs(x-initialX)>dp(8) || Math.abs(y-initialY)>dp(8)) moved=true;
+            if(!overTrash(y)) trashArmed=true;
+        }
         private void edgeScroll(float x,float y) {
             ScrollView viewport=viewport();
             if(viewport==null) return;
@@ -1919,7 +1930,7 @@ public final class MainActivity extends Activity {
                     sourceIndex=cards.indexOf(activeDragCard);
                     if(sourceIndex<0) return false;
                     source=order.get(sourceIndex);
-                    trashDrop=false; committedTrash=false;
+                    trashDrop=false; committedTrash=false; locationSeen=false; moved=false; trashArmed=false;
                     trashIcon.openFraction(0);
                     height(trash,expanded);
                     trash.setVisibility(View.VISIBLE);
@@ -1929,8 +1940,9 @@ public final class MainActivity extends Activity {
                 case android.view.DragEvent.ACTION_DRAG_ENTERED:
                 case android.view.DragEvent.ACTION_DRAG_LOCATION:
                     if(source==null || activeDragList!=this) return false;
-                    showSlot(overTrash(event.getY())?-1:slotAt(event.getX(),event.getY()));
-                    edgeScroll(event.getX(),event.getY());
+                    noteLocation(event.getX(),event.getY());
+                    showSlot(!moved?sourceIndex:trashTarget(event.getY())?-1:slotAt(event.getX(),event.getY()));
+                    if(moved) edgeScroll(event.getX(),event.getY());
                     return true;
                 case android.view.DragEvent.ACTION_DRAG_EXITED:
                     edgeDirection=0;ui.removeCallbacks(edgeLoop);
@@ -1938,7 +1950,9 @@ public final class MainActivity extends Activity {
                     return true;
                 case android.view.DragEvent.ACTION_DROP:
                     if(source==null || !dragging || activeDragList!=this) return false;
-                    if(overTrash(event.getY())) { trashDrop=true; return true; }
+                    noteLocation(event.getX(),event.getY());
+                    if(!moved) return move(source,sourceIndex);
+                    if(trashTarget(event.getY())) { trashDrop=true; return true; }
                     return move(source,slotAt(event.getX(),event.getY()));
                 case android.view.DragEvent.ACTION_DRAG_ENDED:
                     edgeDirection=0;ui.removeCallbacks(edgeLoop);
@@ -3275,12 +3289,9 @@ public final class MainActivity extends Activity {
                 if (!dialog.isShowing() || savedNew[0]) return;
                 String id = UUID.randomUUID().toString();
                 String baseName = t("demo.name");
-                long number = Math.max(1L, prefs.getLong("demo.next_number", 1L));
-                java.util.Set<String> usedNames = new java.util.HashSet<>();
-                for (Unit existing : units.values()) {
-                    usedNames.add(unitName(existing).toLowerCase(java.util.Locale.ROOT));
-                }
-                while (usedNames.contains((baseName + " " + number).toLowerCase(java.util.Locale.ROOT))) number++;
+                List<String> usedNames = new ArrayList<>();
+                for (Unit existing : units.values()) usedNames.add(unitName(existing));
+                long number = DemoNames.nextNumber(baseName,prefs.getLong("demo.next_number",1L),usedNames);
                 store.save(id, baseName + " " + number, LocalAircon.DEMO, new AirconStore.Connection(null,null,null));
                 prefs.edit().putLong("demo.next_number", number + 1).apply();
                 Unit added = loadUnit(id); units.put(id,added); savedNew[0]=true;

@@ -90,11 +90,10 @@ final class AppUpdates {
         ui.removeCallbacks(autoCheck);
         if (closed || !foreground) return;
         long now = System.currentTimeMillis();
-        long due = Math.max(prefs.getLong("update.check_at", 0), prefs.getLong("update.retry_at", 0));
-        long delay = Math.max(0L, due - now);
-        if (delay == 0 && (checking || cancellation != null || popup != null)) delay = 60000L;
+        long delay = UpdateSchedule.delay(now,prefs.getLong("update.check_at",0),prefs.getLong("update.retry_at",0),
+            checking || cancellation!=null || popup!=null);
         // Re-evaluate the persisted wall-clock deadline while foregrounded, including after clock changes.
-        ui.postDelayed(autoCheck, Math.min(delay, 60000L));
+        ui.postDelayed(autoCheck, delay);
     }
 
     void pause() { foreground = false; ui.removeCallbacks(autoCheck); }
@@ -118,13 +117,13 @@ final class AppUpdates {
         if (!"VALIDATED".equals(internet)) {
             if (manual) message("update.offline");
             else {
-                prefs.edit().putLong("update.check_at", now + UpdateSchedule.INTERVAL).apply();
+                prefs.edit().putLong("update.check_at", UpdateSchedule.next(now)).apply();
                 activity.recordUpdateDiagnostic("UPDATE · automatic check deferred · internet " + internet);
             }
             return;
         }
         checking = true;
-        prefs.edit().putLong("update.check_at", now + UpdateSchedule.INTERVAL).apply();
+        prefs.edit().putLong("update.check_at", UpdateSchedule.next(now)).apply();
         if (manual) message("update.checking");
         worker.execute(() -> {
             UpdateSource.Release release = null;
@@ -135,8 +134,10 @@ final class AppUpdates {
                 prefs.edit().putLong("update.retry_at", limit.until).apply();
                 result = "update.retry";
             } catch (Exception failure) {
-                prefs.edit().putLong("update.check_at", System.currentTimeMillis() + 1800000).apply();
-                result = "update.check_failed";
+                boolean online="VALIDATED".equals(NetworkDiagnostics.internetStatus(activity));
+                long failedAt=System.currentTimeMillis();
+                prefs.edit().putLong("update.check_at",online?failedAt+1800000L:UpdateSchedule.next(failedAt)).apply();
+                result = online?"update.check_failed":"update.offline";
             }
             UpdateSource.Release found = release;
             String status = result;
