@@ -1791,7 +1791,7 @@ public final class MainActivity extends Activity {
                     for(int i=0;i<slots.size();i++) { height(slots.get(i),baseGap(i)); slots.get(i).setBackground(null); }
                     if (activeDragCard==card) {
                         activeDragCard=null; dragging=false; touching=false;
-                        ui.post(()->{ if (!destroyed && !dragging && isAttachedToWindow()) draw(true); });
+                        ui.post(()->{ if (!destroyed && !dragging && isAttachedToWindow()) MainActivity.this.draw(true); });
                     }
                     source=null; sourceIndex=-1; target=-1;
                     return true;
