@@ -140,6 +140,8 @@ public final class MainActivity extends Activity {
     private ScrollView overviewScroll;
     private LinearLayout overviewContent, detailContent;
     private View activeDragCard;
+    private DragCards<?> activeDragList;
+    private InteractionSounds interactionSounds;
     private int overviewScrollY;
 
     private final Runnable poll = new Runnable() {
@@ -208,6 +210,7 @@ public final class MainActivity extends Activity {
         pendingLanguage = saved == null ? translations.selected().code
             : saved.getString("pending.language", translations.selected().code);
         appUpdates = new AppUpdates(this, prefs);
+        try { interactionSounds = new InteractionSounds(this); } catch (RuntimeException unavailable) { /* optional sound */ }
         operator = prefs.getString("operator", null);
         if (operator == null) {
             operator = UUID.randomUUID().toString();
@@ -339,6 +342,7 @@ public final class MainActivity extends Activity {
         if (watchingNetwork) connectivity.unregisterNetworkCallback(networkCallback);
         if (watchingLocalNetworks) connectivity.unregisterNetworkCallback(localNetworkCallback);
         appUpdates.close();
+        if (interactionSounds != null) interactionSounds.close();
         stopDiscovery();
         ui.removeCallbacksAndMessages(null);
         io.shutdownNow();
@@ -1685,7 +1689,10 @@ public final class MainActivity extends Activity {
 
     private void cancelCardDrag() {
         View card = activeDragCard;
+        DragCards<?> list = activeDragList;
+        if (list != null) list.abort();
         activeDragCard = null;
+        activeDragList = null;
         dragging = false;
         if (card != null) card.cancelDragAndDrop();
     }
@@ -1705,82 +1712,166 @@ public final class MainActivity extends Activity {
         return true;
     }
 
-    private final class OverviewCards extends LinearLayout {
-        private final List<Unit> order = new ArrayList<>(units.values());
-        private final List<View> cards = new ArrayList<>(), slots = new ArrayList<>();
-        private Unit source;
-        private int sourceIndex = -1, target = -1, expanded = 0;
-        private android.animation.ValueAnimator animation;
-        OverviewCards() {
+    /** Shared RC2 drag-shadow, animated insertion-slot, edge-scroll and cancellation mechanics. */
+    private abstract class DragCards<T> extends LinearLayout {
+        final List<T> order;
+        final List<View> cards = new ArrayList<>(), slots = new ArrayList<>();
+        private final List<List<Integer>> rows = new ArrayList<>();
+        private final boolean overview;
+        private final FrameLayout trash;
+        private final DragTrashArtwork trashIcon;
+        private T source;
+        private int sourceIndex = -1, target = -1, expanded;
+        private android.animation.ValueAnimator animation, trashAnimation;
+        private android.graphics.Bitmap ghost;
+        private AlertDialog confirmation;
+        private boolean trashDrop, finishing, committedTrash;
+        private int edgeDirection;
+        private float lastX,lastY;
+        private final Runnable edgeLoop = new Runnable() {
+            @Override public void run() {
+                if (source==null || edgeDirection==0 || activeDragList!=DragCards.this) return;
+                ScrollView viewport=viewport();
+                if (viewport==null) return;
+                int before=viewport.getScrollY();
+                viewport.scrollBy(0,edgeDirection*dp(12));
+                int delta=viewport.getScrollY()-before;
+                if(delta==0) return;
+                lastY+=delta;
+                showSlot(overTrash(lastY)?-1:slotAt(lastX,lastY));
+                ui.postDelayed(this,45);
+            }
+        };
+
+        DragCards(List<T> order, boolean overview) {
             super(MainActivity.this);
+            this.order=new ArrayList<>(order);
+            this.overview=overview;
             setOrientation(VERTICAL);
             setClipChildren(false);
             setClipToPadding(false);
-            for (int i=0;i<order.size();i++) {
-                addSlot(i);
-                Unit unit = order.get(i);
-                LinearLayout card = overviewCard(unit);
-                View link = (View)card.getTag();
-                card.setTag(null);
-                cards.add(card);
-                addView(card,new LinearLayout.LayoutParams(-1,-2));
-                if (order.size()>1) {
-                    View.OnLongClickListener start = ignored -> startMove(unit,card);
-                    card.setOnLongClickListener(start);
-                    link.setOnLongClickListener(start);
-                    link.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-                        @Override public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
-                            super.onInitializeAccessibilityNodeInfo(host,info);
-                            int index=order.indexOf(unit);
-                            if (index>0) info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(0x010f0001,t("unit.move_up")));
-                            if (index<order.size()-1) info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(0x010f0002,t("unit.move_down")));
-                        }
-                        @Override public boolean performAccessibilityAction(View host,int action,Bundle args) {
-                            int index = new ArrayList<>(units.values()).indexOf(unit);
-                            if (!dragging && index>=0 && (action==0x010f0001 || action==0x010f0002)) {
-                                int slot=action==0x010f0001?index-1:index+2;
-                                if (slot>=0 && slot<=units.size() && moveOverviewUnit(unit,slot)) { update(); return true; }
-                            }
-                            return super.performAccessibilityAction(host,action,args);
-                        }
-                    });
-                }
-            }
-            addSlot(order.size());
+            trash=new FrameLayout(MainActivity.this);
+            trash.setBackground(shape(0xD6EAF5FF,12,0xFFB4CBEF));
+            trashIcon=new DragTrashArtwork(MainActivity.this,BLUE_LINK);
+            trash.addView(trashIcon,new FrameLayout.LayoutParams(dp(54),dp(54),Gravity.CENTER));
+            trash.setVisibility(View.GONE);
+            trash.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(trash,new LinearLayout.LayoutParams(-1,0));
             setOnDragListener((view,event)->handleDrag(event));
         }
-        private int baseGap(int i) { return i==0?0:dp(9); }
-        private void addSlot(int i) {
+
+        final void build(java.util.Map<T,View> views,List<List<T>> groups) {
+            for(List<T> group:groups) {
+                List<Integer> indices=new ArrayList<>();
+                boolean multiple=group.size()>1;
+                LinearLayout line=multiple?row():this;
+                if(multiple) {
+                    line.setGravity(Gravity.TOP);
+                    line.setClipChildren(false);
+                    line.setClipToPadding(false);
+                    addView(line,new LinearLayout.LayoutParams(-1,-2));
+                }
+                for(T item:group) {
+                    int i=cards.size();
+                    if(!order.get(i).equals(item)) throw new IllegalArgumentException("panel group order");
+                    indices.add(i);
+                    LinearLayout parent=line;
+                    if(multiple) {
+                        if(!indices.isEmpty() && indices.size()>1) add(line,new View(MainActivity.this),7,1);
+                        parent=column();
+                        parent.setClipChildren(false);
+                        parent.setClipToPadding(false);
+                        weight(line,parent);
+                    }
+                    addSlot(i,parent);
+                    View card=views.get(item);
+                    cards.add(card);
+                    parent.addView(card,new LinearLayout.LayoutParams(-1,-2));
+                    attach(item,card);
+                }
+                rows.add(indices);
+            }
+            addSlot(order.size(),this);
+        }
+        abstract void attach(T item,View card);
+        abstract boolean move(T item,int slot);
+        abstract void droppedOnTrash(T item);
+
+        private ScrollView viewport() { return overview && wideLayout ? overviewScroll : scroll; }
+        private int baseGap(int i) { return i==0?0:dp(overview?9:7); }
+        private void addSlot(int i,LinearLayout parent) {
             View gap=new View(MainActivity.this);
             gap.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             slots.add(gap);
-            addView(gap,new LinearLayout.LayoutParams(-1,baseGap(i)));
+            parent.addView(gap,new LinearLayout.LayoutParams(-1,baseGap(i)));
         }
-        private boolean startMove(Unit unit,View card) {
-            if (dragging || order.size()<2 || !foreground) return false;
+        final boolean startMove(T item,View card) {
+            if (dragging || !foreground || !order.contains(item)) return false;
             expanded=Math.max(dp(48),card.getHeight());
             activeDragCard=card;
+            activeDragList=this;
             dragging=true;
-            boolean started=card.startDragAndDrop(ClipData.newPlainText("", ""),new View.DragShadowBuilder(card),unit,0);
-            if (!started) { activeDragCard=null; dragging=false; }
+            ghost=null;
+            try {
+                int w=card.getWidth(),h=card.getHeight();
+                if(w>0 && h>0) {
+                    float scale=Math.min(1f,512f/Math.max(w,h));
+                    ghost=android.graphics.Bitmap.createBitmap(Math.max(1,Math.round(w*scale)),
+                        Math.max(1,Math.round(h*scale)),android.graphics.Bitmap.Config.ARGB_8888);
+                    Canvas snapshot=new Canvas(ghost);
+                    snapshot.scale(scale,scale);
+                    card.draw(snapshot);
+                }
+            } catch(RuntimeException | OutOfMemoryError unavailable) { ghost=null; }
+            boolean started=card.startDragAndDrop(ClipData.newPlainText("", ""),new View.DragShadowBuilder(card),this,0);
+            if(!started) { activeDragCard=null; activeDragList=null; dragging=false; ghost=null; }
             return started;
         }
-        private int slotAt(float y) {
-            for (int i=0;i<cards.size();i++) {
-                if (i==sourceIndex) continue;
-                View card=cards.get(i);
-                if (y < card.getTop()+card.getHeight()/2f) return i;
+        private android.graphics.Rect bounds(View view) {
+            android.graphics.Rect rect=new android.graphics.Rect(0,0,view.getWidth(),view.getHeight());
+            offsetDescendantRectToMyCoords(view,rect);
+            return rect;
+        }
+        private int slotAt(float x,float y) {
+            // Single-column overview keeps the accepted RC2 midpoint rule.
+            for(List<Integer> group:rows) {
+                if(group.size()==1) {
+                    int i=group.get(0);
+                    if(i==sourceIndex) continue;
+                    android.graphics.Rect r=bounds(cards.get(i));
+                    if(y<r.exactCenterY()) return i;
+                } else {
+                    int chosen=-1; float distance=Float.MAX_VALUE;
+                    int top=Integer.MAX_VALUE,bottom=Integer.MIN_VALUE;
+                    for(int i:group) {
+                        if(i==sourceIndex) continue;
+                        android.graphics.Rect r=bounds(cards.get(i));
+                        top=Math.min(top,r.top); bottom=Math.max(bottom,r.bottom);
+                        float d=Math.abs(x-r.exactCenterX());
+                        if(d<distance) { chosen=i; distance=d; }
+                    }
+                    if(chosen>=0 && y<bottom) {
+                        android.graphics.Rect r=bounds(cards.get(chosen));
+                        if(y<top) {
+                            for(int i:group) if(i!=sourceIndex) return i;
+                        }
+                        return y<r.exactCenterY()?chosen:chosen+1;
+                    }
+                }
             }
             return cards.size();
         }
         private void height(View view,int height) {
             android.view.ViewGroup.LayoutParams lp=view.getLayoutParams();
-            if (lp.height!=height) { lp.height=height; view.setLayoutParams(lp); }
+            if(lp.height!=height) { lp.height=height; view.setLayoutParams(lp); }
         }
+        private int destination(int slot) { return slot>sourceIndex?slot-1:slot; }
         private void showSlot(int next) {
-            if (target==next) return;
+            if(target==next) return;
+            if(target>=0 && next>=0 && destination(target)!=destination(next) && interactionSounds!=null)
+                interactionSounds.slide();
             target=next;
-            if (animation!=null) animation.cancel();
+            if(animation!=null) animation.cancel();
             int[] start=new int[slots.size()];
             for(int i=0;i<slots.size();i++) {
                 start[i]=slots.get(i).getLayoutParams().height;
@@ -1797,51 +1888,168 @@ public final class MainActivity extends Activity {
             });
             animation.start();
         }
-        private void edgeScroll(float y) {
-            ScrollView viewport=wideLayout?overviewScroll:scroll;
-            if (viewport==null) return;
-            int[] listLocation=new int[2], viewportLocation=new int[2];
+        private boolean overTrash(float y) {
+            return trash.getVisibility()==View.VISIBLE && y>=trash.getTop() && y<trash.getBottom();
+        }
+        private void edgeScroll(float x,float y) {
+            ScrollView viewport=viewport();
+            if(viewport==null) return;
+            int[] listLocation=new int[2],viewportLocation=new int[2];
             getLocationOnScreen(listLocation); viewport.getLocationOnScreen(viewportLocation);
             float localY=y+listLocation[1]-viewportLocation[1];
-            if (localY<dp(38)) viewport.scrollBy(0,-dp(12));
-            else if (localY>viewport.getHeight()-dp(38)) viewport.scrollBy(0,dp(12));
+            lastX=x;lastY=y;
+            edgeDirection=localY<dp(38)?-1:localY>viewport.getHeight()-dp(38)?1:0;
+            ui.removeCallbacks(edgeLoop);
+            if(edgeDirection!=0) edgeLoop.run();
         }
         private boolean handleDrag(android.view.DragEvent event) {
             Object state=event.getLocalState();
             switch(event.getAction()) {
                 case android.view.DragEvent.ACTION_DRAG_STARTED:
-                    if (!(state instanceof Unit) || !dragging || !order.contains(state)) return false;
-                    source=(Unit)state; sourceIndex=order.indexOf(source);
-                    if (cards.get(sourceIndex)!=activeDragCard) { source=null; sourceIndex=-1; return false; }
+                    if(state!=this || !dragging || activeDragList!=this) return false;
+                    sourceIndex=cards.indexOf(activeDragCard);
+                    if(sourceIndex<0) return false;
+                    source=order.get(sourceIndex);
+                    trashDrop=false; committedTrash=false;
+                    trashIcon.openFraction(0);
+                    height(trash,expanded);
+                    trash.setVisibility(View.VISIBLE);
                     cards.get(sourceIndex).setVisibility(View.GONE);
                     showSlot(sourceIndex);
                     return true;
                 case android.view.DragEvent.ACTION_DRAG_ENTERED:
                 case android.view.DragEvent.ACTION_DRAG_LOCATION:
-                    if (source==null) return false;
-                    showSlot(slotAt(event.getY()));
-                    edgeScroll(event.getY());
+                    if(source==null || activeDragList!=this) return false;
+                    showSlot(overTrash(event.getY())?-1:slotAt(event.getX(),event.getY()));
+                    edgeScroll(event.getX(),event.getY());
                     return true;
                 case android.view.DragEvent.ACTION_DRAG_EXITED:
-                    showSlot(-1); return true;
+                    edgeDirection=0;ui.removeCallbacks(edgeLoop);
+                    if(source!=null) showSlot(-1);
+                    return true;
                 case android.view.DragEvent.ACTION_DROP:
-                    if (source==null || !dragging || activeDragCard!=cards.get(sourceIndex)) return false;
-                    return moveOverviewUnit(source,slotAt(event.getY()));
+                    if(source==null || !dragging || activeDragList!=this) return false;
+                    if(overTrash(event.getY())) { trashDrop=true; return true; }
+                    return move(source,slotAt(event.getX(),event.getY()));
                 case android.view.DragEvent.ACTION_DRAG_ENDED:
-                    if (source==null) return false;
-                    if (animation!=null) animation.cancel();
-                    View card=cards.get(sourceIndex);
-                    card.setVisibility(View.VISIBLE);
-                    for(int i=0;i<slots.size();i++) { height(slots.get(i),baseGap(i)); slots.get(i).setBackground(null); }
-                    if (activeDragCard==card) {
-                        activeDragCard=null; dragging=false; touching=false;
-                        ui.post(()->{ if (!destroyed && !dragging && isAttachedToWindow()) MainActivity.this.draw(true); });
-                    }
-                    source=null; sourceIndex=-1; target=-1;
+                    edgeDirection=0;ui.removeCallbacks(edgeLoop);
+                    if(source==null) return false;
+                    if(trashDrop && event.getResult() && activeDragList==this && foreground) {
+                        showSlot(-1);
+                        droppedOnTrash(source);
+                    } else finish(true);
                     return true;
                 default: return true;
             }
         }
+        final void confirmTrash(T item, java.util.function.BooleanSupplier deletion) {
+            if(activeDragList!=this || !foreground || !isAttachedToWindow()) { finish(true);return; }
+            confirmation=dialogBuilder().setTitle(t("drag.remove_title"))
+                .setMessage(t("drag.remove_warning"))
+                .setNegativeButton(t("common.cancel"),null)
+                .setPositiveButton(t("unit.remove"),(dialog,which)->{
+                    if(activeDragList!=this || !foreground || !isAttachedToWindow()) return;
+                    if(deletion.getAsBoolean()) animateTrash();
+                }).create();
+            confirmation.setOnDismissListener(dialog->{
+                confirmation=null;
+                if(!committedTrash && !finishing) finish(true);
+            });
+            confirmation.show();
+        }
+        final void animateTrash() {
+            if(activeDragList!=this) { finish(true); return; }
+            committedTrash=true;
+            ImageView image=null;
+            if(ghost!=null) {
+                image=new ImageView(MainActivity.this);
+                image.setImageBitmap(ghost);
+                int width=dp(118);
+                int height=Math.max(dp(16),Math.min(expanded/2,Math.round(width*(float)ghost.getHeight()/ghost.getWidth())));
+                trash.addView(image,0,new FrameLayout.LayoutParams(width,height,Gravity.CENTER));
+                image.setTranslationY(-dp(18));
+                image.setAlpha(.85f);
+            }
+            final ImageView disappearing=image;
+            trashAnimation=android.animation.ValueAnimator.ofFloat(0,1);
+            trashAnimation.setDuration(360);
+            trashAnimation.addUpdateListener(a->{
+                float f=(Float)a.getAnimatedValue();
+                trashIcon.openFraction(f<.25f?f/.25f:f>.70f?(1f-f)/.30f:1f);
+                if(disappearing!=null) {
+                    float progress=Math.max(0,Math.min(1,(f-.2f)/.5f));
+                    disappearing.setTranslationY(-dp(18)+dp(26)*progress);
+                    disappearing.setScaleX(1f-.9f*progress);
+                    disappearing.setScaleY(1f-.9f*progress);
+                    disappearing.setAlpha(.85f*(1-progress));
+                }
+            });
+            trashAnimation.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animator) {
+                    if(finishing || activeDragList!=DragCards.this) return;
+                    if(foreground && interactionSounds!=null) interactionSounds.lid();
+                    finish(true);
+                }
+            });
+            trashAnimation.start();
+        }
+        final void abort() { finish(false); }
+        private void finish(boolean redraw) {
+            if(finishing) return;
+            finishing=true;
+            edgeDirection=0;ui.removeCallbacks(edgeLoop);
+            if(animation!=null) animation.cancel();
+            if(trashAnimation!=null) trashAnimation.cancel();
+            if(confirmation!=null) { AlertDialog dialog=confirmation; confirmation=null; dialog.dismiss(); }
+            if(sourceIndex>=0 && sourceIndex<cards.size() && !committedTrash) cards.get(sourceIndex).setVisibility(View.VISIBLE);
+            for(int i=0;i<slots.size();i++) { height(slots.get(i),baseGap(i));slots.get(i).setBackground(null); }
+            trash.setVisibility(View.GONE);height(trash,0);
+            while(trash.getChildCount()>1) trash.removeViewAt(0);
+            ghost=null;
+            if(activeDragList==this) {
+                activeDragList=null;activeDragCard=null;dragging=false;touching=false;
+                if(redraw) ui.post(()->{ if(!destroyed && !dragging && isAttachedToWindow()) MainActivity.this.draw(true); });
+            }
+            source=null;sourceIndex=-1;target=-1;trashDrop=false;committedTrash=false;finishing=false;
+        }
+    }
+
+    private final class OverviewCards extends DragCards<Unit> {
+        OverviewCards() {
+            super(new ArrayList<>(units.values()),true);
+            java.util.Map<Unit,View> views=new LinkedHashMap<>();
+            List<List<Unit>> groups=new ArrayList<>();
+            for(Unit unit:order) {
+                views.put(unit,overviewCard(unit));
+                groups.add(java.util.Collections.singletonList(unit));
+            }
+            build(views,groups);
+        }
+        @Override void attach(Unit unit,View card) {
+            View link=(View)card.getTag();
+            card.setTag(null);
+            View.OnLongClickListener start=ignored->startMove(unit,card);
+            card.setOnLongClickListener(start);
+            link.setOnLongClickListener(start);
+            link.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host,info);
+                    int index=order.indexOf(unit);
+                    if(index>0) info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(0x010f0001,t("unit.move_up")));
+                    if(index<order.size()-1) info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(0x010f0002,t("unit.move_down")));
+                }
+                @Override public boolean performAccessibilityAction(View host,int action,Bundle args) {
+                    int index=new ArrayList<>(units.values()).indexOf(unit);
+                    if(!dragging && index>=0 && (action==0x010f0001 || action==0x010f0002)) {
+                        int slot=action==0x010f0001?index-1:index+2;
+                        if(slot>=0 && slot<=units.size() && moveOverviewUnit(unit,slot)) { update();return true; }
+                    }
+                    return super.performAccessibilityAction(host,action,args);
+                }
+            });
+        }
+        @Override boolean move(Unit unit,int slot) { return moveOverviewUnit(unit,slot); }
+        @Override void droppedOnTrash(Unit unit) { confirmTrash(unit,()->removeUnitLocally(unit)); }
     }
 
     private View connectionBadge(Unit unit, boolean detail) {
@@ -2836,11 +3044,19 @@ public final class MainActivity extends Activity {
             .setMessage(t("unit.remove_confirm", unitName(unit)))
             .setNegativeButton(t("common.cancel"), null)
             .setPositiveButton(t("unit.remove"), (dialog, which) -> {
-                unit.client.cancel();
-                units.remove(unit.id);
-                store.remove(unit.id);
-                navigate(OVERVIEW);
+                if (removeUnitLocally(unit)) navigate(OVERVIEW);
             }).show();
+    }
+
+    private boolean removeUnitLocally(Unit unit) {
+        if (units.get(unit.id)!=unit) return false;
+        unit.client.cancel();
+        clearPending(unit);
+        unit.sensorReadGeneration++;
+        units.remove(unit.id);
+        store.remove(unit.id);
+        if (unit.id.equals(page)) { page=OVERVIEW; showDirections=false; }
+        return true;
     }
 
     private Unit matchingUnit(Unit current, String address, AirconStore.Connection connection) {
