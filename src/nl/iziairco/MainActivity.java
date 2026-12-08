@@ -1898,6 +1898,13 @@ public final class MainActivity extends Activity {
         abstract void attach(T item,View card);
         abstract boolean move(T item,int slot);
         abstract void droppedOnTrash(T item);
+        boolean keepDragSpace() { return false; }
+        int initialDropSlot() { return sourceIndex; }
+        boolean stationaryDrop(T item) { return move(item,sourceIndex); }
+        int dropSlotAt(float x,float y) { return slotAt(x,y); }
+        void clearSpecialPreview() {}
+        final T draggedItem() { return source; }
+        final int dragHeight() { return expanded; }
 
         private ScrollView viewport() { return overview && wideLayout ? overviewScroll : scroll; }
         private int baseGap(int i) { return i==0?0:dp(overview?9:7); }
@@ -1929,12 +1936,12 @@ public final class MainActivity extends Activity {
             if(!started) { activeDragCard=null; activeDragList=null; dragging=false; ghost=null; }
             return started;
         }
-        private android.graphics.Rect bounds(View view) {
+        final android.graphics.Rect bounds(View view) {
             android.graphics.Rect rect=new android.graphics.Rect(0,0,view.getWidth(),view.getHeight());
             offsetDescendantRectToMyCoords(view,rect);
             return rect;
         }
-        private int slotAt(float x,float y) {
+        int slotAt(float x,float y) {
             // Single-column overview keeps the accepted RC2 midpoint rule.
             for(List<Integer> group:rows) {
                 if(group.size()==1) {
@@ -1963,12 +1970,12 @@ public final class MainActivity extends Activity {
             }
             return cards.size();
         }
-        private void height(View view,int height) {
+        final void height(View view,int height) {
             android.view.ViewGroup.LayoutParams lp=view.getLayoutParams();
             if(lp.height!=height) { lp.height=height; view.setLayoutParams(lp); }
         }
         private int destination(int slot) { return slot>sourceIndex?slot-1:slot; }
-        private void showSlot(int next) {
+        void showSlot(int next) {
             if(target==next) return;
             if(target>=0 && next>=0 && destination(target)!=destination(next) && interactionSounds!=null)
                 interactionSounds.slide();
@@ -2026,14 +2033,14 @@ public final class MainActivity extends Activity {
                     trashIcon.openFraction(0);
                     height(trash,expanded);
                     trash.setVisibility(View.VISIBLE);
-                    cards.get(sourceIndex).setVisibility(View.GONE);
-                    showSlot(sourceIndex);
+                    cards.get(sourceIndex).setVisibility(keepDragSpace()?View.INVISIBLE:View.GONE);
+                    showSlot(initialDropSlot());
                     return true;
                 case android.view.DragEvent.ACTION_DRAG_ENTERED:
                 case android.view.DragEvent.ACTION_DRAG_LOCATION:
                     if(source==null || activeDragList!=this) return false;
                     noteLocation(event.getX(),event.getY());
-                    showSlot(!moved?sourceIndex:trashTarget(event.getY())?-1:slotAt(event.getX(),event.getY()));
+                    showSlot(!moved?initialDropSlot():trashTarget(event.getY())?-1:slotAt(event.getX(),event.getY()));
                     if(moved) edgeScroll(event.getX(),event.getY());
                     return true;
                 case android.view.DragEvent.ACTION_DRAG_EXITED:
@@ -2043,9 +2050,9 @@ public final class MainActivity extends Activity {
                 case android.view.DragEvent.ACTION_DROP:
                     if(source==null || !dragging || activeDragList!=this) return false;
                     noteLocation(event.getX(),event.getY());
-                    if(!moved) return move(source,sourceIndex);
+                    if(!moved) return stationaryDrop(source);
                     if(trashTarget(event.getY())) { trashDrop=true; return true; }
-                    return move(source,slotAt(event.getX(),event.getY()));
+                    return move(source,dropSlotAt(event.getX(),event.getY()));
                 case android.view.DragEvent.ACTION_DRAG_ENDED:
                     edgeDirection=0;ui.removeCallbacks(edgeLoop);
                     if(source==null) return false;
@@ -2118,6 +2125,7 @@ public final class MainActivity extends Activity {
             if(trashAnimation!=null) trashAnimation.cancel();
             if(confirmation!=null) { AlertDialog dialog=confirmation; confirmation=null; dialog.dismiss(); }
             if(sourceIndex>=0 && sourceIndex<cards.size() && !committedTrash) cards.get(sourceIndex).setVisibility(View.VISIBLE);
+            clearSpecialPreview();
             for(int i=0;i<slots.size();i++) { height(slots.get(i),baseGap(i));slots.get(i).setBackground(null); }
             trash.setVisibility(View.GONE);height(trash,0);
             while(trash.getChildCount()>1) trash.removeViewAt(0);
@@ -2223,11 +2231,51 @@ public final class MainActivity extends Activity {
         return groups;
     }
 
+    private TabletDetailLayout tabletLayout(Unit unit,DetailPanelOrder state) {
+        String saved=store.get(unit.id,"detail.tablet");
+        TabletDetailLayout layout=new TabletDetailLayout(saved,state);
+        // Persist the initial migration once so future phone reordering cannot reshape the tablet.
+        if(!layout.save().equals(saved)) prefs.edit().putString(AirconStore.key(unit.id,"detail.tablet"),layout.save()).commit();
+        return layout;
+    }
+
+    private boolean saveTabletLayout(Unit unit,TabletDetailLayout layout) {
+        if(units.get(unit.id)!=unit) return false;
+        if(!prefs.edit().putString(AirconStore.key(unit.id,"detail.tablet"),layout.save()).commit()) {
+            Toast.makeText(this,t("unit.order_failed"),Toast.LENGTH_LONG).show();
+            return false;
+        }
+        return true;
+    }
+
     private final class DetailCards extends DragCards<String> {
         final Unit unit;
-        DetailCards(Unit unit,DetailPanelOrder state,java.util.Map<String,View> panels) {
-            super(state.visible(),false);
+        final TabletDetailLayout tablet;
+        final List<String> tabletVisible;
+        final List<GridRow> gridRows=new ArrayList<>();
+        final List<GridDrop> gridDrops=new ArrayList<>();
+        int endGap,tabletTarget=-1;
+
+        private final class GridDrop {
+            final TabletDetailLayout.Target target;
+            final FrameLayout view;
+            GridDrop(TabletDetailLayout.Target target,FrameLayout view) { this.target=target;this.view=view; }
+        }
+        private final class GridRow {
+            final TabletDetailLayout.Row row;
+            final FrameLayout gap;
+            final View line;
+            final int gapIndex,cellIndex;
+            GridRow(TabletDetailLayout.Row row,FrameLayout gap,View line,int gapIndex,int cellIndex) {
+                this.row=row;this.gap=gap;this.line=line;this.gapIndex=gapIndex;this.cellIndex=cellIndex;
+            }
+        }
+
+        DetailCards(Unit unit,DetailPanelOrder state,java.util.Map<String,View> panels,TabletDetailLayout tablet) {
+            super(tablet==null?state.visible():tablet.visibleOrder(state.visible()),false);
             this.unit=unit;
+            this.tablet=tablet;
+            this.tabletVisible=state.visible();
             java.util.Map<String,View> views=new LinkedHashMap<>();
             for(String id:order) {
                 FrameLayout wrapper=new FrameLayout(MainActivity.this);
@@ -2236,7 +2284,120 @@ public final class MainActivity extends Activity {
                 wrapper.addView(panels.get(id),new FrameLayout.LayoutParams(-1,-2));
                 views.put(id,wrapper);
             }
-            build(views,detailGroups(order));
+            if(tablet==null) build(views,detailGroups(order)); else buildGrid(views);
+        }
+
+        private int addGridGap(int row,FrameLayout gap) {
+            gap.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(gap,new LinearLayout.LayoutParams(-1,dp(7)));
+            int index=gridDrops.size();
+            gridDrops.add(new GridDrop(new TabletDetailLayout.Target(row,0,true),gap));
+            gridDrops.add(new GridDrop(new TabletDetailLayout.Target(row,1,true),gap));
+            return index;
+        }
+
+        private FrameLayout gridCell(String id,TabletDetailLayout.Kind type,java.util.Map<String,View> views) {
+            FrameLayout cell=new FrameLayout(MainActivity.this);
+            cell.setClipChildren(false);cell.setClipToPadding(false);
+            if(type!=TabletDetailLayout.Kind.FULL) cell.setMinimumHeight(dp(type==TabletDetailLayout.Kind.TALL?110:44));
+            if(id!=null) {
+                View card=views.get(id);
+                if(card==null || !order.get(cards.size()).equals(id)) throw new IllegalStateException("tablet order mismatch");
+                cell.addView(card,new FrameLayout.LayoutParams(-1,-2));
+                cards.add(card);attach(id,card);
+            } else cell.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            return cell;
+        }
+
+        private void buildGrid(java.util.Map<String,View> views) {
+            for(TabletDetailLayout.Row item:tablet.visibleRows(tabletVisible)) {
+                FrameLayout gap=new FrameLayout(MainActivity.this);
+                int gapIndex=addGridGap(item.index,gap);
+                View line;
+                int cellIndex=-1;
+                if(item.kind==TabletDetailLayout.Kind.FULL) {
+                    line=gridCell(item.left,item.kind,views);
+                } else {
+                    LinearLayout pair=row();
+                    pair.setGravity(Gravity.TOP);pair.setClipChildren(false);pair.setClipToPadding(false);
+                    FrameLayout left=gridCell(item.left,item.kind,views),right=gridCell(item.right,item.kind,views);
+                    weight(pair,left);add(pair,new View(MainActivity.this),7,1);weight(pair,right);
+                    cellIndex=gridDrops.size();
+                    gridDrops.add(new GridDrop(new TabletDetailLayout.Target(item.index,0,false),left));
+                    gridDrops.add(new GridDrop(new TabletDetailLayout.Target(item.index,1,false),right));
+                    line=pair;
+                }
+                addView(line,new LinearLayout.LayoutParams(-1,-2));
+                gridRows.add(new GridRow(item,gap,line,gapIndex,cellIndex));
+            }
+            endGap=addGridGap(tablet.rowCount(),new FrameLayout(MainActivity.this));
+        }
+
+        @Override boolean keepDragSpace() { return tablet!=null; }
+        @Override int initialDropSlot() { return tablet==null?super.initialDropSlot():-1; }
+        @Override boolean stationaryDrop(String id) { return tablet==null?super.stationaryDrop(id):true; }
+        @Override int dropSlotAt(float x,float y) { return tablet==null?super.dropSlotAt(x,y):tabletTarget; }
+        @Override void clearSpecialPreview() { if(tablet!=null) showSlot(-1); }
+
+        private int columnAt(String id,float x) {
+            return TabletDetailLayout.kind(id)==TabletDetailLayout.Kind.FULL?0:x<getWidth()/2f?0:1;
+        }
+        @Override int slotAt(float x,float y) {
+            if(tablet==null) return super.slotAt(x,y);
+            String id=draggedItem();
+            if(id==null) return -1;
+            int column=columnAt(id,x);
+            for(int k=0;k<gridRows.size();k++) {
+                GridRow item=gridRows.get(k);
+                android.graphics.Rect gap=bounds(item.gap),line=bounds(item.line);
+                if(y<=gap.bottom) return item.gapIndex+column;
+                if(y<line.bottom) {
+                    int margin=Math.min(dp(12),line.height()/4);
+                    if(item.cellIndex>=0 && TabletDetailLayout.kind(id)==item.row.kind
+                            && y>=line.top+margin && y<=line.bottom-margin) {
+                        int target=item.cellIndex+column;
+                        if(tablet.accepts(id,gridDrops.get(target).target,tabletVisible)) return target;
+                    }
+                    int after=k+1<gridRows.size()?gridRows.get(k+1).gapIndex:endGap;
+                    return (y<line.exactCenterY()?item.gapIndex:after)+column;
+                }
+            }
+            return endGap+column;
+        }
+        @Override void showSlot(int next) {
+            if(tablet==null) { super.showSlot(next);return; }
+            String id=draggedItem();
+            if(next>=0 && (next>=gridDrops.size() || !tablet.accepts(id,gridDrops.get(next).target,tabletVisible))) next=-1;
+            if(next==tabletTarget) return;
+            if(tabletTarget>=0) {
+                GridDrop old=gridDrops.get(tabletTarget);
+                if(old.target.insert) { old.view.removeAllViews();height(old.view,dp(7)); }
+                else old.view.setForeground(null);
+                if(next>=0 && interactionSounds!=null) interactionSounds.slide();
+            }
+            tabletTarget=next;
+            if(next<0) return;
+            GridDrop drop=gridDrops.get(next);
+            if(drop.target.insert) {
+                View preview=new View(MainActivity.this);
+                preview.setBackground(shape(0x28688CC8,12,BLUE));
+                preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                boolean full=TabletDetailLayout.kind(id)==TabletDetailLayout.Kind.FULL;
+                int width=full?-1:Math.max(1,(getWidth()-dp(7))/2);
+                FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(width,-1,
+                    drop.target.column==0?Gravity.LEFT:Gravity.RIGHT);
+                params.topMargin=dp(3);params.bottomMargin=dp(3);
+                drop.view.addView(preview,params);
+                height(drop.view,Math.max(dp(44),dragHeight())+dp(6));
+            } else drop.view.setForeground(shape(0x30688CC8,12,BLUE));
+        }
+
+        private boolean moveAccessible(String id,int direction) {
+            DetailPanelOrder state=panelOrder(unit);
+            TabletDetailLayout current=tabletLayout(unit,state);
+            if(!state.visible().equals(tabletVisible) || !current.save().equals(tablet.save())) return false;
+            TabletDetailLayout.Target target=current.accessibleTarget(id,direction,state.visible());
+            return target!=null && current.move(id,target,state.visible()) && saveTabletLayout(unit,current);
         }
         private void bindDrag(View view,View.OnLongClickListener start) {
             if(view.isEnabled() && view.isClickable() && !view.isLongClickable()) view.setOnLongClickListener(start);
@@ -2260,10 +2421,12 @@ public final class MainActivity extends Activity {
                 @Override public boolean performAccessibilityAction(View host,int action,Bundle args) {
                     if(!dragging && units.get(unit.id)==unit) {
                         DetailPanelOrder state=panelOrder(unit);
-                        int index=state.visible().indexOf(id);
+                        int index=order.indexOf(id);
                         if(index>=0 && (action==0x010f0001 || action==0x010f0002)) {
                             int slot=action==0x010f0001?index-1:index+2;
-                            if(slot>=0 && slot<=state.visible().size() && move(id,slot)) { update();return true; }
+                            boolean changed=tablet!=null?moveAccessible(id,action==0x010f0001?-1:1)
+                                :slot>=0 && slot<=state.visible().size() && move(id,slot);
+                            if(changed) { update();return true; }
                         } else if(action==0x010f0003 && state.hide(id) && savePanelOrder(unit,state)) {
                             if(interactionSounds!=null) interactionSounds.lid();
                             update();return true;
@@ -2273,10 +2436,19 @@ public final class MainActivity extends Activity {
                 }
             });
         }
+
         @Override boolean move(String id,int slot) {
             DetailPanelOrder state=panelOrder(unit);
-            if(!state.visible().equals(order)) return false;
-            return !state.move(id,slot)||savePanelOrder(unit,state);
+            if(tablet==null) {
+                if(!state.visible().equals(order)) return false;
+                return !state.move(id,slot)||savePanelOrder(unit,state);
+            }
+            if(slot<0 || slot>=gridDrops.size() || !state.visible().equals(tabletVisible)) return false;
+            TabletDetailLayout current=tabletLayout(unit,state);
+            if(!current.save().equals(tablet.save())) return false;
+            TabletDetailLayout.Target target=gridDrops.get(slot).target;
+            if(!current.accepts(id,target,state.visible())) return false;
+            return !current.move(id,target,state.visible()) || saveTabletLayout(unit,current);
         }
         @Override void droppedOnTrash(String id) {
             DetailPanelOrder state=panelOrder(unit);
@@ -2534,7 +2706,7 @@ public final class MainActivity extends Activity {
         int number=new ArrayList<>(units.keySet()).indexOf(unit.id)+1;
         panels.put("log",menuCardView("file",t("log.download"),null,()->{ if (!exporting) exportLog(unit,number); }));
         DetailPanelOrder state=panelOrder(unit);
-        add(content,new DetailCards(unit,state,panels),-1,-2);
+        add(content,new DetailCards(unit,state,panels,detailColumns()?tabletLayout(unit,state):null),-1,-2);
         if(!state.hidden().isEmpty()) menuCard(content,"plus",t("panel.add"),null,()->chooseHiddenPanel(unit));
         if(unit.commandError!=null) menuCard(content,"info",t("unit.details"),unit.commandError,()->showCommandError(unit));
     }
