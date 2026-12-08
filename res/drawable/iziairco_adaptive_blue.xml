@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M0,0 H108 V108 H0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="54" android:startY="16"
+                android:endX="54" android:endY="94"
+                android:startColor="#FF119BF4" android:centerColor="#FF0875E5" android:endColor="#FF0054D8"/>
+        </aapt:attr>
+    </path>
+    <!-- Extend the original blue gloss beyond every supported launcher mask. -->
+    <path android:pathData="M0,0 H108 V43 C91,52 75,58 54,58 C33,58 17,52 0,43 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="54" android:startY="0"
+                android:endX="54" android:endY="58" android:startColor="#2CFFFFFF"
+                android:endColor="#10FFFFFF"/>
+        </aapt:attr>
+    </path>
+</vector>
