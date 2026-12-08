@@ -14,10 +14,22 @@ import java.nio.ByteBuffer;
 final class LanScope {
     final Network network;
     private final LinkProperties links;
+    private final Network vpnNetwork;
+    private final LinkProperties vpnLinks;
 
-    private LanScope(Network network, LinkProperties links) {
+    private LanScope(Network network, LinkProperties links) { this(network,links,null,null); }
+    private LanScope(Network network, LinkProperties links, Network vpnNetwork, LinkProperties vpnLinks) {
         this.network = network;
         this.links = links;
+        this.vpnNetwork=vpnNetwork;
+        this.vpnLinks=vpnLinks;
+    }
+
+    boolean vpnExcludedRoute() { return vpnNetwork!=null; }
+    java.net.HttpURLConnection open(java.net.URL url) throws java.io.IOException {
+        // For an explicitly excluded VPN destination only, use ordinary OS routing, not a bypass binding.
+        return (java.net.HttpURLConnection)(vpnNetwork!=null
+            ? url.openConnection(java.net.Proxy.NO_PROXY) : network.openConnection(url,java.net.Proxy.NO_PROXY));
     }
 
     static boolean permitted(Context context) {
@@ -33,7 +45,14 @@ final class LanScope {
             Network active = manager.getActiveNetwork();
             if (active == null) return null;
             NetworkCapabilities defaultCaps = manager.getNetworkCapabilities(active);
-            if (defaultCaps == null || defaultCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return null;
+            if (defaultCaps == null) return null;
+            if (defaultCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                if(android.os.Build.VERSION.SDK_INT<33) return null;
+                LinkProperties vpn=manager.getLinkProperties(active);
+                if(vpn==null || vpn.getRoutes().stream().noneMatch(route->route.getType()==android.net.RouteInfo.RTN_THROW)) return null;
+                LanScope local=oneLocalNetwork(manager,active);
+                return local==null?null:new LanScope(local.network,local.links,active,vpn);
+            }
             LanScope preferred = local(manager, active, defaultCaps);
             if (preferred != null || !defaultCaps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))
                 return preferred;
@@ -71,6 +90,8 @@ final class LanScope {
     static boolean same(LanScope first, LanScope second) {
         return first == second || first != null && second != null
             && first.network.equals(second.network)
+            && java.util.Objects.equals(first.vpnNetwork,second.vpnNetwork)
+            && (first.vpnLinks==null || first.vpnLinks.getRoutes().equals(second.vpnLinks.getRoutes()))
             && first.links.getLinkAddresses().equals(second.links.getLinkAddresses())
             && first.links.getRoutes().equals(second.links.getRoutes());
     }
@@ -93,6 +114,7 @@ final class LanScope {
         if (!LocalAircon.isPrivateAddress(host)) return false;
         try {
             InetAddress address = InetAddress.getByName(host);
+            if(vpnNetwork!=null && !explicitlyExcluded(address)) return false;
             for (LinkAddress local : links.getLinkAddresses()) {
                 if (local.getAddress() instanceof Inet4Address && local.getPrefixLength() >= 16
                         && !local.getAddress().equals(address)
@@ -100,6 +122,20 @@ final class LanScope {
             }
         } catch (java.net.UnknownHostException ignored) {}
         return false;
+    }
+
+    private boolean explicitlyExcluded(InetAddress address) {
+        if(android.os.Build.VERSION.SDK_INT<33 || vpnLinks==null) return false;
+        int prefix=-1; boolean excluded=false;
+        for(android.net.RouteInfo route:vpnLinks.getRoutes()) {
+            if(!route.matches(address)) continue;
+            int bits=route.getDestination().getPrefixLength();
+            boolean isExcluded=route.getType()==android.net.RouteInfo.RTN_THROW;
+            if(bits>prefix) { prefix=bits; excluded=isExcluded; }
+            else if(bits==prefix && !isExcluded) excluded=false;
+        }
+        // Never assume a default route or an absent route is an intentional local exclusion.
+        return prefix>0 && excluded;
     }
 
     private static boolean sameSubnet(LinkAddress local, InetAddress address) {

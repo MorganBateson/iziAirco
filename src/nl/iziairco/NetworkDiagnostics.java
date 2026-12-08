@@ -24,6 +24,11 @@ final class NetworkDiagnostics {
         put(details, "wifiStatePermission", wifiState ? "AVAILABLE" : "DENIED");
         put(details, "lanPermission", LanScope.permitted(context) ? "AVAILABLE" : "DENIED");
         put(details, "networkType", "UNKNOWN");
+        put(details, "vpnStatus", "UNKNOWN");
+        put(details, "wifiStatus", "UNKNOWN");
+        put(details, "defaultTransports", "UNKNOWN");
+        put(details, "lanRouteStatus", "UNKNOWN");
+        put(details, "unitKind", LocalAircon.DEMO.equals(address)?"DEMO":address==null?"GENERAL":"PHYSICAL");
         put(details, "internetStatus", internetStatus(context));
         put(details, "wifiMetricsStatus", "UNAVAILABLE");
         put(details, "wfRacSignalStatus", "UNAVAILABLE");
@@ -34,6 +39,12 @@ final class NetworkDiagnostics {
             NetworkCapabilities activeCaps = active == null ? null : manager.getNetworkCapabilities(active);
             NetworkCapabilities localCaps = lan == null ? null : manager.getNetworkCapabilities(lan.network);
             put(details, "networkType", networkType(activeCaps));
+            put(details, "vpnStatus", activeCaps==null?(active==null?"INACTIVE":"UNKNOWN"):
+                activeCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)?"ACTIVE":"INACTIVE");
+            put(details, "wifiStatus", wifiStatus(manager,activeCaps));
+            put(details, "defaultTransports", transports(activeCaps));
+            boolean route=lan!=null && (address==null || lan.contains(address));
+            put(details, "lanRouteStatus",route?(lan.vpnExcludedRoute()?"VPN_EXCLUSION":"AVAILABLE"):"UNAVAILABLE");
             put(details, "localNetworkType", networkType(localCaps));
             put(details, "lanRouteAvailable", lan != null && (address == null || lan.contains(address)));
             NetworkCapabilities measured = lan == null ? activeCaps : localCaps;
@@ -70,6 +81,28 @@ final class NetworkDiagnostics {
                     && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 ? "VALIDATED" : "UNAVAILABLE";
         } catch (RuntimeException unavailable) { return "UNKNOWN"; }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static String wifiStatus(ConnectivityManager manager, NetworkCapabilities active) {
+        if(active!=null && active.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return "AVAILABLE";
+        boolean unknown=false;
+        for(Network network:manager.getAllNetworks()) {
+            NetworkCapabilities caps=manager.getNetworkCapabilities(network);
+            if(caps==null) unknown=true;
+            else if(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return "AVAILABLE";
+        }
+        return unknown?"UNKNOWN":"UNAVAILABLE";
+    }
+
+    private static String transports(NetworkCapabilities caps) {
+        if(caps==null) return "UNKNOWN";
+        java.util.StringJoiner result=new java.util.StringJoiner("+");
+        if(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) result.add("WIFI");
+        if(caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) result.add("ETHERNET");
+        if(caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) result.add("CELLULAR");
+        if(caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) result.add("VPN");
+        return result.length()==0?"OTHER":result.toString();
     }
 
     private static void addWifi(JSONObject details, WifiInfo info) {

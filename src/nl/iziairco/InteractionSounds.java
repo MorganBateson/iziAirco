@@ -31,11 +31,11 @@ final class InteractionSounds {
         long now = SystemClock.elapsedRealtime();
         if (now - lastSlide < 140L) return;
         lastSlide = now;
-        play(slide,.30f);
+        play(slide,.60f);
     }
 
-    void lid() { play(lid,.42f); }
-    void restore() { play(restore,.35f); }
+    void lid() { play(lid,.84f); }
+    void restore() { play(restore,.70f); }
 
     private void play(int sample, float volume) {
         if (closed || !ready.contains(sample)) return;
