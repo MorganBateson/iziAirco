@@ -288,6 +288,7 @@
     "rc3.unknown": "Unknown",
     "rc3.stale": "Last reading",
     "rc3.mobile": "You are currently using mobile data. Connect to your home Wi-Fi network to control your air conditioners.",
+    "rc4.cooldown": "Module busy · retry in %1$d s",
     "rc4.vpn_lan": "A VPN is active. The local route to your air conditioner is not available. Check the VPN's local network access settings.",
     "rc4.wifi_lan": "Wi-Fi is connected, but the air conditioner is not reachable on the available local route.",
     "rc4.lan_unknown": "Local network access could not be established. Check your network connection.",

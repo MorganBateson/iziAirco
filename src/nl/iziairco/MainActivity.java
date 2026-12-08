@@ -155,11 +155,17 @@ public final class MainActivity extends Activity {
             if(pairing) startDiscovery();
             long now = android.os.SystemClock.elapsedRealtime();
             for (Unit unit : units.values()) {
-                // A just-verified or recently operated module already has a fresh status.
-                if (unit.lastStatusAt == 0 || now - unit.lastStatusAt >= 10000) refresh(unit);
-                if (OVERVIEW.equals(page)) updateUnit(unit);
+                // The selected affected HTTPS module stays fresher; other devices poll less often.
+                // A per-installation jitter reduces synchronized requests without coordinating across phones.
+                long interval=pollInterval(unit);
+                if(now>=unit.nextPollAt) {
+                    unit.nextPollAt=PollPolicy.deadline(now,interval);
+                    if(unit.lastStatusAt==0 || now-unit.lastStatusAt>=interval) refresh(unit);
+                    else unit.nextPollAt=PollPolicy.deadline(unit.lastStatusAt,interval);
+                }
+                if(unit.client.throttled() && (wideLayout || OVERVIEW.equals(page) || unit.id.equals(page))) updateUnit(unit);
             }
-            if(foreground) ui.postDelayed(this, 15000);
+            if(foreground) ui.postDelayed(this,5000L);
         }
     };
 
@@ -190,7 +196,7 @@ public final class MainActivity extends Activity {
         boolean quietStatusStale;
         long quietObservedAt;
         String airflowProfile;
-        long lastStatusAt, externalUntil, retryAfter, lastOwnCommand, externalNoticeUntil;
+        long lastStatusAt, nextPollAt, externalUntil, retryAfter, lastOwnCommand, externalNoticeUntil;
         Integer lastFault;
         TextView externalNotice;
         boolean transientLoss;
@@ -360,6 +366,7 @@ public final class MainActivity extends Activity {
             unit.busy=unit.writing=unit.recovering=unit.verifyingCommand=false;
             unit.routeConfirmed=false;
             unit.lastStatusAt=0;
+            unit.nextPollAt=0;
         }
         appUpdates.pause();
         ui.removeCallbacks(poll);
@@ -413,6 +420,7 @@ public final class MainActivity extends Activity {
         unit.usage.breakObservation();
         unit.frame = null;
         unit.lastStatusAt = 0;
+        unit.nextPollAt=0;
         unit.busy = false;
         unit.recovering = false;
         unit.reachabilityFailures = unit.recoveryAttempts = 0;
@@ -525,6 +533,11 @@ public final class MainActivity extends Activity {
         add(content, banner, -1, -2);
         // Keep one inline status on the screen. No toast or per-unit error dialog.
         gap(content, 10);
+    }
+
+    private long pollInterval(Unit unit) {
+        boolean sensitive=unit.client.profile().startsWith("WF-RAC-HTTPS · wifi 33 · MCU 222");
+        return PollPolicy.interval(sensitive,unit.id.equals(page),operator,unit.id);
     }
 
     private void refresh(Unit unit) {
@@ -731,6 +744,7 @@ public final class MainActivity extends Activity {
     private void submit(Unit unit, CommandBuffer.Batch batch) {
         if (!communicationAllowed() || !routeAllows(unit)) return;
         LocalAircon client = unit.client;
+        client.requestOrigin(batch==null?"STATUS_REFRESH":"USER_COMMAND");
         LanScope before = localRoute;
         long generation = routeGeneration;
         if (!LocalAircon.DEMO.equals(unit.address)) {
@@ -831,9 +845,17 @@ public final class MainActivity extends Activity {
                         unit.lastEntrust = result.entrust;
                     }
                     unit.lastStatusAt = android.os.SystemClock.elapsedRealtime();
+                    unit.nextPollAt=PollPolicy.deadline(unit.lastStatusAt,pollInterval(unit));
                     if (batch != null && problem == null && batch.settings.containsKey(AirconFrame.Field.HORIZONTAL)) {
                         unit.horizontal = batch.settings.get(AirconFrame.Field.HORIZONTAL);
                     }
+                }
+                if(problem instanceof LocalAircon.RateLimited) {
+                    unit.nextPollAt=PollPolicy.deadline(android.os.SystemClock.elapsedRealtime(),
+                        PollPolicy.afterLimit(client.cooldownRemaining(),operator,unit.id));
+                    clearPending(unit);
+                    unit.routeConfirmed=false;
+                    unit.error=t("unit.rate_limited");
                 }
                 if (differentDevice) {
                     unit.routeConfirmed = false;
@@ -2405,7 +2427,7 @@ public final class MainActivity extends Activity {
         }
         if (unit.commands.isPending() || unit.writing) addProgress(content,pendingLabel(unit));
         if (routeAllows(unit) && !online(unit) && unit.error != null) {
-            add(content,label(unit.error,13,false,BLUE_LINK),-1,-2);
+            add(content,label(unit.client.throttled()?t("rc4.cooldown",1+(unit.client.cooldownRemaining()-1)/1000):unit.error,13,false,BLUE_LINK),-1,-2);
             TextView retry=button(t("unit.retry"),14,BLUE_CARD,BLUE_LINK);
             retry.setEnabled(!unit.client.throttled());
             retry.setOnClickListener(v->refresh(unit));
@@ -3673,7 +3695,7 @@ public final class MainActivity extends Activity {
     private long externalRemaining(Unit unit) {
         return Math.max(unit.client.foreignLockRemaining(), Math.max(0, unit.externalUntil - android.os.SystemClock.elapsedRealtime()));
     }
-    private boolean available(Unit unit) { return online(unit) && unit.frame.verifiedStatus && !unit.recovering && !unit.testing && externalRemaining(unit) == 0; }
+    private boolean available(Unit unit) { return online(unit) && unit.frame.verifiedStatus && !unit.recovering && !unit.testing && !unit.client.throttled() && externalRemaining(unit) == 0; }
     private boolean online(Unit unit) {
         return unit.frame != null && unit.error == null && routeAllows(unit)
             && (LocalAircon.DEMO.equals(unit.address) || unit.routeConfirmed);
@@ -3696,6 +3718,7 @@ public final class MainActivity extends Activity {
     }
     private String connectionLabel(Unit unit) {
         if (!routeAllows(unit)) return t(unit.frame != null ? "unit.stale" : "common.offline");
+        if(unit.client.throttled()) return t("rc4.cooldown",1+(unit.client.cooldownRemaining()-1)/1000);
         if (!unit.routeConfirmed && unit.frame != null) return t("unit.stale");
         if (unit.transientLoss) return t("info.reconnecting");
         if (unit.recovering) return t("unit.recovering");

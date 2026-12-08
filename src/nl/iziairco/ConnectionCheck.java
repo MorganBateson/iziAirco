@@ -65,6 +65,7 @@ final class ConnectionCheck {
 
     private Verified verify(AirconStore.Connection reference) throws Exception {
         LocalAircon client = new LocalAircon(address, operator, reference, diagnostics);
+        client.requestOrigin(recovery?"RECOVERY":"PAIRING");
         if (recovery) {
             client.recoveryNetwork(network);
             client.lanNetwork(null,()->!cancelled && permitted.getAsBoolean());

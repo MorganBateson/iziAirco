@@ -80,6 +80,8 @@ final class LocalAircon {
     private volatile ConnectionFactory lanNetwork;
     private volatile java.util.function.BooleanSupplier routeAllowed = () -> true;
     private volatile String profile = "";
+    private volatile String requestOrigin="UNKNOWN";
+    void requestOrigin(String value) { requestOrigin=value; }
     private volatile String capabilityProfile = "";
 
     LocalAircon(String address, String operator, AirconStore.Connection expected, Diagnostics diagnostics) {
@@ -799,6 +801,7 @@ final class LocalAircon {
         Diagnostics.put(event, "requestId", requestId);
         Diagnostics.put(event, "commandId", commandId);
         Diagnostics.put(event, "method", method);
+        Diagnostics.put(event, "requestOrigin", requestOrigin);
         Diagnostics.put(event, "protocol", useV2 ? 2 : 1);
         Diagnostics.put(event, "transport", scheme.toUpperCase(Locale.ROOT));
         if (status >= 0) Diagnostics.put(event, "httpStatus", status);
