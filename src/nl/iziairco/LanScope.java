@@ -126,16 +126,12 @@ final class LanScope {
 
     private boolean explicitlyExcluded(InetAddress address) {
         if(android.os.Build.VERSION.SDK_INT<33 || vpnLinks==null) return false;
-        int prefix=-1; boolean excluded=false;
+        VpnRoutePolicy decision=new VpnRoutePolicy();
         for(android.net.RouteInfo route:vpnLinks.getRoutes()) {
-            if(!route.matches(address)) continue;
-            int bits=route.getDestination().getPrefixLength();
-            boolean isExcluded=route.getType()==android.net.RouteInfo.RTN_THROW;
-            if(bits>prefix) { prefix=bits; excluded=isExcluded; }
-            else if(bits==prefix && !isExcluded) excluded=false;
+            if(route.matches(address)) decision.consider(route.getDestination().getPrefixLength(),
+                route.getType()==android.net.RouteInfo.RTN_THROW);
         }
-        // Never assume a default route or an absent route is an intentional local exclusion.
-        return prefix>0 && excluded;
+        return decision.excluded();
     }
 
     private static boolean sameSubnet(LinkAddress local, InetAddress address) {

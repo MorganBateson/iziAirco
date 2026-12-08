@@ -44,7 +44,9 @@ final class NetworkDiagnostics {
             put(details, "wifiStatus", wifiStatus(manager,activeCaps));
             put(details, "defaultTransports", transports(activeCaps));
             boolean route=lan!=null && (address==null || lan.contains(address));
-            put(details, "lanRouteStatus",route?(lan.vpnExcludedRoute()?"VPN_EXCLUSION":"AVAILABLE"):"UNAVAILABLE");
+            put(details, "lanRouteStatus",LocalAircon.DEMO.equals(address)?"NOT_APPLICABLE":
+                active!=null && activeCaps==null?"UNKNOWN":route?
+                (lan.vpnExcludedRoute()?(address==null?"VPN_EXCLUSION_CANDIDATE":"VPN_EXCLUSION"):"AVAILABLE"):"UNAVAILABLE");
             put(details, "localNetworkType", networkType(localCaps));
             put(details, "lanRouteAvailable", lan != null && (address == null || lan.contains(address)));
             NetworkCapabilities measured = lan == null ? activeCaps : localCaps;
@@ -92,7 +94,7 @@ final class NetworkDiagnostics {
             if(caps==null) unknown=true;
             else if(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return "AVAILABLE";
         }
-        return unknown?"UNKNOWN":"UNAVAILABLE";
+        return unknown || (active!=null && active.hasTransport(NetworkCapabilities.TRANSPORT_VPN))?"UNKNOWN":"UNAVAILABLE";
     }
 
     private static String transports(NetworkCapabilities caps) {

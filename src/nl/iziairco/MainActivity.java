@@ -196,7 +196,7 @@ public final class MainActivity extends Activity {
         boolean quietStatusStale;
         long quietObservedAt;
         String airflowProfile;
-        long lastStatusAt, nextPollAt, externalUntil, retryAfter, lastOwnCommand, externalNoticeUntil;
+        long lastStatusAt, nextPollAt, lastUserInputAt, externalUntil, retryAfter, lastOwnCommand, externalNoticeUntil;
         Integer lastFault;
         TextView externalNotice;
         boolean transientLoss;
@@ -333,7 +333,7 @@ public final class MainActivity extends Activity {
         if(!foreground || destroyed) return false;
         android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
         android.app.KeyguardManager keyguard=getSystemService(android.app.KeyguardManager.class);
-        return (power==null || power.isInteractive()) && (keyguard==null || !keyguard.isKeyguardLocked());
+        return LifecyclePolicy.allows(foreground,power!=null && power.isInteractive(),keyguard!=null && !keyguard.isKeyguardLocked());
     }
 
     @Override protected void onResume() {
@@ -342,7 +342,12 @@ public final class MainActivity extends Activity {
         discoveryDiagnostics.record("APP_RESUMED · polling enabled");
         ui.removeCallbacks(poll);
         ui.post(poll);
-        if (!welcomeActive) appUpdates.resume();
+        if (!welcomeActive) {
+            if(content!=null) update();
+            appUpdates.resume();
+        }
+        if(communicationAllowed()) for(Unit unit:units.values())
+            if(LocalAircon.DEMO.equals(unit.address)) readSensor(unit);
     }
 
     @Override protected void onPause() {
@@ -446,7 +451,7 @@ public final class MainActivity extends Activity {
     }
 
     private boolean routeCurrent(LanScope route, long generation, String address) {
-        return communicationAllowed() && route != null && routeGeneration == generation
+        return communicationAllowed() && route != null && LifecyclePolicy.sameEpoch(routeGeneration,generation)
             && LanScope.same(route, LanScope.current(this)) && route.contains(address);
     }
 
@@ -507,7 +512,7 @@ public final class MainActivity extends Activity {
             clearPending(unit);
             unit.busy = unit.writing = unit.recovering = unit.verifyingCommand = unit.transientLoss = false;
             unit.routeConfirmed = false;
-            unit.lastStatusAt = unit.retryAfter = unit.nextRecovery = unit.externalNoticeUntil = unit.externalUntil = 0;
+            unit.lastStatusAt = unit.nextPollAt = unit.retryAfter = unit.nextRecovery = unit.externalNoticeUntil = unit.externalUntil = 0;
             unit.reachabilityFailures = unit.recoveryAttempts = 0;
             unit.error = unit.commandError = unit.entrustMessage = null;
             unit.usage.breakObservation();
@@ -701,6 +706,7 @@ public final class MainActivity extends Activity {
         if (field == AirconFrame.Field.ENTRUST || field == AirconFrame.Field.VERTICAL
                 || field == AirconFrame.Field.HORIZONTAL) unit.entrustMessage = null;
         long now = android.os.SystemClock.elapsedRealtime();
+        unit.lastUserInputAt=now;
         unit.diagnostics.record("WF-RAC · User changed desired state · " + field + "=" + value);
         boolean queued = unit.commands.request(field, value, confirmedValue(unit, field), now);
         unit.diagnostics.record("WF-RAC · " + (queued ? "Command buffered" : "Unchanged command cancelled") + " · " + field);
@@ -759,7 +765,11 @@ public final class MainActivity extends Activity {
             unit.lastOwnCommand = now;
             unit.ownChanges.putAll(batch.settings);
         }
-        if (unit.writing) updateUnit(unit);
+        if (unit.writing) {
+            if(unit.lastUserInputAt>0) unit.diagnostics.record("WF-RAC · Latest input to dispatch · "
+                +Math.max(0,android.os.SystemClock.elapsedRealtime()-unit.lastUserInputAt)+" ms");
+            updateUnit(unit);
+        }
         io.execute(() -> {
             AirconFrame next = null;
             Exception failure = null;
@@ -797,6 +807,7 @@ public final class MainActivity extends Activity {
                 }
 
                 String previousError = unit.error;
+                boolean previousConfirmed=unit.routeConfirmed;
                 AirconFrame previous = unit.frame;
                 boolean quietWasStale = unit.quietStatusStale;
                 boolean lost = LocalAircon.lostEndpoint(problem);
@@ -874,7 +885,7 @@ public final class MainActivity extends Activity {
                 if (externalRemaining(unit) > 0) { clearPending(unit); updateUnit(unit); }
                 if (batch == null && !lost && !readTimeout) unit.reachabilityFailures = 0;
                 sendPending(unit);
-                if (batch != null || !java.util.Objects.equals(previousError, unit.error)
+                if (batch != null || previousConfirmed!=unit.routeConfirmed || !java.util.Objects.equals(previousError, unit.error)
                         || (result != null && (!result.sameDisplay(previous) || quietWasStale != unit.quietStatusStale))) updateUnit(unit);
             });
         });
