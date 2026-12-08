@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2 RC5 · security candidate
+
+- Require a trusted SHA-256 digest for official APK updates and verify it again before installation, retaining package/version/signing checks.
+- Schedule the next eligible update check directly; keep six-hour offline deferral and foreground lifecycle handling.
+- Validate local HTTPS certificate validity and enforce its pinned fingerprint. Explicit trust confirmation for new local pairing; legacy HTTP support unchanged. First contact remains TOFU, not independent certificate authentication.
+- Security candidate only; physical module compatibility and Play Protect verdict pending. No new permissions or signing identity.
+
 ## 0.5.2 RC2 · candidate
 
 - Adaptive master-detail overview and selected-unit controls on expanded screens, compact fallback on smaller widths.

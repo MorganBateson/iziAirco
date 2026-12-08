@@ -1,8 +1,8 @@
-name: 0.5.2 RC4 unsigned build
+name: 0.5.2 RC5 unsigned build
 on:
   push:
     branches:
-      - feature/0.5.2-RC4
+      - feature/0.5.2-RC5
 permissions:
   contents: read
 jobs:
@@ -59,8 +59,21 @@ jobs:
           mkdir -p "$RUNNER_TEMP/rc4-tests"
           javac -d "$RUNNER_TEMP/rc4-tests" src/nl/iziairco/{AirconFrame,CommandBuffer,PollPolicy,VpnRoutePolicy,LifecyclePolicy}.java tests/Rc4Smoke.java
           java -cp "$RUNNER_TEMP/rc4-tests" nl.iziairco.Rc4Smoke
+      - name: RC5 update integrity and TLS pin policy tests
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rc5-tests"
+          javac -d "$RUNNER_TEMP/rc5-tests" src/nl/iziairco/{UpdateIntegrity,TlsPinPolicy}.java tests/{UpdateIntegritySmoke,TlsPinSmoke}.java
+          java -cp "$RUNNER_TEMP/rc5-tests" nl.iziairco.UpdateIntegritySmoke
+          for name in current expired; do
+            args=()
+            if [[ "$name" == expired ]]; then args=(-startdate "2000/01/01 00:00:00"); fi
+            keytool -genkeypair -alias test -keyalg RSA -keysize 2048 -validity 2 "${args[@]}" -dname "CN=WF-RAC test only" -storetype PKCS12 -keystore "$RUNNER_TEMP/rc5-tests/$name.p12" -storepass test-only-123 -keypass test-only-123 -noprompt
+            keytool -exportcert -alias test -keystore "$RUNNER_TEMP/rc5-tests/$name.p12" -storepass test-only-123 -file "$RUNNER_TEMP/rc5-tests/$name.cer"
+          done
+          java -cp "$RUNNER_TEMP/rc5-tests" nl.iziairco.TlsPinSmoke "$RUNNER_TEMP/rc5-tests/current.cer" "$RUNNER_TEMP/rc5-tests/expired.cer"
       - name: Build unsigned APK
-        run: bash build.sh --unsigned out/iziairco-0.5.2-RC4-unsigned.apk
+        run: bash build.sh --unsigned out/iziairco-0.5.2-RC5-unsigned.apk
       - name: Diagnostic privacy smoke tests
         shell: bash
         run: |
@@ -77,12 +90,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apk=out/iziairco-0.5.2-RC4-unsigned.apk
+          apk=out/iziairco-0.5.2-RC5-unsigned.apk
           "$ANDROID_BUILD_TOOLS/zipalign" -c -p 4 "$apk"
           "$ANDROID_BUILD_TOOLS/aapt2" dump badging "$apk" > out/badging.txt
           cat out/badging.txt
-          grep -F "package: name='nl.mijnairco' versionCode='35'" out/badging.txt
-          grep -F "versionName='0.5.2 RC4'" out/badging.txt
+          grep -F "package: name='nl.mijnairco' versionCode='36'" out/badging.txt
+          grep -F "versionName='0.5.2 RC5'" out/badging.txt
           python3 - "$apk" <<'PY'
           import sys, zipfile
           with open(sys.argv[1], 'rb') as f:
@@ -96,13 +109,13 @@ jobs:
             echo "Unexpected signed APK" >&2
             exit 1
           fi
-          (cd out && sha256sum iziairco-0.5.2-RC4-unsigned.apk > SHA256SUMS.txt)
+          (cd out && sha256sum iziairco-0.5.2-RC5-unsigned.apk > SHA256SUMS.txt)
           cat out/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: iziAirco-0.5.2-RC4-unsigned
+          name: iziAirco-0.5.2-RC5-unsigned
           path: |
-            out/iziairco-0.5.2-RC4-unsigned.apk
+            out/iziairco-0.5.2-RC5-unsigned.apk
             out/SHA256SUMS.txt
             out/badging.txt
           if-no-files-found: error
