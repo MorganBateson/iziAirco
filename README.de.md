@@ -13,6 +13,21 @@ Eine unabhängige native Android-Testversion zur lokalen Steuerung von Klimaanla
 **Upgrade von 0.4.13 oder älter.** Version 0.5.0 verwendet ein neues Signaturzertifikat. Android kann diese Version nicht über eine ältere, mit dem bisherigen Zertifikat signierte APK installieren. Notiere benötigte Angaben vor der Deinstallation. Bei einer Neuinstallation gehen lokal gespeicherte Klimageräte, Sensorverknüpfungen und Einstellungen verloren.
 
 
+## Öffentliche Roadmap
+
+| | |
+|---|---|
+| Mitsubishi Heavy Industries — compatible WF-RAC | Jetzt verfügbar |
+| Android | Jetzt verfügbar |
+| TP-Link Tapo H100 / T310 | Jetzt verfügbar |
+| Android tablet | Tablet-Optimierung im Test |
+| iPhone / iPad | Geplant |
+| Windows / macOS | Geplant |
+| Daikin BRP069B4x — local Wi-Fi | In Untersuchung |
+
+[Öffentliche Roadmap](https://iziairco.app/de/#roadmap) · [Interesse an zukünftigen Betatests anmelden](mailto:hagipro@gmail.com?subject=iziAirco%20future%20beta%20testing) · [Wissenscenter](https://iziairco.app/de/knowledge/)
+
+
 ## Roadmap — Desktop-Apps (geplant)
 
 Desktop-Integration für macOS und Windows ist geplant: Menüleisten- bzw. Infobereichssymbol, kompakte Live-Übersicht mit Schnellsteuerung und ein skalierbares Bedienfenster nach dem Tablet-Design. Lokale Steuerung ohne Cloud bleibt das Ziel. Gemeinsam mit der geplanten iOS/iPadOS-App wird eine plattformübergreifende Architektur geprüft; Framework und Veröffentlichungstermin stehen noch nicht fest.

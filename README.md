@@ -11,6 +11,21 @@ An independent native Android preview app for local control of Mitsubishi Heavy 
 **[Download the latest Android APK](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)**
 
 
+## Public roadmap
+
+| | |
+|---|---|
+| Mitsubishi Heavy Industries — compatible WF-RAC | Available now |
+| Android | Available now |
+| TP-Link Tapo H100 / T310 | Available now |
+| Android tablet | Tablet optimization in RC testing |
+| iPhone / iPad | Planned |
+| Windows / macOS | Planned |
+| Daikin BRP069B4x — local Wi-Fi | Research in progress |
+
+[Public roadmap](https://iziairco.app/#roadmap) · [Register interest in future beta testing](mailto:hagipro@gmail.com?subject=iziAirco%20future%20beta%20testing) · [Knowledge Center](https://iziairco.app/knowledge/)
+
+
 ## Roadmap — desktop apps (planned)
 
 Native desktop integration for macOS and Windows is planned: a menu-bar or system-tray icon, a compact live overview of air conditioners with quick controls, and a resizable full control window based on the tablet design. Local, cloud-free operation remains the goal. A shared cross-platform architecture will be evaluated alongside the planned iOS/iPadOS app; no framework or release date has been finalized.

@@ -13,6 +13,21 @@
 **0.4.13 以前からの更新。** バージョン 0.5.0 では署名証明書が変わりました。従来の証明書で署名された APK に上書きインストールすることはできません。アンインストールの前に必要な情報を控えてください。新規インストール時には、端末に保存されたエアコン、センサーの連携、設定が失われます。
 
 
+## 公開ロードマップ
+
+| | |
+|---|---|
+| Mitsubishi Heavy Industries — compatible WF-RAC | 利用可能 |
+| Android | 利用可能 |
+| TP-Link Tapo H100 / T310 | 利用可能 |
+| Android tablet | タブレット最適化テスト中 |
+| iPhone / iPad | 開発予定 |
+| Windows / macOS | 開発予定 |
+| Daikin BRP069B4x — local Wi-Fi | 調査中 |
+
+[公開ロードマップ](https://iziairco.app/ja/#roadmap) · [将来のベータテスト参加希望を登録](mailto:hagipro@gmail.com?subject=iziAirco%20future%20beta%20testing) · [ナレッジセンター](https://iziairco.app/ja/knowledge/)
+
+
 ## ロードマップ — デスクトップアプリ（予定）
 
 macOS と Windows に対応する予定です。メニューバーまたはシステムトレイのアイコン、エアコンの最新状態とクイック操作を表示するコンパクトな一覧、タブレットのデザインを基にしたサイズ変更可能な操作ウィンドウを目指します。クラウド不要のローカル操作を維持し、予定している iOS/iPadOS 版と共に共通のクロスプラットフォーム構成を検討します。フレームワークと公開日は未定です。

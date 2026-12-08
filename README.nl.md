@@ -15,6 +15,21 @@ Hulp met vertalingen is welkom. Zie de [vertaalhandleiding](TRANSLATING.md).
 **Upgraden vanaf 0.4.13 of ouder.** Versie 0.5.0 gebruikt een nieuw ondertekeningscertificaat. Android kan deze versie niet over een oudere APK met het vorige certificaat installeren. Noteer de gegevens die je wilt bewaren voordat je de app verwijdert. Bij een schone installatie gaan lokaal opgeslagen airco’s, sensorkoppelingen en instellingen verloren.
 
 
+## Publieke roadmap
+
+| | |
+|---|---|
+| Mitsubishi Heavy Industries — compatible WF-RAC | Nu beschikbaar |
+| Android | Nu beschikbaar |
+| TP-Link Tapo H100 / T310 | Nu beschikbaar |
+| Android tablet | Tabletoptimalisatie in testfase |
+| iPhone / iPad | Gepland |
+| Windows / macOS | Gepland |
+| Daikin BRP069B4x — local Wi-Fi | In onderzoek |
+
+[Publieke roadmap](https://iziairco.app/nl/#roadmap) · [Meld interesse in toekomstige bètatests](mailto:hagipro@gmail.com?subject=iziAirco%20future%20beta%20testing) · [Kennisbank](https://iziairco.app/nl/knowledge/)
+
+
 ## Roadmap — desktopapps (gepland)
 
 Desktopintegratie voor macOS en Windows is gepland: een menubalk- of systeemvakicoon, een compact actueel airco-overzicht met snelbediening en een schaalbaar volledig bedieningsvenster gebaseerd op het tabletontwerp. Lokale bediening zonder cloud blijft het uitgangspunt. Samen met de geplande iOS/iPadOS-app onderzoeken we een gedeelde multiplatformarchitectuur; framework en releasedatum zijn nog niet vastgesteld.
