@@ -1,0 +1,2 @@
+# Local interaction sounds
+The three PCM WAV resources in `res/raw/` were synthesized specifically for iziAirco from deterministic filtered noise, decaying sine tones and envelopes; no recordings, samples, external downloads or third-party assets were used. Original project assets, mono 22,050 Hz, 16-bit. Slide 105 ms (soft filtered-noise scrape); lid 145 ms (short damped percussive impact); restore 170 ms (soft low impact). SoundPool uses sonification attributes and respects system sound-effect/ringer settings. Physical listening acceptance remains separate.
