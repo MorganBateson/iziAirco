@@ -146,14 +146,20 @@ public final class MainActivity extends Activity {
 
     private final Runnable poll = new Runnable() {
         @Override public void run() {
+            if(!communicationAllowed()) {
+                stopDiscovery();
+                if(foreground) ui.postDelayed(this,15000L);
+                return;
+            }
             refreshLocalRoute();
+            if(pairing) startDiscovery();
             long now = android.os.SystemClock.elapsedRealtime();
             for (Unit unit : units.values()) {
                 // A just-verified or recently operated module already has a fresh status.
                 if (unit.lastStatusAt == 0 || now - unit.lastStatusAt >= 10000) refresh(unit);
                 if (OVERVIEW.equals(page)) updateUnit(unit);
             }
-            ui.postDelayed(this, 15000);
+            if(foreground) ui.postDelayed(this, 15000);
         }
     };
 
@@ -317,6 +323,13 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(state);
     }
 
+    private boolean communicationAllowed() {
+        if(!foreground || destroyed) return false;
+        android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
+        android.app.KeyguardManager keyguard=getSystemService(android.app.KeyguardManager.class);
+        return (power==null || power.isInteractive()) && (keyguard==null || !keyguard.isKeyguardLocked());
+    }
+
     @Override protected void onResume() {
         super.onResume();
         foreground = true;
@@ -329,8 +342,25 @@ public final class MainActivity extends Activity {
     @Override protected void onPause() {
         cancelCardDrag();
         foreground = false;
-        discoveryDiagnostics.record("APP_PAUSED · polling stopped");
-        for (Unit unit : units.values()) unit.usage.breakObservation();
+        routeGeneration++;
+        verifiedLan=null;
+        stopDiscovery();
+        discoveryDiagnostics.record("APP_PAUSED · polling/discovery stopped · queued commands discarded");
+        for (Unit unit : units.values()) {
+            unit.usage.breakObservation();
+            clearPending(unit);
+            unit.sensorReadGeneration++;
+            unit.readingSensor=false;
+            unit.sensorStale=unit.sensorId!=null;
+            if(LocalAircon.DEMO.equals(unit.address)) continue;
+            if(unit.busy || unit.writing || unit.recovering) {
+                unit.client.cancel();
+                unit.client=new LocalAircon(unit.address,operator,store.connection(unit.id),unit.diagnostics);
+            }
+            unit.busy=unit.writing=unit.recovering=unit.verifyingCommand=false;
+            unit.routeConfirmed=false;
+            unit.lastStatusAt=0;
+        }
         appUpdates.pause();
         ui.removeCallbacks(poll);
         super.onPause();
@@ -408,18 +438,22 @@ public final class MainActivity extends Activity {
     }
 
     private boolean routeCurrent(LanScope route, long generation, String address) {
-        return route != null && routeGeneration == generation
+        return communicationAllowed() && route != null && routeGeneration == generation
             && LanScope.same(route, LanScope.current(this)) && route.contains(address);
     }
 
     private LocalAircon.ConnectionFactory boundRoute(LanScope route, long generation) {
         return url -> {
             if (!routeCurrent(route, generation, url.getHost())) throw new java.net.NoRouteToHostException();
-            return (java.net.HttpURLConnection) route.network.openConnection(url, java.net.Proxy.NO_PROXY);
+            return route.open(url);
         };
     }
 
     private String noRouteMessage() {
+        org.json.JSONObject state=lastNetworkContext;
+        if(state!=null && "ACTIVE".equals(state.optString("vpnStatus"))) return t("rc4.vpn_lan");
+        if(state!=null && "AVAILABLE".equals(state.optString("wifiStatus"))) return t("rc4.wifi_lan");
+        if(state==null || "UNKNOWN".equals(state.optString("wifiStatus","UNKNOWN"))) return t("rc4.lan_unknown");
         return t(mobileOnly ? "rc3.mobile" : "rc3.no_lan");
     }
 
@@ -431,16 +465,17 @@ public final class MainActivity extends Activity {
         org.json.JSONObject previous = lastNetworkContext;
         org.json.JSONObject current = discoveryDiagnostics.networkContext(null);
         lastNetworkContext = current;
-        if (!sameRoute || !previous.optString("networkType").equals(current.optString("networkType"))
-                || !previous.optString("localNetworkType").equals(current.optString("localNetworkType"))
-                || !previous.optString("internetStatus").equals(current.optString("internetStatus"))) {
+        boolean networkChanged=!sameRoute;
+        for(String field:new String[]{"networkType","localNetworkType","internetStatus","vpnStatus","wifiStatus","defaultTransports","lanRouteStatus"})
+            networkChanged |= !previous.optString(field).equals(current.optString(field));
+        if (networkChanged) {
             org.json.JSONObject transition = Diagnostics.event("NETWORK_TRANSITION", "INFO");
             Diagnostics.put(transition, "networkStart", previous);
             Diagnostics.put(transition, "networkEnd", current);
             discoveryDiagnostics.structured(transition, false);
         }
         if (sameRoute) {
-            if (mobileOnly != mobile) {
+            if (mobileOnly != mobile || networkChanged) {
                 mobileOnly = mobile;
                 if (content != null && !SETTINGS.equals(page) && !DONATIONS.equals(page)) draw(true);
             }
@@ -470,7 +505,7 @@ public final class MainActivity extends Activity {
             unit.usage.breakObservation();
         }
         if (content != null && !SETTINGS.equals(page) && !DONATIONS.equals(page)) update();
-        if (foreground && localRoute != null) {
+        if (communicationAllowed() && localRoute != null) {
             if (pairing) startDiscovery();
             for (Unit unit : units.values()) {
                 refresh(unit);
@@ -481,9 +516,8 @@ public final class MainActivity extends Activity {
 
     private void showRouteBanner() {
         Unit selected = units.get(page);
-        if (selected != null ? routeAllows(selected) : units.isEmpty() ? localRoute!=null
-                : units.values().stream().allMatch(unit -> LocalAircon.DEMO.equals(unit.address))
-                    || localRoute!=null && units.values().stream().anyMatch(unit -> !LocalAircon.DEMO.equals(unit.address) && routeAllows(unit))) return;
+        if (selected != null ? routeAllows(selected) : units.isEmpty() ? localRoute!=null && !localRoute.vpnExcludedRoute()
+                : units.values().stream().allMatch(this::routeAllows)) return;
         LinearLayout banner = compactCard();
         add(banner, new Rc2Artwork(this, "info", BLUE_LINK), 21, 21);
         add(banner, new View(this), 8, 1);
@@ -494,7 +528,7 @@ public final class MainActivity extends Activity {
     }
 
     private void refresh(Unit unit) {
-        if (!foreground || !routeAllows(unit)) return;
+        if (!communicationAllowed() || !routeAllows(unit)) return;
         if (!LocalAircon.DEMO.equals(unit.address) && !store.connection(unit.id).identified()) {
             if (unit.error == null) { unit.error = t("rc3.verify_pairing"); updateUnit(unit); }
             return;
@@ -506,12 +540,12 @@ public final class MainActivity extends Activity {
 
     private void recoverAddress(Unit unit) {
         AirconStore.Connection saved = store.connection(unit.id);
-        if (!foreground || unit.testing || unit.recovering || !saved.identified() || saved.scheme == null
+        if (!communicationAllowed() || unit.testing || unit.recovering || !saved.identified() || saved.scheme == null
                 || ("https".equals(saved.scheme) && saved.pin == null)) return;
         long now = android.os.SystemClock.elapsedRealtime();
         if (now < unit.nextRecovery) return;
         LanScope lan = LanScope.current(this);
-        if (lan == null) {
+        if (lan == null || lan.vpnExcludedRoute()) {
             unit.nextRecovery = now + 120000;
             unit.diagnostics.record("WF-RAC · IP recovery skipped · unsuitable LAN · " + LanScope.describe(this));
             return;
@@ -536,7 +570,7 @@ public final class MainActivity extends Activity {
                 stopRecoveryDiscovery();
                 return;
             }
-            if (!foreground || !sameLan(lan)) {
+            if (!communicationAllowed() || routeGeneration!=generation || !sameLan(lan)) {
                 finishRecovery(unit, previous, lan, null, null, null);
                 return;
             }
@@ -560,13 +594,13 @@ public final class MainActivity extends Activity {
             recoveryIo.execute(() -> {
                 for (String host : candidates) {
                     LanScope active = LanScope.current(this);
-                    if (active == null || !active.network.equals(lan.network)
+                    if (!communicationAllowed() || routeGeneration!=generation || active == null || !active.network.equals(lan.network)
                             || Thread.currentThread().isInterrupted() || previous.throttled()) break;
                     if (!active.contains(host)) continue;
                     unit.diagnostics.record("WF-RAC · Recovery candidate found · "
                         + (hosts.contains(host) ? "mDNS" : "nearby address"));
                     ConnectionCheck check = new ConnectionCheck(host, operator, saved, unit.diagnostics,
-                        boundRoute(lan, generation));
+                        boundRoute(lan, generation),true,()->routeCurrent(lan,generation,host));
                     try {
                         ConnectionCheck.Verified result = check.connect(saved.preferHttp);
                         ui.post(() -> finishRecovery(unit, previous, lan, host, result.client, result.frame));
@@ -612,7 +646,7 @@ public final class MainActivity extends Activity {
         if (units.get(unit.id) == unit && unit.client == previous) {
             unit.recovering = false;
             LanScope current = LanScope.current(this);
-            if (candidate != null && current != null && current.network.equals(lan.network)
+            if (communicationAllowed() && candidate != null && current != null && LanScope.same(current,lan)
                     && current.contains(address) && matchingUnit(unit, address, candidate.connection()) == null
                     && store.relocate(unit.id, unit.address, address, candidate.connection())) {
                 previous.cancel();
@@ -662,7 +696,7 @@ public final class MainActivity extends Activity {
     }
 
     private void sendPending(Unit unit) {
-        if (!foreground) { clearPending(unit); return; }
+        if (!communicationAllowed()) { clearPending(unit); return; }
         if (unit.commandFlush != null) ui.removeCallbacks(unit.commandFlush);
         unit.commandFlush = null;
         if (!routeAllows(unit) || externalRemaining(unit) > 0) { clearPending(unit); return; }
@@ -695,7 +729,7 @@ public final class MainActivity extends Activity {
     }
 
     private void submit(Unit unit, CommandBuffer.Batch batch) {
-        if (!foreground || !routeAllows(unit)) return;
+        if (!communicationAllowed() || !routeAllows(unit)) return;
         LocalAircon client = unit.client;
         LanScope before = localRoute;
         long generation = routeGeneration;
@@ -1299,6 +1333,7 @@ public final class MainActivity extends Activity {
             + (identify ? "Name: " + unitName(unit).replaceAll("[\\r\n]", " ") + "\nLocal IP: " + (LocalAircon.DEMO.equals(unit.address) ? "—" : unit.address) + "\nMAC: " + java.util.Objects.toString(unit.client.connection().mac, "—") + "\n" : "")
             + "WF-RAC: " + (unit.client.profile().isEmpty() ? "—" : unit.client.profile())
             + "\nCurrent status: " + (online(unit) ? "current" : unit.frame == null ? "unknown" : "stale")
+            + "\nNetwork snapshot: " + unit.diagnostics.networkContext(unit.address)
             + "\n" + unit.diagnostics.summary() + "\n\n"
             + (lines.isEmpty() ? t("log.empty") : lines) + "\n";
     }
@@ -3060,7 +3095,7 @@ public final class MainActivity extends Activity {
     private void readSensor(Unit unit) {
         String id = unit.sensorId;
         LanScope route = localRoute;
-        if (!foreground || id == null || unit.readingSensor || route == null) return;
+        if (!communicationAllowed() || id == null || unit.readingSensor || route == null) return;
         // A demo-only installation can still link a real hub. The hub must prove its identity in the handshake.
         if (!LocalAircon.DEMO.equals(unit.address) && !route.network.equals(verifiedLan)) return;
         long routeEpoch = routeGeneration;
@@ -3343,7 +3378,7 @@ public final class MainActivity extends Activity {
             }
             for (View input : inputs) input.setEnabled(false);
             addProgress(status, t(benchmark ? "transport.benchmarking" : "unit.verifying"));
-            ConnectionCheck check = new ConnectionCheck(ip, operator, expected, probeLog, boundRoute(route, generation), false);
+            ConnectionCheck check = new ConnectionCheck(ip, operator, expected, probeLog, boundRoute(route, generation), false,()->routeCurrent(route,generation,ip));
             activeCheck[0] = check;
             io.execute(() -> {
                 ConnectionCheck.Verified verified = null;
@@ -3467,7 +3502,7 @@ public final class MainActivity extends Activity {
     }
 
     private void startDiscovery() {
-        if (nsd == null || discovery != null || localRoute == null) return;
+        if (!communicationAllowed() || nsd == null || discovery != null || localRoute == null || localRoute.vpnExcludedRoute()) return;
         discovered.clear();
         activeServices.clear();
         resolveQueue.clear();
@@ -3480,7 +3515,7 @@ public final class MainActivity extends Activity {
             @Override public void onStopDiscoveryFailed(String type, int error) {}
             @Override public void onServiceFound(NsdServiceInfo service) {
                 ui.post(() -> {
-                    if (discovery != this || activeServices.containsKey(service.getServiceName())) return;
+                    if (!communicationAllowed() || discovery != this || activeServices.containsKey(service.getServiceName())) return;
                     activeServices.put(service.getServiceName(), service);
                     resolveQueue.add(service);
                     resolveNext();
@@ -3511,7 +3546,7 @@ public final class MainActivity extends Activity {
     }
 
     private void resolveNext() {
-        if (resolving || discovery == null || resolveQueue.isEmpty()) return;
+        if (!communicationAllowed() || resolving || discovery == null || resolveQueue.isEmpty()) return;
         NsdServiceInfo service = resolveQueue.remove();
         if (activeServices.get(service.getServiceName()) != service) {
             resolveNext();

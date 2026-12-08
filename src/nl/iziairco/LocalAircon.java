@@ -655,6 +655,7 @@ final class LocalAircon {
             // Android's JSONObject escapes forward slashes. WF-RAC expects literal slashes in Base64.
             byte[] data = payload.toString().replace("\\/", "/").getBytes(StandardCharsets.UTF_8);
             connection.setFixedLengthStreamingMode(data.length);
+            checkRequestAllowed();
             try (OutputStream out = connection.getOutputStream()) {
                 checkRequestAllowed();
                 out.write(data);

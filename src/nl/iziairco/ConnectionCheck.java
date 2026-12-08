@@ -7,6 +7,7 @@ final class ConnectionCheck {
     private final Diagnostics diagnostics;
     private final LocalAircon.ConnectionFactory network;
     private final boolean recovery;
+    private final java.util.function.BooleanSupplier permitted;
     private volatile LocalAircon active;
     private volatile boolean cancelled;
 
@@ -21,7 +22,13 @@ final class ConnectionCheck {
 
     ConnectionCheck(String address, String operator, AirconStore.Connection expected, Diagnostics diagnostics,
                     LocalAircon.ConnectionFactory network, boolean recovery) {
+        this(address,operator,expected,diagnostics,network,recovery,()->true);
+    }
+
+    ConnectionCheck(String address,String operator,AirconStore.Connection expected,Diagnostics diagnostics,
+                    LocalAircon.ConnectionFactory network,boolean recovery,java.util.function.BooleanSupplier permitted) {
         this.recovery = recovery;
+        this.permitted=permitted;
         this.address = address;
         this.operator = operator;
         this.expected = expected;
@@ -58,8 +65,10 @@ final class ConnectionCheck {
 
     private Verified verify(AirconStore.Connection reference) throws Exception {
         LocalAircon client = new LocalAircon(address, operator, reference, diagnostics);
-        if (recovery) client.recoveryNetwork(network);
-        else client.lanNetwork(network, () -> !cancelled);
+        if (recovery) {
+            client.recoveryNetwork(network);
+            client.lanNetwork(null,()->!cancelled && permitted.getAsBoolean());
+        } else client.lanNetwork(network, () -> !cancelled && permitted.getAsBoolean());
         active = client;
         if (cancelled) client.cancel();
         return new Verified(client, client.verify());
