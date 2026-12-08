@@ -189,6 +189,8 @@ header .language-switch{display:flex;justify-content:center;gap:12px;flex-wrap:w
 .design-card a:focus-visible,.design-collage:focus-visible{outline:3px solid #e8ab42;outline-offset:4px}
 @media(max-width:900px){.design-collage{display:none}.design-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.design-card img{display:block;margin-bottom:12px}}
 @media(max-width:520px){.design-showcase{padding:18px 12px}.design-grid{grid-template-columns:1fr}.design-card img{max-width:310px;margin:0 auto 12px}}
+
+.tablet-gallery{margin-top:24px}.tablet-gallery h3{text-align:center;color:var(--blue);margin:0 0 8px}.tablet-grid{display:grid;grid-template-columns:minmax(0, 0.64fr) minmax(0, 1fr);gap:14px;align-items:start}.tablet-grid .design-card img{display:block;width:100%;height:auto;max-width:none;margin:0 0 12px}.tablet-grid .design-card{min-width:0}@media(max-width:600px){.tablet-grid{grid-template-columns:1fr}}
 </style>
 <link rel="canonical" href="https://iziairco.app/screenshots.html">
 <meta property="og:type" content="website">
@@ -249,7 +251,12 @@ header .language-switch{display:flex;justify-content:center;gap:12px;flex-wrap:w
         <figure class="design-card"><a href="images/iziairco-settings-design.webp" aria-label="View full size: Settings"><img src="images/iziairco-settings-design.webp" width="1024" height="1536" loading="lazy" decoding="async" alt="Settings"><span class="design-title">Settings</span><span class="design-full">View full size</span></a></figure>
         <figure class="design-card"><a href="images/iziairco-donate-design.webp" aria-label="View full size: Support iziAirco"><img src="images/iziairco-donate-design.webp" width="1024" height="1536" loading="lazy" decoding="async" alt="Support iziAirco"><span class="design-title">Support iziAirco</span><span class="design-full">View full size</span></a></figure>
       </div>
-    </section>
+    
+      <div class="tablet-gallery"><h3>Tablet layout</h3><p class="design-note">Tablet preview from 0.5.2 RC2 (development version; room names edited).</p><div class="tablet-grid">
+        <figure class="design-card"><a href="/images/iziairco-tablet-portrait.webp" aria-label="View full size: Portrait"><img src="/images/iziairco-tablet-portrait.webp" loading="lazy" decoding="async" alt="iziAirco 0.5.2 RC2 — Portrait"><span class="design-title">Portrait</span><span class="design-full">View full size</span></a></figure>
+        <figure class="design-card"><a href="/images/iziairco-tablet-landscape.webp" aria-label="View full size: Landscape"><img src="/images/iziairco-tablet-landscape.webp" loading="lazy" decoding="async" alt="iziAirco 0.5.2 RC2 — Landscape"><span class="design-title">Landscape</span><span class="design-full">View full size</span></a></figure>
+      </div></div>
+</section>
 
     <section class="grid screen-gallery" aria-label="iziAirco overview, climate controls and settings on Android"><figure class="card"><img src="images/iziairco-050-overview.webp" width="432" height="960" loading="lazy" alt="Room overview" style="width:100%;height:auto;border-radius:12px"><figcaption>Room overview</figcaption></figure><figure class="card"><img src="images/iziairco-050-controls.webp" width="432" height="960" loading="lazy" alt="Temperature, fan and airflow controls" style="width:100%;height:auto;border-radius:12px"><figcaption>Temperature, fan and airflow controls</figcaption></figure><figure class="card"><img src="images/iziairco-050-settings.webp" width="432" height="960" loading="lazy" alt="Language and app settings" style="width:100%;height:auto;border-radius:12px"><figcaption>Language and app settings</figcaption></figure><figure class="card"><img src="images/iziairco-050-logs.webp" width="432" height="960" loading="lazy" alt="Connection log menu" style="width:100%;height:auto;border-radius:12px"><figcaption>Connection log menu</figcaption></figure><figure class="card"><img src="images/iziairco-050-privacy.webp" width="432" height="960" loading="lazy" alt="Diagnostic export privacy" style="width:100%;height:auto;border-radius:12px"><figcaption>Diagnostic export privacy</figcaption></figure></section><div class="actions">
       <a class="btn primary" href="https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk">Download for Android</a>
