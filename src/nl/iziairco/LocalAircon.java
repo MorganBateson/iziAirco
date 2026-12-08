@@ -891,10 +891,21 @@ final class LocalAircon {
         WriteLocked(long seconds) { this.seconds = seconds; }
     }
 
+    private boolean verifiedPeer(String host, javax.net.ssl.SSLSession session) {
+        if (!address.equals(host)) return false;
+        try {
+            java.security.cert.Certificate[] chain = session.getPeerCertificates();
+            String known = expected.pin == null ? proposedPin : expected.pin;
+            if (chain.length == 0 || !(chain[0] instanceof X509Certificate)) return false;
+            TlsPinPolicy.verify((X509Certificate) chain[0], known, false);
+            return true;
+        } catch (java.security.GeneralSecurityException | SSLException failure) { return false; }
+    }
+
     private void configureTls(HttpsURLConnection connection) throws Exception {
         if (pinnedTlsFactory != null) {
             connection.setSSLSocketFactory(pinnedTlsFactory);
-            connection.setHostnameVerifier((host, session) -> address.equals(host) && proposedPin != null);
+            connection.setHostnameVerifier(this::verifiedPeer);
             return;
         }
         X509TrustManager trust = new X509TrustManager() {
@@ -908,15 +919,8 @@ final class LocalAircon {
             @Override public void checkServerTrusted(X509Certificate[] chain, String authType)
                 throws CertificateException {
                 if (chain == null || chain.length == 0) throw new CertificateException("Certificaat ontbreekt");
-                try {
-                    byte[] digest = MessageDigest.getInstance("SHA-256").digest(chain[0].getEncoded());
-                    String fingerprint = Base64.encodeToString(digest, Base64.NO_WRAP);
-                    String known = expected.pin == null ? proposedPin : expected.pin;
-                    if (known != null && !known.equals(fingerprint)) throw new CertificateException("Certificaat gewijzigd");
-                    proposedPin = fingerprint;
-                } catch (java.security.GeneralSecurityException error) {
-                    throw new CertificateException(error);
-                }
+                String known = expected.pin == null ? proposedPin : expected.pin;
+                proposedPin = TlsPinPolicy.verify(chain[0], known, "PAIRING".equals(requestOrigin));
             }
         };
         SSLContext context = SSLContext.getInstance("TLS");
@@ -924,7 +928,7 @@ final class LocalAircon {
         pinnedTlsFactory = context.getSocketFactory();
         connection.setSSLSocketFactory(pinnedTlsFactory);
         // The module uses a self-signed certificate without an IP SAN. Use its saved fingerprint.
-        connection.setHostnameVerifier((host, session) -> address.equals(host) && proposedPin != null);
+        connection.setHostnameVerifier(this::verifiedPeer);
     }
 
     static final class LinkFailure extends IOException {

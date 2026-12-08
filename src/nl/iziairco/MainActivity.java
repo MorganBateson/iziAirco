@@ -3415,7 +3415,7 @@ public final class MainActivity extends Activity {
             if (saving && enteredName.isEmpty()) { name.setError(t("unit.name_required")); return; }
             if (!LocalAircon.isPrivateAddress(ip)) { address.setError(t("unit.invalid_ip")); return; }
             if (saving && unit != null && unit.address.equals(ip) && prefer == expected.preferHttp
-                    && expected.identified()) {
+                    && expected.identified() && (expected.pin != null || "http".equals(expected.scheme))) {
                 store.rename(unit.id, enteredName);
                 unit.name = enteredName;
                 dialog.dismiss();
@@ -3478,28 +3478,43 @@ public final class MainActivity extends Activity {
                             result.client.lastStatusMillis()), 14, false, BLUE_LINK), -1, -2);
                         return;
                     }
-                    String id = unit == null ? UUID.randomUUID().toString() : unit.id;
-                    store.save(id, enteredName, ip, connection);
-                    Unit saved = unit == null ? loadUnit(id) : unit;
-                    if (unit != null) {
-                        saved.client.cancel();
-                        configure(saved, ip, connection);
-                    } else {
-                        savedNew[0] = true;
-                        result.client.keepVerificationLog(saved.diagnostics);
-                        saved.diagnostics.statusTiming(connection.scheme, result.client.lastStatusMillis());
-                    }
-                    saved.name = enteredName;
-                    saved.frame = result.frame;
-                    saved.lastStatusAt = android.os.SystemClock.elapsedRealtime();
-                    saved.client = result.client;
-                    saved.routeConfirmed = true;
-                    verifiedLan = route.network;
-                    for (Unit linked : units.values()) readSensor(linked);
-                    rememberAirflow(saved, result.frame);
-                    units.put(id, saved);
-                    dialog.dismiss();
-                    update();
+                    Runnable persistPairing = () -> {
+                        if (destroyed || !dialog.isShowing() || !routeCurrent(route, generation, ip)
+                                || matchingUnit(unit, ip, connection) != null) return;
+                        String id = unit == null ? UUID.randomUUID().toString() : unit.id;
+                        store.save(id, enteredName, ip, connection);
+                        Unit saved = unit == null ? loadUnit(id) : unit;
+                        if (unit != null) {
+                            saved.client.cancel();
+                            configure(saved, ip, connection);
+                        } else {
+                            savedNew[0] = true;
+                            result.client.keepVerificationLog(saved.diagnostics);
+                            saved.diagnostics.statusTiming(connection.scheme, result.client.lastStatusMillis());
+                        }
+                        saved.name = enteredName;
+                        saved.frame = result.frame;
+                        saved.lastStatusAt = android.os.SystemClock.elapsedRealtime();
+                        saved.client = result.client;
+                        saved.routeConfirmed = true;
+                        verifiedLan = route.network;
+                        for (Unit linked : units.values()) readSensor(linked);
+                        rememberAirflow(saved, result.frame);
+                        units.put(id, saved);
+                        dialog.dismiss();
+                        update();
+                    };
+                    if (expected.pin == null && connection.pin != null) {
+                        for (View input : inputs) input.setEnabled(false);
+                        AlertDialog trust = dialogBuilder().setTitle(t("tls.first_title"))
+                            .setMessage(t("tls.first_confirm", connection.pin))
+                            .setNegativeButton(t("common.cancel"), null)
+                            .setPositiveButton(t("tls.trust"), (d, w) -> persistPairing.run()).create();
+                        trust.setOnDismissListener(d -> {
+                            if (dialog.isShowing()) for (View input : inputs) input.setEnabled(true);
+                        });
+                        trust.show();
+                    } else persistPairing.run();
                 });
             });
         };
