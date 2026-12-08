@@ -96,7 +96,7 @@
     "panel.add": "Voeg panel toe",
     "panel.readings": "Temperaturen",
     "panel.modes": "Bedrijfsmodus",
-    "panel.hide": "Verberg %s",
+    "panel.hide": "Verberg %1$s",
     "drag.remove_title": "Wilt u deze Airco echt verwijderen?",
     "drag.remove_warning": "(Dit kan niet ongedaan gemaakt worden.)",
     "welcome.night": "Goedenacht!",

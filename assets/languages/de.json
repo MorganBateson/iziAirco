@@ -96,7 +96,7 @@
     "panel.add": "Panel hinzufügen",
     "panel.readings": "Temperaturen",
     "panel.modes": "Betriebsmodus",
-    "panel.hide": "%s ausblenden",
+    "panel.hide": "%1$s ausblenden",
     "drag.remove_title": "Möchten Sie diese Klimaanlage wirklich entfernen?",
     "drag.remove_warning": "(Dies kann nicht rückgängig gemacht werden.)",
     "welcome.night": "Gute Nacht!",

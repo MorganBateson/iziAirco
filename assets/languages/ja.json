@@ -96,7 +96,7 @@
     "panel.add": "パネルを追加",
     "panel.readings": "温度",
     "panel.modes": "運転モード",
-    "panel.hide": "%sを非表示",
+    "panel.hide": "%1$sを非表示",
     "drag.remove_title": "このエアコンを本当に削除しますか？",
     "drag.remove_warning": "（この操作は元に戻せません。）",
     "welcome.night": "おやすみなさい！",

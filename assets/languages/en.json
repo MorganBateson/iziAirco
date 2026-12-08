@@ -96,7 +96,7 @@
     "panel.add": "Add panel",
     "panel.readings": "Temperatures",
     "panel.modes": "Operating mode",
-    "panel.hide": "Hide %s",
+    "panel.hide": "Hide %1$s",
     "drag.remove_title": "Do you really want to remove this air conditioner?",
     "drag.remove_warning": "(This cannot be undone.)",
     "welcome.night": "Good night!",
