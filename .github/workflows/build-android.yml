@@ -1,8 +1,8 @@
-name: 0.5.2 RC5 unsigned build
+name: 0.5.2 RC6 unsigned build
 on:
   push:
     branches:
-      - feature/0.5.2-RC5
+      - feature/0.5.2-RC6
 permissions:
   contents: read
 jobs:
@@ -72,8 +72,14 @@ jobs:
             keytool -exportcert -alias test -keystore "$RUNNER_TEMP/rc5-tests/$name.p12" -storepass test-only-123 -file "$RUNNER_TEMP/rc5-tests/$name.cer"
           done
           java -cp "$RUNNER_TEMP/rc5-tests" nl.iziairco.TlsPinSmoke "$RUNNER_TEMP/rc5-tests/current.cer" "$RUNNER_TEMP/rc5-tests/expired.cer"
+      - name: RC6 tablet fixed-grid and temperature boundary tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/rc6-tests"
+          javac -d "$RUNNER_TEMP/rc6-tests" src/nl/iziairco/{OverviewOrder,DetailPanelOrder,TabletDetailLayout,TemperatureLimits}.java tests/{TabletDetailLayoutSmoke,TemperatureLimitsSmoke}.java
+          java -cp "$RUNNER_TEMP/rc6-tests" nl.iziairco.TabletDetailLayoutSmoke
+          java -cp "$RUNNER_TEMP/rc6-tests" nl.iziairco.TemperatureLimitsSmoke
       - name: Build unsigned APK
-        run: bash build.sh --unsigned out/iziairco-0.5.2-RC5-unsigned.apk
+        run: bash build.sh --unsigned out/iziairco-0.5.2-RC6-unsigned.apk
       - name: Diagnostic privacy smoke tests
         shell: bash
         run: |
@@ -90,12 +96,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apk=out/iziairco-0.5.2-RC5-unsigned.apk
+          apk=out/iziairco-0.5.2-RC6-unsigned.apk
           "$ANDROID_BUILD_TOOLS/zipalign" -c -p 4 "$apk"
           "$ANDROID_BUILD_TOOLS/aapt2" dump badging "$apk" > out/badging.txt
           cat out/badging.txt
-          grep -F "package: name='nl.mijnairco' versionCode='36'" out/badging.txt
-          grep -F "versionName='0.5.2 RC5'" out/badging.txt
+          grep -F "package: name='nl.mijnairco' versionCode='37'" out/badging.txt
+          grep -F "versionName='0.5.2 RC6'" out/badging.txt
           python3 - "$apk" <<'PY'
           import sys, zipfile
           with open(sys.argv[1], 'rb') as f:
@@ -109,13 +115,13 @@ jobs:
             echo "Unexpected signed APK" >&2
             exit 1
           fi
-          (cd out && sha256sum iziairco-0.5.2-RC5-unsigned.apk > SHA256SUMS.txt)
+          (cd out && sha256sum iziairco-0.5.2-RC6-unsigned.apk > SHA256SUMS.txt)
           cat out/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: iziAirco-0.5.2-RC5-unsigned
+          name: iziAirco-0.5.2-RC6-unsigned
           path: |
-            out/iziairco-0.5.2-RC5-unsigned.apk
+            out/iziairco-0.5.2-RC6-unsigned.apk
             out/SHA256SUMS.txt
             out/badging.txt
           if-no-files-found: error

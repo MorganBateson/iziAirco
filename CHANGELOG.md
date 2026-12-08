@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.2 RC6 · GUI follow-up candidate
+
+- Keep three native tablet panel types: full rows, taller half-width blocks and compact half-width controls. Preview exact grid positions, fill or swap compatible cells, preserve hidden cells and independent tablet layouts per air conditioner. Phone drag behavior retained.
+- Disable and gray out temperature step controls at 18 and 30 °C and reject out-of-range commands.
+- Short busy label in the header; detailed rate-limit countdown appears once in the detail banner.
+- Full-bleed adaptive blue launcher background and separate white izi mark; original legacy PNGs unchanged.
+- Includes RC5 security hardening. Candidate only; device rendering, touch interaction and Play Protect verification pending.
+
 ## 0.5.2 RC5 · security candidate
 
 - Require a trusted SHA-256 digest for official APK updates and verify it again before installation, retaining package/version/signing checks.
