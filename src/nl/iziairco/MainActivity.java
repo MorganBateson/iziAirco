@@ -113,6 +113,7 @@ public final class MainActivity extends Activity {
     private boolean dragging;
     private boolean redrawPending;
     private boolean destroyed;
+    private boolean welcomeActive;
     private boolean exporting;
     private static final int LOG_SHARE_REQUEST = 6201;
     private java.util.Map<Diagnostics,String> pendingLogSnapshot;
@@ -244,9 +245,48 @@ public final class MainActivity extends Activity {
                 page = destination;
             }
         }
-        draw(false);
+        if (saved == null) showWelcome(); else draw(false);
         Unit selected = units.get(page);
         if (selected != null) readSensor(selected);
+    }
+
+    private void showWelcome() {
+        welcomeActive = true;
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(0xFFD3EBFF);
+        FrameLayout screen = new FrameLayout(this);
+        screen.setBackground(surface(0,0xFFE0F0FF,0xFFF7FBFF,0xFFD3EBFF,0));
+        screen.addView(new Rc2Artwork(this,"waves",BLUE),
+            new FrameLayout.LayoutParams(-1,dp(100),Gravity.BOTTOM));
+        FrameLayout glass = new FrameLayout(this);
+        glass.setBackground(surface(24,0xDFFFFFFF,0xCFEAF5FF,0xBFD5E9FF,0xFFFFFFFF));
+        glass.setElevation(dp(6));
+        glass.setOutlineAmbientShadowColor(0xFF529BDA);
+        glass.setOutlineSpotShadowColor(0xFF438CCB);
+        glass.setPadding(dp(20),dp(26),dp(20),dp(26));
+        TextView greeting = label(t(StartupGreeting.key(java.time.LocalTime.now().getHour())),28,true,NAVY);
+        greeting.setGravity(Gravity.CENTER);
+        greeting.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        glass.addView(greeting,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
+        FrameLayout.LayoutParams centered = new FrameLayout.LayoutParams(dp(Math.min(360,Math.max(180,availableWidthDp()-48))),-2,Gravity.CENTER);
+        glass.setAlpha(0f);
+        screen.addView(glass,centered);
+        setContentView(screen);
+        ui.postDelayed(() -> {
+            if (destroyed || !welcomeActive) return;
+            if (android.animation.ValueAnimator.areAnimatorsEnabled()) glass.animate().alpha(1f).setDuration(1000L).start();
+            else glass.setAlpha(1f);
+        },500L);
+        ui.postDelayed(() -> {
+            if (destroyed || !welcomeActive) return;
+            welcomeActive = false;
+            glass.animate().cancel();
+            draw(false);
+            if (foreground) appUpdates.resume();
+        },4500L);
     }
 
     private Unit loadUnit(String id) {
@@ -280,7 +320,7 @@ public final class MainActivity extends Activity {
         discoveryDiagnostics.record("APP_RESUMED · polling enabled");
         ui.removeCallbacks(poll);
         ui.post(poll);
-        appUpdates.resume();
+        if (!welcomeActive) appUpdates.resume();
     }
 
     @Override protected void onPause() {
@@ -901,6 +941,7 @@ public final class MainActivity extends Activity {
     }
 
     private void draw(boolean preserveScroll) {
+        if (welcomeActive) { redrawPending = true; return; }
         if (dragging) { redrawPending = true; return; }
         if (wantsWideLayout()) {
             if (!units.isEmpty() && !units.containsKey(page)) page = units.keySet().iterator().next();
