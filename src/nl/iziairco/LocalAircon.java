@@ -280,6 +280,9 @@ final class LocalAircon {
     }
 
     AirconFrame apply(java.util.Map<AirconFrame.Field, Integer> settings, Runnable verifying) throws Exception {
+        Integer setpoint=settings.get(AirconFrame.Field.TEMPERATURE);
+        if (settings.containsKey(AirconFrame.Field.TEMPERATURE) && (setpoint==null || !TemperatureLimits.valid(setpoint)))
+            throw new LinkFailure("unit.invalid_state");
         if (demo) { demoFrame = AirconFrame.demo(demoFrame, settings); diagnostics.record("DEMO · simulated command " + settings); return demoFrame; }
         diagnostics.record("WF-RAC · Command requested · " + settings);
         try {

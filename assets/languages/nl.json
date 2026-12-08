@@ -291,6 +291,7 @@
     "rc3.unknown": "Onbekend",
     "rc3.stale": "Laatste meting",
     "rc3.mobile": "Je gebruikt momenteel mobiel internet. Verbind met je thuisnetwerk om je airco’s te bedienen.",
+    "rc5.busy": "Bezet",
     "rc4.cooldown": "Module bezet · opnieuw over %1$d s",
     "rc4.vpn_lan": "Er is een VPN actief. De lokale route naar je airco is niet beschikbaar. Controleer de instellingen voor lokale netwerktoegang van je VPN.",
     "rc4.wifi_lan": "Wifi is verbonden, maar de airco is via de beschikbare lokale route niet bereikbaar.",

@@ -699,6 +699,7 @@ public final class MainActivity extends Activity {
 
     private void change(Unit unit, AirconFrame.Field field, int value) {
         if (!available(unit)) return;
+        if (field == AirconFrame.Field.TEMPERATURE && !TemperatureLimits.valid(value)) return;
         if (field != AirconFrame.Field.POWER && !operatingControls(unit)) return;
         if (field == AirconFrame.Field.FAN && mode(unit) == AirconFrame.DRY) return;
         if (field == AirconFrame.Field.POWER && value == 0) unit.commands.discardSettings();
@@ -2482,8 +2483,8 @@ public final class MainActivity extends Activity {
         LinearLayout setpoint=row();
         setpoint.setPadding(dp(pairControls?0:22),0,dp(pairControls?0:22),0);
         double value=temperature(unit);
-        add(setpoint,tempAction("−","temperature.down",controls && value>18,
-            ()->change(unit,AirconFrame.Field.TEMPERATURE,Math.max(18,(int)Math.ceil(temperature(unit))-1))),43,43);
+        add(setpoint,tempAction("−","temperature.down",controls && TemperatureLimits.canStep(value,-1),
+            ()->stepTemperature(unit,-1)),43,43);
         LinearLayout degrees=column();
         degrees.setGravity(Gravity.CENTER);
         TextView reading=label(unit.frame!=null?format(value):"—",pairControls?29:42,true,NAVY);
@@ -2493,8 +2494,8 @@ public final class MainActivity extends Activity {
         caption.setGravity(Gravity.CENTER);
         if (!pairControls) add(degrees,caption,-1,-2);
         weight(setpoint,degrees);
-        add(setpoint,tempAction("+","temperature.up",controls && value<30,
-            ()->change(unit,AirconFrame.Field.TEMPERATURE,Math.min(30,(int)Math.floor(temperature(unit))+1))),43,43);
+        add(setpoint,tempAction("+","temperature.up",controls && TemperatureLimits.canStep(value,1),
+            ()->stepTemperature(unit,1)),43,43);
         add(setpointPanel,setpoint,-1,-2);
         panels.put("temperature",setpointPanel);
         panels.put("fan",compactFan(unit,controls,pairControls));
@@ -2538,13 +2539,21 @@ public final class MainActivity extends Activity {
         if(unit.commandError!=null) menuCard(content,"info",t("unit.details"),unit.commandError,()->showCommandError(unit));
     }
 
+    private void stepTemperature(Unit unit,int direction) {
+        double value=temperature(unit);
+        if (!operatingControls(unit) || !TemperatureLimits.canStep(value,direction)) return;
+        change(unit,AirconFrame.Field.TEMPERATURE,TemperatureLimits.step(value,direction));
+    }
+
     private View tempAction(String text,String name,boolean enabled,Runnable action) {
         TextView button = button(text,26,BLUE_CARD,BLUE_LINK);
-        button.setBackground(surface(24,0xFFF1FAFF,0xFFD7EDFF,0xFFC9E4FF,0xFFE9F7FF));
-        button.setElevation(dp(2));
-        button.setEnabled(enabled);
-        button.setAlpha(enabled?1f:.5f);
+        button.setBackground(enabled?surface(24,0xFFF1FAFF,0xFFD7EDFF,0xFFC9E4FF,0xFFE9F7FF)
+            :surface(24,0xFFE9EDF1,0xFFDCE2E9,0xFFD5DCE4,0xFFF0F2F4));
+        button.setTextColor(enabled?BLUE_LINK:0xFF929EAA);
+        button.setElevation(dp(enabled?2:0));
         bindClick(button,t(name),action);
+        button.setEnabled(enabled);
+        button.setClickable(enabled);
         return button;
     }
 
@@ -3744,7 +3753,7 @@ public final class MainActivity extends Activity {
     }
     private String connectionLabel(Unit unit) {
         if (!routeAllows(unit)) return t(unit.frame != null ? "unit.stale" : "common.offline");
-        if(unit.client.throttled()) return t("rc4.cooldown",1+(unit.client.cooldownRemaining()-1)/1000);
+        if(unit.client.throttled()) return t("rc5.busy");
         if (!unit.routeConfirmed && unit.frame != null) return t("unit.stale");
         if (unit.transientLoss) return t("info.reconnecting");
         if (unit.recovering) return t("unit.recovering");

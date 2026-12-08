@@ -291,6 +291,7 @@
     "rc3.unknown": "Unbekannt",
     "rc3.stale": "Letzte Messung",
     "rc3.mobile": "Sie nutzen derzeit mobile Daten. Verbinden Sie sich mit Ihrem Heim-WLAN, um Ihre Klimageräte zu steuern.",
+    "rc5.busy": "Beschäftigt",
     "rc4.cooldown": "Modul beschäftigt · erneut in %1$d s",
     "rc4.vpn_lan": "Ein VPN ist aktiv. Die lokale Route zur Klimaanlage ist nicht verfügbar. Prüfen Sie die Einstellungen für den lokalen Netzwerkzugriff des VPN.",
     "rc4.wifi_lan": "WLAN ist verbunden, aber die Klimaanlage ist über die verfügbare lokale Route nicht erreichbar.",
