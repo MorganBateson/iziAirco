@@ -1406,15 +1406,9 @@ public final class MainActivity extends Activity {
     private void sendLog(LogDraft draft) {
         if (exporting) return;
         Intent emailOnly = new Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", SUPPORT_EMAIL, null));
-        if (emailOnly.resolveActivity(getPackageManager()) == null) {
-            Toast.makeText(this, t("log.no_mail"), Toast.LENGTH_LONG).show();
-            return;
-        }
         exporting = true;
         String subject = t("log.mail_subject", getString(R.string.app_version));
-        String title = t("log.send");
         String failure = t("log.save_failed");
-        java.util.Map<Diagnostics,String> snapshot=draft.snapshot;
         byte[] reportBytes=draft.text.getBytes(StandardCharsets.UTF_8);
         io.execute(() -> {
             Uri attachment = null;
@@ -1450,29 +1444,58 @@ public final class MainActivity extends Activity {
                 message.putExtra(Intent.EXTRA_STREAM, uri);
                 message.setClipData(ClipData.newRawUri("iziAirco log", uri));
                 message.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                ArrayList<Intent> handlers = new ArrayList<>();
-                java.util.HashSet<String> packages = new java.util.HashSet<>();
-                for (android.content.pm.ResolveInfo info : getPackageManager().queryIntentActivities(emailOnly, 0)) {
-                    String target = info.activityInfo.packageName;
-                    if (!packages.add(target)) continue;
-                    Intent candidate = new Intent(message).setPackage(target);
-                    if (candidate.resolveActivity(getPackageManager()) != null) handlers.add(candidate);
-                }
-                if (handlers.isEmpty()) {
-                    Toast.makeText(this, t("log.no_mail"), Toast.LENGTH_LONG).show();
-                    return;
-                }
-                Intent chooser = Intent.createChooser(handlers.remove(0), title);
-                chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, handlers.toArray(new Intent[0]));
-                chooser.setClipData(message.getClipData());
-                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                try { pendingLogSnapshot = snapshot; startActivityForResult(chooser, LOG_SHARE_REQUEST); }
-                catch (ActivityNotFoundException e) {
-                    pendingLogSnapshot = null;
-                    Toast.makeText(this, t("log.no_mail"), Toast.LENGTH_LONG).show();
-                }
+                if (!foreground) return;
+                selectEmailClient(emailOnly,message,draft);
             });
         });
+    }
+
+    private void selectEmailClient(Intent emailOnly,Intent message,LogDraft draft) {
+        android.content.pm.PackageManager pm=getPackageManager();
+        java.util.Map<String,Intent> handlers=new java.util.LinkedHashMap<>();
+        java.util.Map<String,String> names=new java.util.LinkedHashMap<>();
+        try {
+            // Query only mailto handlers (existing manifest visibility), then check attachment SEND in that package.
+            for(android.content.pm.ResolveInfo info:pm.queryIntentActivities(emailOnly,android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)) {
+                if(info.activityInfo==null) continue;
+                String pkg=info.activityInfo.packageName;
+                if(handlers.containsKey(pkg)) continue;
+                Intent candidate=new Intent(message).setPackage(pkg);
+                if(candidate.resolveActivity(pm)==null) continue;
+                handlers.put(pkg,candidate);
+                names.put(pkg,info.loadLabel(pm).toString());
+            }
+            if(handlers.isEmpty()) { mailFallback(draft);return; }
+            android.content.pm.ResolveInfo preferred=pm.resolveActivity(emailOnly,android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+            // Android's resolver is not an email package. Only trust a concrete matching candidate.
+            String pkg=preferred==null||preferred.activityInfo==null?null:preferred.activityInfo.packageName;
+            if(pkg!=null && handlers.containsKey(pkg)) { launchMail(handlers.get(pkg),draft);return; }
+            if(handlers.size()==1) { launchMail(handlers.values().iterator().next(),draft);return; }
+            List<String> packages=new ArrayList<>(handlers.keySet());
+            packages.sort((a,b)->names.get(a).compareToIgnoreCase(names.get(b)));
+            String[] labels=new String[packages.size()];
+            for(int i=0;i<labels.length;i++) labels[i]=names.get(packages.get(i));
+            dialogBuilder().setTitle(t("rc4.mail_choose"))
+                .setItems(labels,(d,which)->launchMail(handlers.get(packages.get(which)),draft))
+                .setNeutralButton(t("rc4.mail_save"),(d,w)->exportLog(null,0,draft))
+                .setNegativeButton(t("common.cancel"),null).show();
+        } catch(RuntimeException unavailable) { mailFallback(draft); }
+    }
+
+    private void launchMail(Intent intent,LogDraft draft) {
+        try {
+            pendingLogSnapshot=draft.snapshot;
+            startActivityForResult(intent,LOG_SHARE_REQUEST);
+        } catch(RuntimeException unavailable) {
+            pendingLogSnapshot=null;
+            mailFallback(draft);
+        }
+    }
+
+    private void mailFallback(LogDraft draft) {
+        dialogBuilder().setTitle(t("log.no_mail")).setMessage(t("rc4.mail_fallback"))
+            .setPositiveButton(t("rc4.mail_save"),(d,w)->exportLog(null,0,draft))
+            .setNegativeButton(t("common.cancel"),null).show();
     }
 
     private GradientDrawable surface(int radius, int top, int middle, int bottom, int stroke) {
@@ -3152,7 +3175,7 @@ public final class MainActivity extends Activity {
         if (exporting) return;
         exporting = true;
         update();
-        String filename = getString(R.string.app_name) + "-log-" + unitNumber + "-"
+        String filename = getString(R.string.app_name) + "-log-" + (unitNumber>0?unitNumber+"-":"")
             + LocalDateTime.now().format(DateTimeFormatter.ofPattern("uuuuMMdd-HHmmss")) + ".txt";
         java.util.Map<Diagnostics,String> snapshot=draft.snapshot;
         String report=draft.text;
