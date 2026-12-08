@@ -2885,12 +2885,20 @@ public final class MainActivity extends Activity {
             if (unit != null) updateUnit(unit);
         });
         dialog.show();
-        if (unit == null && matchingUnit(null, LocalAircon.DEMO, null) == null) {
+        if (unit == null) {
             TextView demo = button(t("demo.add"), 16, BLUE_CARD, NAVY);
             demo.setOnClickListener(v -> {
-                if (matchingUnit(null, LocalAircon.DEMO, null) != null) return;
+                if (!dialog.isShowing() || savedNew[0]) return;
                 String id = UUID.randomUUID().toString();
-                store.save(id, t("demo.name"), LocalAircon.DEMO, new AirconStore.Connection(null,null,null));
+                String baseName = t("demo.name");
+                long number = Math.max(1L, prefs.getLong("demo.next_number", 1L));
+                java.util.Set<String> usedNames = new java.util.HashSet<>();
+                for (Unit existing : units.values()) {
+                    usedNames.add(unitName(existing).toLowerCase(java.util.Locale.ROOT));
+                }
+                while (usedNames.contains((baseName + " " + number).toLowerCase(java.util.Locale.ROOT))) number++;
+                store.save(id, baseName + " " + number, LocalAircon.DEMO, new AirconStore.Connection(null,null,null));
+                prefs.edit().putLong("demo.next_number", number + 1).apply();
                 Unit added = loadUnit(id); units.put(id,added); savedNew[0]=true;
                 dialog.dismiss(); refresh(added); update();
             });
