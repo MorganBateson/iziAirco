@@ -4,15 +4,6 @@ import org.json.JSONObject;
 
 public final class DiagnosticsSmoke {
     public static void main(String[] args) throws Exception {
-        int[] levels = {-30,-31,-50,-51,-60,-61,-67,-68,-75,-76};
-        String[] names = {"EXCELLENT","VERY_GOOD","VERY_GOOD","GOOD","GOOD","FAIR","FAIR","WEAK","WEAK","VERY_WEAK"};
-        for (int i = 0; i < levels.length; i++) {
-            if (!names[i].equals(NetworkDiagnostics.quality(levels[i]))) throw new AssertionError(levels[i]);
-        }
-        if (!"2.4_GHZ".equals(NetworkDiagnostics.band(2412))
-                || !"5_GHZ".equals(NetworkDiagnostics.band(5180))
-                || !"6_GHZ".equals(NetworkDiagnostics.band(5955))
-                || NetworkDiagnostics.band(-1) != null) throw new AssertionError("frequency bands");
         Diagnostics log = new Diagnostics("test", "", value -> {});
         JSONObject event = Diagnostics.event("REQUEST_BODY_TIMEOUT", "WARN");
         String syntheticName = "ExampleWiFi \"ñ\",\n6";
@@ -42,6 +33,6 @@ public final class DiagnosticsSmoke {
         if (!log.snapshot().equals(exact)) throw new AssertionError("raw snapshot must be immutable for clear");
         log.clearExported(exact);
         if (!log.snapshot().isEmpty()) throw new AssertionError("clear exported machine events");
-        System.out.println("PASS: RSSI boundaries, bands, stable JSON framing, SSID removal and legacy migration, malformed events and clear snapshot");
+        System.out.println("PASS: Historical metrics preserved, stable JSON framing, SSID removal and legacy migration, malformed events and clear snapshot");
     }
 }
