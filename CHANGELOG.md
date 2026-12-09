@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2 RC8 · code-quality candidate (IZ-069)
+
+- Based on RC6; preserve accepted launcher, tablet layout, temperature bounds and legitimate Wi-Fi diagnostics without SSID collection.
+- Remove unused imports and duplicate callback/route calculations, centralize identical window setup and document critical invariants.
+- Remove two unused packaged WebP resources; preserve identical design originals.
+- Candidate only; device acceptance and Play Protect verification pending. No change to permissions, signing identity or update security.
+
 ## 0.5.2 RC6 · GUI follow-up candidate
 
 - Keep three native tablet panel types: full rows, taller half-width blocks and compact half-width controls. Preview exact grid positions, fill or swap compatible cells, preserve hidden cells and independent tablet layouts per air conditioner. Phone drag behavior retained.
