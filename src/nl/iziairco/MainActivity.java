@@ -15,10 +15,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Shader;
 import android.graphics.Typeface;
-import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.net.nsd.NsdManager;
@@ -265,13 +262,17 @@ public final class MainActivity extends Activity {
         if (selected != null) readSensor(selected);
     }
 
-    private void showWelcome() {
-        welcomeActive = true;
+    private void applyEdgeToEdgeBars() {
         getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(0xFFD3EBFF);
+    }
+
+    private void showWelcome() {
+        welcomeActive = true;
+        applyEdgeToEdgeBars();
         FrameLayout screen = new FrameLayout(this);
         screen.setBackground(surface(0,0xFFE0F0FF,0xFFF7FBFF,0xFFD3EBFF,0));
         screen.addView(new Rc2Artwork(this,"waves",BLUE),
@@ -329,6 +330,7 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(state);
     }
 
+    // Gate every local command and poll on the actual interactive foreground state.
     private boolean communicationAllowed() {
         if(!foreground || destroyed) return false;
         android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
@@ -350,6 +352,7 @@ public final class MainActivity extends Activity {
             if(LocalAircon.DEMO.equals(unit.address)) readSensor(unit);
     }
 
+    // Invalidate route and sensor generations before outstanding callbacks can publish stale results.
     @Override protected void onPause() {
         cancelCardDrag();
         foreground = false;
@@ -748,6 +751,7 @@ public final class MainActivity extends Activity {
         unit.commands.clear();
     }
 
+    // Capture the route, client and generation together; reject results from a superseded connection.
     private void submit(Unit unit, CommandBuffer.Batch batch) {
         if (!communicationAllowed() || !routeAllows(unit)) return;
         LocalAircon client = unit.client;
@@ -1034,11 +1038,7 @@ public final class MainActivity extends Activity {
         if (!preserveScroll || scroll == null) {
             restoreScrollY = -1;
             LinearLayout screen = column();
-            getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-            getWindow().setStatusBarColor(Color.TRANSPARENT);
-            getWindow().setNavigationBarColor(0xFFD3EBFF);
+            applyEdgeToEdgeBars();
             screen.setBackground(surface(0, 0xFFE0F0FF, 0xFFE8F4FF, 0xFFD3EBFF, 0));
             LinearLayout header = pageHeader();
             header.setBackground(headerGradient());
@@ -1113,11 +1113,7 @@ public final class MainActivity extends Activity {
         restoreScrollY = -1;
         if (!reuse) {
             LinearLayout screen = column();
-            getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-            getWindow().setStatusBarColor(Color.TRANSPARENT);
-            getWindow().setNavigationBarColor(0xFFD3EBFF);
+            applyEdgeToEdgeBars();
             screen.setBackground(surface(0,0xFFE0F0FF,0xFFF7FBFF,0xFFDCEFFF,0));
             LinearLayout header = pageHeader();
             header.setBackground(headerGradient());
@@ -2871,6 +2867,7 @@ public final class MainActivity extends Activity {
         add(parent, bar, -1, 5);
     }
 
+    // Count only verified foreground observations; do not infer usage across disconnected intervals.
     private void rememberAirflow(Unit unit, AirconFrame status) {
         if (status.faultCode != null && !java.util.Objects.equals(unit.lastFault, status.faultCode)) {
             if (status.faultCode != 0 || unit.lastFault != null)

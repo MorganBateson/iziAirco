@@ -99,7 +99,6 @@ final class AppUpdates {
             deferred = null;
             offer(release);
         }
-        ui.removeCallbacks(autoCheck);
         scheduleAuto();
     }
 
@@ -129,6 +128,7 @@ final class AppUpdates {
         worker.shutdownNow();
     }
 
+    // Keep retry and periodic deadlines independent of local air-conditioner reachability.
     void check(boolean manual) {
         if (checking || cancellation != null || popup != null) return;
         long now = System.currentTimeMillis();

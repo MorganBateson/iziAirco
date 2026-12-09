@@ -61,6 +61,7 @@ final class AirconStore {
         }
     }
 
+    // Migrate positional legacy settings atomically to stable unit IDs before reading current state.
     boolean migrate() {
         if (prefs.contains(INDEX)) return true;
         Map<String, ?> old = prefs.getAll();

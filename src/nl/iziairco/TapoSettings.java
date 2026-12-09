@@ -57,6 +57,7 @@ final class TapoSettings {
         }
     }
 
+    // Retain the last-used hub configuration and a separate per-unit snapshot for linked sensors.
     private SharedPreferences.Editor encode(SharedPreferences prefs, String unitId) throws Exception {
         JSONObject config = new JSONObject().put("address", address).put("email", email).put("password", password);
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");

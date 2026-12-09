@@ -14,6 +14,7 @@ import static nl.iziairco.Diagnostics.put;
 final class NetworkDiagnostics {
     private NetworkDiagnostics() {}
 
+    // Diagnostic snapshots describe Android route capabilities, not proof of device reachability.
     static JSONObject capture(Context context, String address) {
         ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
         WifiManager wifi = context.getApplicationContext().getSystemService(WifiManager.class);
@@ -48,7 +49,7 @@ final class NetworkDiagnostics {
                 active!=null && activeCaps==null?"UNKNOWN":route?
                 (lan.vpnExcludedRoute()?(address==null?"VPN_EXCLUSION_CANDIDATE":"VPN_EXCLUSION"):"AVAILABLE"):"UNAVAILABLE");
             put(details, "localNetworkType", networkType(localCaps));
-            put(details, "lanRouteAvailable", lan != null && (address == null || lan.contains(address)));
+            put(details, "lanRouteAvailable", route);
             NetworkCapabilities measured = lan == null ? activeCaps : localCaps;
             if (measured == null || !measured.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
                     || measured.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return details;

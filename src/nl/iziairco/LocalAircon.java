@@ -12,7 +12,6 @@ import java.net.HttpURLConnection;
 import java.net.Proxy;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.text.ParsePosition;
@@ -199,6 +198,7 @@ final class LocalAircon {
         }
     }
 
+    // Respect both endpoint and identified-module cooldowns; either can block a request.
     private long blockedUntil() {
         Channel module = moduleChannel;
         return module == null ? channel.blockedUntil : Math.max(channel.blockedUntil, module.blockedUntil);
