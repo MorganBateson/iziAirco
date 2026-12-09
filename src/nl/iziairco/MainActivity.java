@@ -274,16 +274,14 @@ public final class MainActivity extends Activity {
         welcomeActive = true;
         applyEdgeToEdgeBars();
         FrameLayout screen = new FrameLayout(this);
-        screen.setBackground(surface(0,0xFFE0F0FF,0xFFF7FBFF,0xFFD3EBFF,0));
-        screen.addView(new Rc2Artwork(this,"waves",BLUE),
-            new FrameLayout.LayoutParams(-1,dp(100),Gravity.BOTTOM));
+        screen.addView(new SplashArtwork(this), new FrameLayout.LayoutParams(-1,-1));
         FrameLayout glass = new FrameLayout(this);
-        glass.setBackground(surface(24,0xDFFFFFFF,0xCFEAF5FF,0xBFD5E9FF,0xFFFFFFFF));
-        glass.setElevation(dp(6));
+        glass.setBackground(surface(32,0xAEEBFAFF,0x91D0E8FF,0xA9E3F3FF,0xEFFFFFFF));
+        glass.setElevation(dp(2));
         glass.setOutlineAmbientShadowColor(0xFF529BDA);
         glass.setOutlineSpotShadowColor(0xFF438CCB);
-        glass.setPadding(dp(20),dp(26),dp(20),dp(26));
-        TextView greeting = label(t(StartupGreeting.key(java.time.LocalTime.now().getHour())),28,true,NAVY);
+        glass.setPadding(dp(20),dp(38),dp(20),dp(38));
+        TextView greeting = label(t(StartupGreeting.key(java.time.LocalTime.now().getHour())).replaceAll("[!,。！、]+$",""),28,true,Color.BLACK);
         greeting.setGravity(Gravity.CENTER);
         greeting.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         glass.addView(greeting,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
