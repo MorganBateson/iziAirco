@@ -3499,31 +3499,38 @@ public final class MainActivity extends Activity {
         address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         if (unit != null) address.setText(unit.address);
         add(form, address, -1, 50);
-        TextView discoverButton = button(t("unit.scan"), 15, CARD, TEAL);
+        TextView discoverButton = button(t("unit.scan"), 16, BLUE_CARD, NAVY);
+        discoverButton.setTextColor(Color.WHITE);
+        primary(discoverButton,13);
         discoverButton.setOnClickListener(v -> showDiscovered(address, unit));
-        add(form, discoverButton, -1, 45);
+        add(form, discoverButton, -1, 48);
         gap(form, 9);
         add(form, label(t("unit.ip_hint"), 14, false, MUTED), -1, -2);
         gap(form, 14);
-        add(form, label(t("transport.title"), 18, true, NAVY), -1, -2);
+        android.widget.CheckBox advanced = new android.widget.CheckBox(this);
+        advanced.setText(t("transport.advanced"));
+        advanced.setTextColor(NAVY);
+        add(form,advanced,-1,-2);
+        LinearLayout advancedPanel=column();
+        add(form,advancedPanel,-1,-2);
+        advancedPanel.setVisibility(View.GONE);
+        advanced.setOnCheckedChangeListener((v,checked)->advancedPanel.setVisibility(checked?View.VISIBLE:View.GONE));
+        add(advancedPanel, label(t("transport.title"), 18, true, NAVY), -1, -2);
         if (unit != null) {
-            add(form, label(t("transport.active", protocol(expected.scheme)), 14, false, NAVY), -1, -2);
+            add(advancedPanel, label(t("transport.active", protocol(expected.scheme)), 14, false, NAVY), -1, -2);
             Long mean = unit.diagnostics.meanStatusMillis(expected.scheme);
-            add(form, label(t("transport.average", mean == null ? "—" : t("transport.ms", mean)), 14, false, NAVY), -1, -2);
+            add(advancedPanel, label(t("transport.average", mean == null ? "—" : t("transport.ms", mean)), 14, false, NAVY), -1, -2);
         }
         android.widget.CheckBox preferHttp = new android.widget.CheckBox(this);
         preferHttp.setText(t("transport.prefer_http"));
         preferHttp.setTextColor(NAVY);
         preferHttp.setChecked(expected.preferHttp);
-        add(form, preferHttp, -1, -2);
-        add(form, label(t("transport.warning"), 13, false, MUTED), -1, -2);
-        gap(form, 8);
+        add(advancedPanel, preferHttp, -1, -2);
+        add(advancedPanel, label(t("transport.warning"), 13, false, MUTED), -1, -2);
+        gap(advancedPanel, 8);
         TextView test = button(t("transport.test"), 15, BLUE_CARD, NAVY);
-        TextView both = button(t("transport.test_both"), 15, BLUE_CARD, NAVY);
-        add(form, test, -1, 44);
-        gap(form, 6);
-        add(form, both, -1, 44);
-        gap(form, 8);
+        add(advancedPanel, test, -1, 44);
+        gap(advancedPanel, 8);
         LinearLayout status = column();
         add(form, status, -1, -2);
         ScrollView formScroll = new ScrollView(this);
@@ -3568,10 +3575,23 @@ public final class MainActivity extends Activity {
             primary(demo,13);
             LinearLayout.LayoutParams demoParams = new LinearLayout.LayoutParams(-1, dp(48));
             demoParams.setMargins(0,dp(8),0,dp(8));
-            form.addView(demo, 2, demoParams);
+            form.addView(demo, 3, demoParams);
         }
         View save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-        View[] inputs = {save, name, address, discoverButton, preferHttp, test, both};
+        View[] inputs = {save, name, address, discoverButton, preferHttp, test, advanced};
+        Runnable updateSearch = () -> {
+            boolean available=activeCheck[0]==null && localRoute!=null && !localRoute.vpnExcludedRoute();
+            discoverButton.setEnabled(available);
+            discoverButton.setAlpha(available?1f:.45f);
+        };
+        updateSearch.run();
+        Runnable watchSearch = new Runnable() {
+            @Override public void run() {
+                if (!dialog.isShowing() || destroyed) return;
+                updateSearch.run(); ui.postDelayed(this,500L);
+            }
+        };
+        ui.post(watchSearch);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         address.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
@@ -3583,7 +3603,7 @@ public final class MainActivity extends Activity {
         preferHttp.setOnCheckedChangeListener((view, checked) -> status.removeAllViews());
         View.OnClickListener action = click -> {
             boolean saving = click == save;
-            boolean benchmark = click == both;
+            boolean benchmark = false;
             String enteredName = name.getText().toString().trim();
             String ip = address.getText().toString().trim();
             boolean prefer = preferHttp.isChecked();
@@ -3650,8 +3670,7 @@ public final class MainActivity extends Activity {
                         return;
                     }
                     if (!saving) {
-                        add(status, label(t("transport.single", protocol(connection.scheme),
-                            result.client.lastStatusMillis()), 14, false, BLUE_LINK), -1, -2);
+                        add(status, label(t("transport.ms", result.client.lastStatusMillis()), 14, false, BLUE_LINK), -1, -2);
                         return;
                     }
                     Runnable persistPairing = () -> {
@@ -3696,7 +3715,6 @@ public final class MainActivity extends Activity {
         };
         save.setOnClickListener(action);
         test.setOnClickListener(action);
-        both.setOnClickListener(action);
         startDiscovery();
     }
 
