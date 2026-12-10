@@ -1224,6 +1224,7 @@ public final class MainActivity extends Activity {
         menuCard(content, "community", t("settings.community") + "\n" + t("settings.beta_title"),
             t("settings.beta_body"), () -> openBrowser(website("beta.html")));
         menuCard(content, "shield", t("rc.privacy"), null, () -> openBrowser(website("privacy.html")));
+        menuCard(content, "file", t("licenses.title"), null, this::showLicenses);
         menuCard(content, "info", t("rc.about"), releaseLabel(), this::showAbout);
     }
 
@@ -1289,6 +1290,24 @@ public final class MainActivity extends Activity {
             .setNegativeButton(t("common.close"), null);
         if (TapoSettings.hasData(prefs)) menu.setPositiveButton(t("tapo.clear"), (d,w) -> confirmClearTapo());
         menu.show();
+    }
+
+    private void showLicenses() {
+        LinearLayout form=dialogSection();
+        add(form,label(t("licenses.summary"),14,false,NAVY),-1,-2);
+        gap(form,12);
+        String notices;
+        try (java.io.InputStream in=getAssets().open("THIRD-PARTY-NOTICES.txt");
+             java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()) {
+            byte[] buffer=new byte[4096];
+            for(int n;(n=in.read(buffer))!=-1;)out.write(buffer,0,n);
+            notices=new String(out.toByteArray(),StandardCharsets.UTF_8);
+        } catch(IOException failure) {notices=t("licenses.unavailable");}
+        TextView text=label(notices,13,false,NAVY);
+        text.setTextIsSelectable(true);
+        add(form,text,-1,-2);
+        dialogBuilder().setTitle(t("licenses.title")).setView(dialogScroll(form))
+            .setPositiveButton(t("common.close"),null).show();
     }
 
     private void showAbout() {

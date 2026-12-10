@@ -42,6 +42,10 @@ public final class DiagnosticsSmoke {
         if (!log.snapshot().equals(exact)) throw new AssertionError("raw snapshot must be immutable for clear");
         log.clearExported(exact);
         if (!log.snapshot().isEmpty()) throw new AssertionError("clear exported machine events");
+        String sample="password=secret123 token=abc123 Local IP: 192.168.1.2 MAC: AA:BB:CC:DD:EE:FF";
+        String anonymous=Diagnostics.redactText(sample,false), identified=Diagnostics.redactText(sample,true);
+        if(anonymous.contains("secret123")||anonymous.contains("abc123")||anonymous.contains("192.168.1.2")||anonymous.contains("AA:BB:CC:DD:EE:FF")
+            ||identified.contains("secret123")||!identified.contains("192.168.1.2"))throw new AssertionError("credential/identity redaction");
         System.out.println("PASS: RSSI boundaries, bands, stable JSON framing, SSID removal and legacy migration, malformed events and clear snapshot");
     }
 }

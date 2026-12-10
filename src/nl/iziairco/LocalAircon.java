@@ -9,7 +9,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.Proxy;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.cert.CertificateException;
@@ -672,7 +671,9 @@ final class LocalAircon {
         boolean write = "setAirconStat".equals(command);
         try {
             ConnectionFactory factory = lanNetwork == null ? recoveryNetwork : lanNetwork;
-            connection = factory == null ? (HttpURLConnection) url.openConnection(Proxy.NO_PROXY) : factory.open(url);
+            if (factory == null || !LocalEndpointPolicy.allowed(url))
+                throw new java.net.NoRouteToHostException("Authorized local route required");
+            connection = factory.open(url);
             if (connection instanceof HttpsURLConnection) configureTls((HttpsURLConnection) connection);
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(lanNetwork != null || recoveryNetwork == null ? 4500 : 1000);

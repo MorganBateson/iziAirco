@@ -37,6 +37,11 @@ jobs:
           echo "ANDROID_BUILD_TOOLS=$sdk/build-tools/35.0.0" >> "$GITHUB_ENV"
       - name: Check translations
         run: python3 scripts/check-translations.py
+      - name: Local endpoint policy smoke tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/endpoint-tests"
+          javac -d "$RUNNER_TEMP/endpoint-tests" src/nl/iziairco/LocalEndpointPolicy.java tests/LocalEndpointSmoke.java
+          java -cp "$RUNNER_TEMP/endpoint-tests" nl.iziairco.LocalEndpointSmoke
       - name: Frame smoke tests
         run: |
           mkdir -p "$RUNNER_TEMP/frame-tests"

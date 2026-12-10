@@ -119,12 +119,13 @@ final class Diagnostics {
                     JSONObject event = new JSONObject(line.substring(STRUCTURED.length()));
                     put(event, "deviceReference", deviceReference);
                     removeLegacyNetworkNames(event);
+                    redactFields(event, identify);
                     // Malformed machine entries are omitted rather than exported without redaction.
                     line = STRUCTURED + event;
                 } catch (org.json.JSONException invalid) { continue; }
             }
             if (text.length() > 0) text.append('\n');
-            text.append(line);
+            text.append(line.startsWith(STRUCTURED) ? line : redactText(line, identify));
         }
         return text.toString();
     }
@@ -180,6 +181,31 @@ final class Diagnostics {
             + "\n";
     }
 
+    // Defense in depth: never export explicit credential fields, even in identified mode.
+    static String redactText(String text, boolean identify) {
+        String safe=text.replaceAll("(?i)(\\b(?:password|passwd|passphrase|token|secret|authorization|cookie|TP_SESSIONID|api[_-]?key|ssid|bssid)\\b[\\\"']?\\s*[:=]\\s*)(?:\\\"[^\\\"]*\\\"|'[^']*'|[^\\s,;]+)", "$1[redacted]");
+        if(!identify) {
+            safe=safe.replaceAll("(?<![0-9])(?:[0-9]{1,3}\\.){3}[0-9]{1,3}(?![0-9])","[IP]");
+            safe=safe.replaceAll("(?i)(?<![0-9a-f])(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}(?![0-9a-f])","[MAC]");
+        }
+        return safe;
+    }
+
+    private static void redactFields(JSONObject event, boolean identify) {
+        java.util.ArrayList<String> keys=new java.util.ArrayList<>();
+        java.util.Iterator<String> iterator=event.keys();
+        while(iterator.hasNext())keys.add(iterator.next());
+        for(String key:keys) {
+            if(key.matches("(?i).*(password|passwd|passphrase|token|secret|authorization|cookie|api[_-]?key|ssid|bssid).*")) {
+                event.remove(key);continue;
+            }
+            Object value=event.opt(key);
+            if(value instanceof JSONObject)redactFields((JSONObject)value,identify);
+            else if(value instanceof String)put(event,key,redactText((String)value,identify));
+            else if(value instanceof org.json.JSONArray)event.remove(key); // no arrays in current diagnostic schema
+        }
+    }
+
     private static void removeLegacyNetworkNames(JSONObject event) {
         for (String field : new String[]{"networkStart", "networkEnd"}) {
             JSONObject context = event.optJSONObject(field);
@@ -194,9 +220,11 @@ final class Diagnostics {
             try {
                 JSONObject event = new JSONObject(line.substring(STRUCTURED.length()));
                 removeLegacyNetworkNames(event);
+                redactFields(event,true);
                 line = STRUCTURED + event;
             } catch (org.json.JSONException invalid) { return; }
         }
+        else line=redactText(line,true);
         if (entries.size() >= CAPACITY) entries.removeFirst();
         entries.addLast(line);
     }

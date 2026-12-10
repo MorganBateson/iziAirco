@@ -46,6 +46,8 @@ final class LanScope {
         return result;
     }
     java.net.HttpURLConnection open(java.net.URL url) throws java.io.IOException {
+        if (!LocalEndpointPolicy.allowed(url) || !contains(url.getHost()))
+            throw new java.net.NoRouteToHostException("Unauthorized local endpoint");
         // For an explicitly excluded VPN destination only, use ordinary OS routing, not a bypass binding.
         return (java.net.HttpURLConnection)(vpnNetwork!=null
             ? url.openConnection(java.net.Proxy.NO_PROXY) : network.openConnection(url,java.net.Proxy.NO_PROXY));

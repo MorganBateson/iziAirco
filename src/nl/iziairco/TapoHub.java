@@ -175,8 +175,9 @@ final class TapoHub {
     private byte[] post(String endpoint, byte[] body) throws IOException {
         checkSession();
         java.net.URL url = URI.create(baseUrl + endpoint).toURL();
-        HttpURLConnection connection = network == null
-            ? (HttpURLConnection) url.openConnection(java.net.Proxy.NO_PROXY) : network.open(url);
+        if (network == null || !LocalEndpointPolicy.allowed(url))
+            throw new java.net.NoRouteToHostException("Authorized local route required");
+        HttpURLConnection connection = network.open(url);
         try {
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(5000);
