@@ -411,7 +411,6 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        appUpdates.finishInstall(request, result);
         if (request == LOG_SHARE_REQUEST && pendingLogSnapshot != null) {
             java.util.Map<Diagnostics,String> snapshot = pendingLogSnapshot; pendingLogSnapshot = null;
             askClearLogs(snapshot);

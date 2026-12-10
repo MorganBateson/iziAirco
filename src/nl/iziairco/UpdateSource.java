@@ -4,17 +4,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.Locale;
-import java.util.function.BooleanSupplier;
-import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -25,17 +19,12 @@ final class UpdateSource {
     private static final Pattern VERSION = Pattern.compile("v?((?:0|[1-9][0-9]{0,8})\\.(?:0|[1-9][0-9]{0,8})\\.(?:0|[1-9][0-9]{0,8}))");
 
     static final class Release {
-        final String version, published, notes, digest;
-        final URL asset;
-        final long size;
+        final String version, published, notes;
 
-        Release(String version, String published, String notes, URL asset, long size, String digest) {
+        Release(String version, String published, String notes) {
             this.version = version;
             this.published = published;
             this.notes = notes;
-            this.asset = asset;
-            this.size = size;
-            this.digest = digest;
         }
     }
 
@@ -88,13 +77,13 @@ final class UpdateSource {
             }
             long size = asset.optLong("size", -1);
             String digest = asset.isNull("digest") ? "" : asset.optString("digest");
-            if (size <= 0 || size > MAX_BYTES || !UpdateIntegrity.validDigest(digest)) {
+            if (size <= 0 || size > MAX_BYTES || !digest.matches("sha256:[a-f0-9]{64}")) {
                 throw new IOException("Invalid APK size or digest");
             }
             if (selected != null) throw new IOException("Ambiguous release APK");
             String notes = json.isNull("body") ? "" : json.optString("body").trim();
             selected = new Release(versionName, json.optString("published_at"),
-                notes.substring(0, Math.min(1400, notes.length())), location, size, digest);
+                notes.substring(0, Math.min(1400, notes.length())));
         }
         return selected;
     }
@@ -119,64 +108,6 @@ final class UpdateSource {
     static boolean safeUrl(URL url) {
         return "https".equals(url.getProtocol()) && url.getUserInfo() == null && url.getRef() == null
             && (url.getPort() == -1 || url.getPort() == 443);
-    }
-
-    static boolean allowedRedirect(URL url) {
-        return safeUrl(url) && ("release-assets.githubusercontent.com".equalsIgnoreCase(url.getHost())
-            || "objects.githubusercontent.com".equalsIgnoreCase(url.getHost()));
-    }
-
-    static void download(Release release, File destination, BooleanSupplier cancel, IntConsumer progress) throws Exception {
-        if (!UpdateIntegrity.validDigest(release.digest)) throw new IOException("Missing or invalid trusted APK digest");
-        URL url = release.asset;
-        if (!safeUrl(url) || !"github.com".equalsIgnoreCase(url.getHost())) throw new IOException("Invalid download origin");
-        for (int redirects = 0; redirects < 5; redirects++) {
-            if (cancel.getAsBoolean()) throw new IOException("Cancelled");
-            HttpURLConnection conn = connect(url);
-            try {
-                int status = conn.getResponseCode();
-                if (status == 429 || status == 403) throw limits(conn);
-                if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
-                    String target = conn.getHeaderField("Location");
-                    if (target == null) throw new IOException("Missing download redirect");
-                    url = new URL(url, target);
-                    if (!allowedRedirect(url)) throw new IOException("Unexpected download redirect");
-                    continue;
-                }
-                if (status != 200) throw new IOException("Unexpected download status");
-                long size = conn.getContentLengthLong();
-                if (size >= 0 && size != release.size) throw new IOException("Unexpected content length");
-                transfer(release, conn, destination, cancel, progress);
-                return;
-            } finally {
-                conn.disconnect();
-            }
-        }
-        throw new IOException("Too many download redirects");
-    }
-
-    private static void transfer(Release release, HttpURLConnection conn, File destination,
-                                 BooleanSupplier cancel, IntConsumer progress) throws Exception {
-        MessageDigest hash = MessageDigest.getInstance("SHA-256");
-        long count = 0, start = System.nanoTime();
-        int last = -1;
-        try (InputStream input = conn.getInputStream(); FileOutputStream output = new FileOutputStream(destination)) {
-            byte[] buffer = new byte[16384];
-            int length;
-            while ((length = input.read(buffer)) != -1) {
-                if (cancel.getAsBoolean() || System.nanoTime() - start > 180_000_000_000L) throw new IOException("Download stopped");
-                count += length;
-                if (count > release.size) throw new IOException("APK larger than release");
-                output.write(buffer, 0, length);
-                hash.update(buffer, 0, length);
-                int percent = (int) (count * 100 / release.size);
-                if (percent != last) progress.accept(last = percent);
-            }
-        }
-        StringBuilder digest = new StringBuilder("sha256:");
-        for (byte value : hash.digest()) digest.append(String.format(Locale.ROOT, "%02x", value & 255));
-        if (count != release.size || !UpdateIntegrity.matches(release.digest, digest.toString())
-                || cancel.getAsBoolean()) throw new IOException("APK incomplete or invalid");
     }
 
     private static HttpURLConnection connect(URL url) throws IOException {

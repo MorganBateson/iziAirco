@@ -15,7 +15,7 @@ public final class LogAttachment extends ContentProvider {
     static final String DIRECTORY = "shared-logs";
 
     @Override public boolean onCreate() { return true; }
-    @Override public String getType(Uri uri) { return updateName(uri) ? AppUpdates.MIME : "text/plain"; }
+    @Override public String getType(Uri uri) { return "text/plain"; }
 
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         File file = resolve(uri);
@@ -41,17 +41,8 @@ public final class LogAttachment extends ContentProvider {
     private File resolve(Uri uri) {
         if (uri.getPathSegments().size() != 1) return null;
         String name = uri.getLastPathSegment();
-        if (updateName(uri)) {
-            String pending = getContext().getSharedPreferences("airco", 0).getString("update.file", null);
-            return name.equals(pending) ? new File(new File(getContext().getCacheDir(), AppUpdates.DIRECTORY), name) : null;
-        }
         if (name == null || !name.matches("iziAirco-log-[0-9a-f]{32}\\.txt")) return null;
         return new File(new File(getContext().getCacheDir(), DIRECTORY), name);
-    }
-
-    private static boolean updateName(Uri uri) {
-        String name = uri.getLastPathSegment();
-        return uri.getPathSegments().size() == 1 && name != null && name.matches("iziairco-[0-9]+\\.apk");
     }
 
     @Override public Uri insert(Uri uri, ContentValues values) { throw new UnsupportedOperationException(); }

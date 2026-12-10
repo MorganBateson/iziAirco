@@ -5,8 +5,7 @@ manifest=ET.parse('AndroidManifest.xml').getroot()
 assert manifest.get('package')=='nl.mijnairco'
 assert {x.get(ns+'name') for x in manifest.findall('uses-permission')}=={
 'android.permission.INTERNET','android.permission.ACCESS_NETWORK_STATE',
-'android.permission.ACCESS_WIFI_STATE','android.permission.CHANGE_WIFI_MULTICAST_STATE',
-'android.permission.REQUEST_INSTALL_PACKAGES'}
+'android.permission.ACCESS_WIFI_STATE','android.permission.CHANGE_WIFI_MULTICAST_STATE'}
 assert manifest.find('application').get(ns+'icon')=='@mipmap/iziairco_launcher'
 assert manifest.find('application').get(ns+'roundIcon')=='@mipmap/iziairco_launcher'
 color=ET.parse('res/values/launcher_colors.xml').getroot().find('color').text
