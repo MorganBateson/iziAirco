@@ -863,8 +863,11 @@ public final class MainActivity extends Activity {
                     unit.frame = result;
                     if (!result.on) unit.commands.discardSettings();
                     rememberAirflow(unit, result);
-                    if (batch != null && problem == null && batch.settings.containsKey(AirconFrame.Field.ENTRUST)) {
-                        unit.lastEntrust = result.entrust;
+                    // Current verified state takes precedence over an earlier command outcome.
+                    // Keep the outcome for the current ENTRUST request, not unrelated later reads.
+                    if (batch == null && result.verifiedStatus && result.entrust != null
+                            && unit.commands.desired(AirconFrame.Field.ENTRUST) == null) {
+                        unit.entrustMessage = null;
                     }
                     unit.lastStatusAt = android.os.SystemClock.elapsedRealtime();
                     unit.nextPollAt=PollPolicy.deadline(unit.lastStatusAt,pollInterval(unit));
@@ -2992,7 +2995,11 @@ public final class MainActivity extends Activity {
             prefs.edit().putString(AirconStore.key(unit.id, "entrust.profile"), profile).apply();
             unit.diagnostics.record("WF-RAC · 3D Auto verified by active state with valid frame checksum");
         }
-        if (entrustVerified(unit) && status.entrust != null) unit.lastEntrust = status.entrust;
+        if (status.verifiedStatus && !status.reducedStatus && status.entrust != null) {
+            if (!java.util.Objects.equals(unit.lastEntrust, status.entrust))
+                unit.diagnostics.record("WF-RAC · 3D Auto observed · " + (status.entrust ? "ON" : "OFF"));
+            unit.lastEntrust = status.entrust;
+        }
         if (status.verifiedStatus && status.outdoorQuiet != null) {
             unit.lastOutdoorQuiet = status.outdoorQuiet;
             unit.quietObservedAt = System.currentTimeMillis();
@@ -3022,7 +3029,7 @@ public final class MainActivity extends Activity {
     }
 
     private Boolean confirmedEntrust(Unit unit) {
-        return online(unit) && (LocalAircon.DEMO.equals(unit.address) || entrustVerified(unit) || java.util.Objects.equals(unit.lastEntrust, unit.frame.entrust))
+        return online(unit) && unit.frame.verifiedStatus && !unit.frame.reducedStatus
             ? unit.frame.entrust : null;
     }
 

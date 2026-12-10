@@ -40,6 +40,14 @@ public final class FrameSmoke {
         if(!demo.verifiedStatus || !demo.on || !Boolean.TRUE.equals(demo.compressorRunning)) throw new AssertionError("demo");
         AirconFrame off=AirconFrame.demo(demo,java.util.Collections.singletonMap(AirconFrame.Field.POWER,0));
         if(off.on || Boolean.TRUE.equals(off.compressorRunning)) throw new AssertionError("demo off");
+        AirconFrame autoOn=AirconFrame.demo(demo,java.util.Collections.singletonMap(AirconFrame.Field.ENTRUST,1));
+        AirconFrame autoOff=AirconFrame.demo(autoOn,java.util.Collections.singletonMap(AirconFrame.Field.ENTRUST,0));
+        if(!autoOn.matchesEntrust(1)||autoOn.matchesEntrust(0)) throw new AssertionError("3D Auto on");
+        if(!autoOff.matchesEntrust(0)||autoOff.matchesEntrust(1)||autoOff.matchesEntrust(2)) throw new AssertionError("3D Auto off");
+        if(b.matchesEntrust(0)||b.matchesEntrust(1)) throw new AssertionError("reduced entrust unknown");
+        if(new AirconFrame(bad).matchesEntrust(0)) throw new AssertionError("bad CRC entrust");
+        AirconFrame swing=AirconFrame.demo(autoOff,java.util.Collections.singletonMap(AirconFrame.Field.HORIZONTAL,0));
+        if(swing.entrust!=null||swing.matchesEntrust(0)) throw new AssertionError("ambiguous swing remains unknown");
         System.out.println("Frame smoke tests passed");
     }
 }

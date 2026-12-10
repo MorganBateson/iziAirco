@@ -144,6 +144,11 @@ final class AirconFrame {
         return new AirconFrame(b);
     }
 
+    boolean matchesEntrust(int value) {
+        return verifiedStatus && !reducedStatus && (value == 0 || value == 1)
+            && Boolean.valueOf(value == 1).equals(entrust);
+    }
+
     boolean sameDisplay(AirconFrame other) {
         return other != null && daikin == other.daikin && on == other.on && mode == other.mode && Double.compare(setpoint,other.setpoint)==0
             && Double.compare(indoorC,other.indoorC)==0 && Double.compare(outdoorC,other.outdoorC)==0

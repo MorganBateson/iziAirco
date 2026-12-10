@@ -347,7 +347,15 @@ final class LocalAircon {
             return setQuiet(current, settings.get(AirconFrame.Field.SILENT), verifying);
         }
         Integer entrust = settings.get(AirconFrame.Field.ENTRUST);
-        if (entrust != null) checkEntrust(current, entrust);
+        if (entrust != null) {
+            checkEntrust(current, entrust);
+            // Fresh ordinary read already confirms the requested state. Do not register,
+            // acquire a write lease or issue a redundant ENTRUST command.
+            if (settings.size() == 1 && current.matchesEntrust(entrust)) {
+                diagnostics.record("WF-RAC · 3D Auto already in requested state · no write sent");
+                return current;
+            }
+        }
         checkWriteLock();
         if (settings.size() > 1 && !v2) throw new SeparateCommands();
         if ((!v2 || negotiatedFormat != null) && !registered) registerWithFallback();
@@ -459,7 +467,7 @@ final class LocalAircon {
             case FAN: return frame.fan == value;
             case VERTICAL: return frame.vertical == value;
             case HORIZONTAL: return knowsHorizontalPosition(frame) && frame.horizontal == value;
-            case ENTRUST: return Boolean.valueOf(value == 1).equals(frame.entrust);
+            case ENTRUST: return frame.matchesEntrust(value);
             case SILENT: return Boolean.valueOf(value == 1).equals(frame.outdoorQuiet);
             default: throw new IllegalArgumentException();
         }
@@ -528,7 +536,11 @@ final class LocalAircon {
             try {
                 AirconFrame fresh = readStatus();
                 if (fresh.verifiedStatus) last = fresh;
-                if (matchesAll(fresh, settings)) return fresh;
+                if (matchesAll(fresh, settings)) {
+                    if (settings.containsKey(AirconFrame.Field.ENTRUST))
+                        diagnostics.record("WF-RAC · 3D Auto target state observed · readback does not establish who changed it");
+                    return fresh;
+                }
             } catch (Exception error) {
                 diagnostics.record("WF-RAC · Status verification read stopped · " + errorName(error));
                 if (lostEndpoint(error) || cancelled || error instanceof InterruptedException) throw error;
