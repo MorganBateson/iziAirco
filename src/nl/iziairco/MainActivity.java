@@ -2751,23 +2751,29 @@ public final class MainActivity extends Activity {
         add(heading,label(t("rc.fan"),stacked?14:12,true,NAVY),-2,-2);
         add(heading,new View(this),5,1);
         LinearLayout buttons=card;
-        if (stacked) {
+        if(stacked) {
             card.setMinimumHeight(dp(110));
             add(card,heading,-1,-2); gap(card,6);
             buttons=row(); add(card,buttons,-1,-2);
         }
+        int speed=fan(unit);
         boolean enabled=controls && mode(unit)!=AirconFrame.DRY;
-        for(int i=0;i<5;i++){
-            int speed=i;
-            boolean selected=fan(unit)==i;
-            String name=i==0?t("fan.auto"):String.valueOf(i);
-            TextView action=button(name,13,selected?BLUE:Color.TRANSPARENT,NAVY);
-            bindClick(action,i==0?name:t("fan.level",i),()->change(unit,AirconFrame.Field.FAN,speed));
-            action.setEnabled(enabled);
-            action.setAlpha(enabled?1f:.5f);
-            if(i==0) action.setMinWidth(dp(46));
-            weight(buttons,action,43);
-        }
+        TextView auto=button(t("fan.auto"),12,speed==0?BLUE:Color.TRANSPARENT,NAVY);
+        bindClick(auto,t("fan.auto"),()->change(unit,AirconFrame.Field.FAN,0));
+        auto.setEnabled(enabled); auto.setAlpha(enabled?1f:.5f);
+        add(buttons,auto,46,43);
+        TextView down=button("‹",23,Color.TRANSPARENT,BLUE_LINK);
+        bindClick(down,t("fan.level",Math.max(1,speed-1)),()->change(unit,AirconFrame.Field.FAN,Math.max(1,speed-1)));
+        down.setEnabled(enabled && speed>1); down.setAlpha(down.isEnabled()?1f:.35f);
+        add(buttons,down,38,43);
+        FanBars bars=new FanBars(this,4,speed);
+        bars.setContentDescription(speed==0?t("fan.auto"):speed>0?t("fan.level",speed):"—");
+        bars.setAlpha(enabled?1f:.5f);
+        weight(buttons,bars,43);
+        TextView up=button("›",23,Color.TRANSPARENT,BLUE_LINK);
+        bindClick(up,t("fan.level",Math.min(4,Math.max(1,speed+1))),()->change(unit,AirconFrame.Field.FAN,Math.min(4,Math.max(1,speed+1))));
+        up.setEnabled(enabled && speed<4); up.setAlpha(up.isEnabled()?1f:.35f);
+        add(buttons,up,38,43);
         return card;
     }
 
