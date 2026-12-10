@@ -85,6 +85,10 @@ public final class MainActivity extends Activity {
     private boolean explicitSearch, discoveryStarted, discoveryFailed, daikinScan;
     private final HashMap<String,Integer> resolveAttempts=new HashMap<>();
     private final java.util.Set<String> daikinHosts=new java.util.HashSet<>();
+    private final LinkedHashMap<String,String> brandHosts=new LinkedHashMap<>();
+    private long brandHostsGeneration=-1;
+    private AlertDialog brandDialog;
+    private static final String DETECTED_BRAND="pairing.detected_brand";
     private volatile boolean foreground;
     private android.net.wifi.WifiManager.MulticastLock multicast;
     private android.net.Network verifiedLan;
@@ -503,7 +507,7 @@ public final class MainActivity extends Activity {
         routeGeneration++;
         verifiedLan = null;
         stopDiscovery();
-        discovered.clear();
+        discovered.clear();daikinHosts.clear();brandHosts.clear();brandHostsGeneration=-1;
         discoveryDiagnostics.record(next == null ? "LAN · Local requests paused" : "LAN · Route changed; fresh status required");
         for (Unit unit : units.values()) {
             unit.sensorReadGeneration++;
@@ -3576,14 +3580,18 @@ public final class MainActivity extends Activity {
         unit.sensorReadGeneration++;
         units.remove(unit.id);
         store.remove(unit.id);
-        if("NONE".equals(activeBrand())){stopDiscovery();discovered.clear();daikinHosts.clear();verifiedLan=null;}
+        if(!LocalAircon.DEMO.equals(unit.address) && units.values().stream().noneMatch(u->!LocalAircon.DEMO.equals(u.address))){
+            prefs.edit().remove(DETECTED_BRAND).apply();
+            stopDiscovery();discovered.clear();daikinHosts.clear();brandHosts.clear();brandHostsGeneration=-1;verifiedLan=null;
+        }
         if (unit.id.equals(page)) { page=OVERVIEW; showDirections=false; }
         return true;
     }
 
     private String activeBrand() {
         for(Unit u:units.values())if(!LocalAircon.DEMO.equals(u.address))return u.client.isDaikin()?"DAIKIN":"MHI";
-        return "NONE";
+        String saved=prefs.getString(DETECTED_BRAND,"NONE");
+        return "MHI".equals(saved)||"DAIKIN".equals(saved)?saved:"NONE";
     }
 
     private boolean acceptsBrand(String brand) {
@@ -3599,7 +3607,159 @@ public final class MainActivity extends Activity {
         return null;
     }
 
+    private void addDemoAircon() {
+        String id=UUID.randomUUID().toString();
+        String baseName=t("demo.name");
+        List<String> usedNames=new ArrayList<>();
+        for(Unit existing:units.values())usedNames.add(unitName(existing));
+        long number=DemoNames.nextNumber(baseName,prefs.getLong("demo.next_number",1L),usedNames);
+        store.save(id,baseName+" "+number,LocalAircon.DEMO,new AirconStore.Connection(null,null,null));
+        prefs.edit().putLong("demo.next_number",number+1).apply();
+        Unit added=loadUnit(id);units.put(id,added);refresh(added);update();
+    }
+
+    private final class BrandRadar extends View {
+        private final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+        BrandRadar(){super(MainActivity.this);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);
+            float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(x,y)-dp(8);
+            if(r<=0)return;
+            pen.setColor(0xFF688CC8);pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(dp(1));
+            for(int i=1;i<=3;i++)canvas.drawCircle(x,y,r*i/3f,pen);
+            canvas.drawLine(x-r,y,x+r,y,pen);canvas.drawLine(x,y-r,x,y+r,pen);
+            float angle=(android.os.SystemClock.elapsedRealtime()%1800L)*360f/1800f;
+            pen.setStyle(Paint.Style.FILL);pen.setColor(0x33688CC8);
+            canvas.drawArc(x-r,y-r,x+r,y+r,angle-65f,65f,true,pen);
+            pen.setColor(0xFF688CC8);pen.setStrokeWidth(dp(2));
+            double radians=Math.toRadians(angle);
+            canvas.drawLine(x,y,x+(float)Math.cos(radians)*r,y+(float)Math.sin(radians)*r,pen);
+            canvas.drawCircle(x,y,dp(3),pen);
+            if(isShown()&&isAttachedToWindow()&&foreground)postInvalidateOnAnimation();
+        }
+    }
+
+    private void detectBrand(){
+        if(brandDialog!=null&&brandDialog.isShowing())return;
+        if(!"NONE".equals(activeBrand())){setup(null);return;}
+        stopDiscovery();discovered.clear();daikinHosts.clear();brandHosts.clear();brandHostsGeneration=-1;
+        LanScope route=localRoute;
+        long generation=routeGeneration,epoch=discoveryEpoch;
+        LinearLayout form=column();form.setGravity(Gravity.CENTER_HORIZONTAL);
+        form.setPadding(dp(20),dp(10),dp(20),dp(10));
+        BrandRadar radar=new BrandRadar();add(form,radar,132,132);
+        TextView message=label(t("unit.brand_detecting"),15,true,NAVY);
+        message.setGravity(Gravity.CENTER);message.setMinLines(3);
+        message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        add(form,message,-1,-2);
+        AlertDialog scan=dialogBuilder().setTitle(t("unit.add")).setView(form)
+            .setNegativeButton(t("common.cancel"),null)
+            .setNeutralButton(t("demo.add"),null)
+            .setPositiveButton(t("unit.scan"),null).create();
+        brandDialog=scan;
+        ConnectionCheck[] probe={null};
+        boolean[] finished={false};
+        scan.setOnDismissListener(d->{
+            if(brandDialog==scan)brandDialog=null;
+            if(probe[0]!=null)probe[0].cancel();
+            if(discoveryEpoch==epoch)stopDiscovery();
+        });
+        scan.show();
+        scan.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{scan.dismiss();addDemoAircon();});
+        scan.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{scan.dismiss();detectBrand();});
+        scan.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        java.util.function.BooleanSupplier valid=()->!finished[0]&&brandDialog==scan&&scan.isShowing()
+            &&epoch==discoveryEpoch&&generation==routeGeneration&&communicationAllowed()
+            &&route!=null&&route.wifi(this)&&sameLan(route);
+        Runnable noBrand=()->{
+            if(finished[0]||!scan.isShowing())return;
+            finished[0]=true;
+            if(probe[0]!=null)probe[0].cancel();
+            if(discoveryEpoch==epoch)stopDiscovery();
+            radar.setVisibility(View.INVISIBLE);
+            message.setText(t("unit.brand_none"));
+            scan.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+        };
+        java.util.function.Consumer<String> found=brand->{
+            if(!valid.getAsBoolean()||!"NONE".equals(activeBrand())){noBrand.run();return;}
+            LinkedHashMap<String,String> eligible=new LinkedHashMap<>();
+            discovered.forEach((service,host)->{if(routeCurrent(route,generation,host))eligible.put(service,host);});
+            if(eligible.isEmpty()){noBrand.run();return;}
+            finished[0]=true;
+            brandHosts.putAll(eligible);brandHostsGeneration=generation;
+            prefs.edit().putString(DETECTED_BRAND,brand).apply();
+            scan.dismiss();setup(null);
+        };
+        if(!valid.getAsBoolean()){noBrand.run();return;}
+        explicitSearch=true;
+        Runnable daikin=()->{
+            if(!valid.getAsBoolean()){noBrand.run();return;}
+            message.setText(t("unit.brand_search_daikin"));
+            daikinScan=true;discoveryDiagnostics.record("Daikin · UDP discovery started");
+            io.execute(()->{
+                java.util.Map<String,String> results=java.util.Collections.emptyMap();Exception failure=null;
+                try{results=DaikinDiscovery.search(route,()->foreground&&!destroyed&&epoch==discoveryEpoch&&generation==routeGeneration);}
+                catch(Exception e){failure=e;}
+                java.util.Map<String,String> detected=results;Exception failed=failure;
+                ui.post(()->{
+                    if(!valid.getAsBoolean()){noBrand.run();return;}
+                    daikinScan=false;
+                    if(failed!=null){discoveryDiagnostics.record("Daikin · Discovery failed · "+failed.getClass().getSimpleName());noBrand.run();return;}
+                    int n=1;
+                    for(String host:detected.values())if(routeCurrent(route,generation,host)){
+                        discovered.put("Daikin "+n++,host);daikinHosts.add(host);
+                    }
+                    discoveryDiagnostics.record("Daikin · Discovery complete · "+discovered.size());
+                    if(discovered.isEmpty())noBrand.run();else found.accept("DAIKIN");
+                });
+            });
+        };
+        message.setText(t("unit.brand_search_mhi"));
+        startDiscovery();
+        NsdManager.DiscoveryListener origin=discovery;
+        long deadline=android.os.SystemClock.elapsedRealtime()+3000L;
+        Runnable mhi=new Runnable(){
+            @Override public void run(){
+                if(!valid.getAsBoolean()){noBrand.run();return;}
+                if(probe[0]!=null)return;
+                String candidate=null;
+                for(String host:discovered.values())if(routeCurrent(route,generation,host)){candidate=host;break;}
+                if(candidate!=null){
+                    String host=candidate;
+                    ConnectionCheck check=new ConnectionCheck(host,operator,new AirconStore.Connection(null,null,null),
+                        discoveryDiagnostics,boundRoute(route,generation),false,()->foreground&&!destroyed&&epoch==discoveryEpoch&&generation==routeGeneration&&routeCurrent(route,generation,host));
+                    probe[0]=check;
+                    io.execute(()->{
+                        ConnectionCheck.Verified result=null;
+                        try{result=check.connectPairing("MHI",false,false);}catch(Exception ignored){}
+                        ConnectionCheck.Verified verified=result;
+                        ui.post(()->{
+                            if(!valid.getAsBoolean()||probe[0]!=check){noBrand.run();return;}
+                            probe[0]=null;
+                            if(verified!=null&&verified.client.connection().identified()&&verified.frame.verifiedStatus
+                                &&routeCurrent(route,generation,host)){
+                                stopNsd();found.accept("MHI");return;
+                            }
+                            discoveryDiagnostics.record("WF-RAC · Brand verification inconclusive");
+                            noBrand.run();
+                        });
+                    });
+                    ui.postDelayed(()->{if(probe[0]==check){check.cancel();noBrand.run();}},12000L);
+                    return;
+                }
+                if(android.os.SystemClock.elapsedRealtime()<deadline){ui.postDelayed(this,150L);return;}
+                boolean complete=origin!=null&&discovery==origin&&discoveryStarted&&!discoveryFailed&&!resolving&&resolveQueue.isEmpty()
+                    &&activeServices.isEmpty()&&discovered.isEmpty();
+                stopNsd();
+                discoveryDiagnostics.record("WF-RAC · Discovery "+(complete?"complete":"incomplete")+" · "+discovered.size());
+                if(complete)daikin.run();else noBrand.run();
+            }
+        };
+        ui.post(mhi);
+    }
+
     private void setup(Unit unit) {
+        if(unit==null&&"NONE".equals(activeBrand())){detectBrand();return;}
         if (unit != null && LocalAircon.DEMO.equals(unit.address)) {
             EditText name = new EditText(this); name.setText(unit.name);
             dialogBuilder().setTitle(t("common.name")).setView(name).setNegativeButton(t("common.cancel"),null)
@@ -3610,8 +3770,10 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, t("transport.wait"), Toast.LENGTH_SHORT).show();
             return;
         }
+        String pairingBrand=unit==null?activeBrand():store.connection(unit.id).brand;
+        boolean daikinPairing="DAIKIN".equals(pairingBrand);
         AirconStore.Connection expected = unit == null
-            ? new AirconStore.Connection(null, null, null) : store.connection(unit.id);
+            ? new AirconStore.Connection(null,null,null,daikinPairing?"http":null,false,pairingBrand) : store.connection(unit.id);
         LinearLayout form = column();
         form.setPadding(dp(22), dp(6), dp(22), dp(12));
         EditText name = new EditText(this);
@@ -3625,6 +3787,11 @@ public final class MainActivity extends Activity {
         address.setHint(t("unit.local_ip"));
         address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         if (unit != null) address.setText(unit.address);
+        else if(brandHostsGeneration==routeGeneration&&localRoute!=null){
+            java.util.Set<String> candidates=new java.util.LinkedHashSet<>();
+            for(String host:brandHosts.values())if(localRoute.contains(host)&&matchingUnit(null,host,null)==null)candidates.add(host);
+            if(candidates.size()==1){String host=candidates.iterator().next();address.setText(host);name.setText("Airco "+host);}
+        }
         add(form, address, -1, 50);
         TextView discoverButton = button(t("unit.scan"), 16, BLUE_CARD, NAVY);
         discoverButton.setTextColor(Color.WHITE);
@@ -3637,6 +3804,7 @@ public final class MainActivity extends Activity {
         advanced.setText(t("transport.advanced"));
         advanced.setTextColor(NAVY);
         add(form,advanced,-1,-2);
+        if(daikinPairing)advanced.setVisibility(View.GONE);
         LinearLayout advancedPanel=column();
         add(form,advancedPanel,-1,-2);
         advancedPanel.setVisibility(View.GONE);
@@ -3669,7 +3837,8 @@ public final class MainActivity extends Activity {
             probeLog.networkSnapshot(addressValue -> NetworkDiagnostics.capture(this, addressValue));
         }
         boolean[] savedNew = {false};
-        AlertDialog dialog = dialogBuilder().setTitle(t(unit == null ? "unit.add" : "unit.edit"))
+        AlertDialog dialog = dialogBuilder().setTitle(unit==null
+            ? t(daikinPairing?"unit.brand_daikin":"unit.brand_mhi") : t("unit.edit"))
             .setView(formScroll).setNegativeButton(t("common.cancel"), null)
             .setPositiveButton(t("common.save"), null).create();
         pairing = true;
@@ -3688,15 +3857,8 @@ public final class MainActivity extends Activity {
             TextView demo = button(t("demo.add"), 16, BLUE_CARD, NAVY);
             demo.setOnClickListener(v -> {
                 if (!dialog.isShowing() || savedNew[0]) return;
-                String id = UUID.randomUUID().toString();
-                String baseName = t("demo.name");
-                List<String> usedNames = new ArrayList<>();
-                for (Unit existing : units.values()) usedNames.add(unitName(existing));
-                long number = DemoNames.nextNumber(baseName,prefs.getLong("demo.next_number",1L),usedNames);
-                store.save(id, baseName + " " + number, LocalAircon.DEMO, new AirconStore.Connection(null,null,null));
-                prefs.edit().putLong("demo.next_number", number + 1).apply();
-                Unit added = loadUnit(id); units.put(id,added); savedNew[0]=true;
-                dialog.dismiss(); refresh(added); update();
+                savedNew[0]=true;
+                dialog.dismiss();addDemoAircon();
             });
             demo.setTextColor(Color.WHITE);
             primary(demo,13);
@@ -3711,7 +3873,15 @@ public final class MainActivity extends Activity {
             discoverButton.setEnabled(available);
             discoverButton.setAlpha(available?1f:.45f);
         };
-        discoverButton.setOnClickListener(v->searchAircons(dialog,address,name,unit,preferHttp.isChecked(),save));
+        boolean[] cachedShown={false};
+        discoverButton.setOnClickListener(v->{
+            if(unit==null&&!cachedShown[0]&&brandHostsGeneration==routeGeneration&&localRoute!=null&&!brandHosts.isEmpty()){
+                cachedShown[0]=true;
+                discovered.clear();discovered.putAll(brandHosts);daikinHosts.clear();
+                if(daikinPairing)daikinHosts.addAll(brandHosts.values());
+                showDiscovered(dialog,address,name,unit,preferHttp.isChecked(),save,localRoute);
+            }else searchAircons(dialog,address,name,unit,preferHttp.isChecked(),save);
+        });
         updateSearch.run();
         Runnable watchSearch = new Runnable() {
             @Override public void run() {
@@ -3760,7 +3930,7 @@ public final class MainActivity extends Activity {
             addProgress(status, t(benchmark ? "transport.benchmarking" : "unit.verifying"));
             ConnectionCheck check = new ConnectionCheck(ip, operator, expected, probeLog, boundRoute(route, generation), false,()->routeCurrent(route,generation,ip));
             activeCheck[0] = check;
-            String brand=unit!=null?expected.brand:daikinHosts.contains(ip)?"DAIKIN":activeBrand();
+            String brand=pairingBrand;
             io.execute(() -> {
                 ConnectionCheck.Verified verified = null;
                 ConnectionCheck.Benchmark timings = null;
@@ -3893,7 +4063,8 @@ public final class MainActivity extends Activity {
         stopDiscovery(); discovered.clear(); daikinHosts.clear();
         explicitSearch=true;
         long epoch=discoveryEpoch, generation=routeGeneration;
-        String brand=activeBrand();
+        String brand=current==null?activeBrand():store.connection(current.id).brand;
+        if("NONE".equals(brand)){stopDiscovery();return;}
         ProgressBar progress=new ProgressBar(this);
         AlertDialog scan=dialogBuilder().setTitle(t("unit.scan")).setView(progress)
             .setNegativeButton(t("common.cancel"),(d,w)->stopDiscovery()).create();
@@ -3936,7 +4107,6 @@ public final class MainActivity extends Activity {
             stopNsd();
             discoveryDiagnostics.record("WF-RAC · Discovery "+(complete?"complete":"incomplete")+" · "+discovered.size());
             if(!complete&&empty){stopDiscovery();scan.dismiss();Toast.makeText(this,t("unit.scan_failed"),Toast.LENGTH_LONG).show();return;}
-            if(complete&&empty&&"NONE".equals(brand)){daikin.run();return;}
             finish.run();
         },8000L);
     }
