@@ -1,8 +1,8 @@
-name: 0.5.2 RC9 unsigned build
+name: IZ-078 RC10 pre-migration internal regression
 on:
   push:
     branches:
-      - feature/0.5.2-RC9
+      - feature/0.5.2-RC10
 permissions:
   contents: read
 jobs:
@@ -94,7 +94,7 @@ jobs:
           javac -d "$RUNNER_TEMP/daikin-tests" src/nl/iziairco/{AirconFrame,DaikinProtocol}.java tests/DaikinSmoke.java
           java -cp "$RUNNER_TEMP/daikin-tests" nl.iziairco.DaikinSmoke
       - name: Build unsigned APK
-        run: bash build.sh --unsigned out/iziairco-0.5.2-RC9-unsigned.apk
+        run: bash build.sh --unsigned out/iziairco-IZ078-internal-unsigned.apk
       - name: Diagnostic privacy smoke tests
         shell: bash
         run: |
@@ -111,7 +111,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apk=out/iziairco-0.5.2-RC9-unsigned.apk
+          apk=out/iziairco-IZ078-internal-unsigned.apk
           "$ANDROID_BUILD_TOOLS/zipalign" -c -p 4 "$apk"
           "$ANDROID_BUILD_TOOLS/aapt2" dump badging "$apk" > out/badging.txt
           cat out/badging.txt
@@ -135,13 +135,13 @@ jobs:
             echo "Unexpected signed APK" >&2
             exit 1
           fi
-          (cd out && sha256sum iziairco-0.5.2-RC9-unsigned.apk > SHA256SUMS.txt)
+          (cd out && sha256sum iziairco-IZ078-internal-unsigned.apk > SHA256SUMS.txt)
           cat out/SHA256SUMS.txt
       - name: Verify cleanup resources and measure candidate
         shell: bash
         run: |
           set -euo pipefail
-          apk=out/iziairco-0.5.2-RC9-unsigned.apk
+          apk=out/iziairco-IZ078-internal-unsigned.apk
           "$ANDROID_BUILD_TOOLS/aapt2" dump resources "$apk" > out/resources.txt
           if grep -E 'drawable/(iziairco_logo|waves)([[:space:]]|$)' out/resources.txt; then
             echo "Obsolete drawable remains" >&2
@@ -174,7 +174,7 @@ jobs:
           python3 - <<'PY'
           import pathlib, zipfile
           old = pathlib.Path("baseline-rc8/out/rc8-baseline-unsigned.apk")
-          new = pathlib.Path("out/iziairco-0.5.2-RC9-unsigned.apk")
+          new = pathlib.Path("out/iziairco-IZ078-internal-unsigned.apk")
           def size(p):
               with zipfile.ZipFile(p) as z:
                   return p.stat().st_size, sum(i.file_size for i in z.infolist() if i.filename.endswith(".dex"))
@@ -183,13 +183,4 @@ jobs:
           print("RC8 DEX bytes:", a[1], "RC9 DEX bytes:", b[1], "delta:", b[1]-a[1])
           pathlib.Path("out/size-comparison.txt").write_text(f"RC8 APK={a[0]} RC9 APK={b[0]} delta={b[0]-a[0]}\nRC8 DEX={a[1]} RC9 DEX={b[1]} delta={b[1]-a[1]}\n")
           PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: iziAirco-0.5.2-RC9-unsigned
-          path: |
-            out/iziairco-0.5.2-RC9-unsigned.apk
-            out/SHA256SUMS.txt
-            out/badging.txt
-            out/size-comparison.txt
-          if-no-files-found: error
-          retention-days: 7
+      # Internal compile/inspection only. Do not upload or distribute APK while rights review is open.
