@@ -1263,6 +1263,9 @@ public final class MainActivity extends Activity {
 
     private LinearLayout dialogSection() {
         LinearLayout layout = column();
+        // Elevated menu cards need to draw into the existing dialog padding.
+        layout.setClipToPadding(false);
+        layout.setClipChildren(false);
         layout.setPadding(dp(18), dp(10), dp(18), dp(12));
         return layout;
     }
@@ -1270,6 +1273,7 @@ public final class MainActivity extends Activity {
     private ScrollView dialogScroll(View view) {
         ScrollView viewport = new ScrollView(this);
         viewport.setClipToPadding(false);
+        viewport.setClipChildren(false);
         viewport.addView(view);
         return viewport;
     }
