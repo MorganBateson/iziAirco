@@ -3649,7 +3649,7 @@ public final class MainActivity extends Activity {
         form.setPadding(dp(20),dp(10),dp(20),dp(10));
         BrandRadar radar=new BrandRadar();add(form,radar,132,132);
         TextView message=label(t("unit.brand_detecting"),15,true,NAVY);
-        message.setGravity(Gravity.CENTER);message.setMinLines(3);
+        message.setGravity(Gravity.CENTER);message.setMinLines(4);
         message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(form,message,-1,-2);
         AlertDialog scan=dialogBuilder().setTitle(t("unit.add")).setView(form)
@@ -3666,7 +3666,7 @@ public final class MainActivity extends Activity {
         });
         scan.show();
         scan.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{scan.dismiss();addDemoAircon();});
-        scan.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{scan.dismiss();detectBrand();});
+        scan.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{scan.dismiss();ui.post(this::detectBrand);});
         scan.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
         java.util.function.BooleanSupplier valid=()->!finished[0]&&brandDialog==scan&&scan.isShowing()
             &&epoch==discoveryEpoch&&generation==routeGeneration&&communicationAllowed()
@@ -3688,7 +3688,7 @@ public final class MainActivity extends Activity {
             finished[0]=true;
             brandHosts.putAll(eligible);brandHostsGeneration=generation;
             prefs.edit().putString(DETECTED_BRAND,brand).apply();
-            scan.dismiss();setup(null);
+            stopDiscovery();scan.dismiss();setup(null);
         };
         if(!valid.getAsBoolean()){noBrand.run();return;}
         explicitSearch=true;
@@ -3710,7 +3710,37 @@ public final class MainActivity extends Activity {
                         discovered.put("Daikin "+n++,host);daikinHosts.add(host);
                     }
                     discoveryDiagnostics.record("Daikin · Discovery complete · "+discovered.size());
-                    if(discovered.isEmpty())noBrand.run();else found.accept("DAIKIN");
+                    if(discovered.isEmpty()){noBrand.run();return;}
+                    java.util.Iterator<String> candidates=new java.util.LinkedHashSet<>(discovered.values()).iterator();
+                    long verificationDeadline=android.os.SystemClock.elapsedRealtime()+6500L;
+                    Runnable verify=new Runnable(){
+                        @Override public void run(){
+                            if(!valid.getAsBoolean()||!candidates.hasNext()||
+                                android.os.SystemClock.elapsedRealtime()>=verificationDeadline){noBrand.run();return;}
+                            String host=candidates.next();
+                            if(!routeCurrent(route,generation,host)){run();return;}
+                            ConnectionCheck check=new ConnectionCheck(host,operator,new AirconStore.Connection(null,null,null,"http",false,"DAIKIN"),
+                                discoveryDiagnostics,boundRoute(route,generation),false,()->epoch==discoveryEpoch&&generation==routeGeneration&&routeCurrent(route,generation,host));
+                            probe[0]=check;
+                            io.execute(()->{
+                                ConnectionCheck.Verified result=null;
+                                try{result=check.connectPairing("DAIKIN",false,false);}catch(Exception ignored){}
+                                ConnectionCheck.Verified verified=result;
+                                ui.post(()->{
+                                    if(!valid.getAsBoolean()||probe[0]!=check){noBrand.run();return;}
+                                    probe[0]=null;
+                                    if(verified!=null&&verified.client.connection().identified()&&verified.frame.verifiedStatus
+                                        &&routeCurrent(route,generation,host)){
+                                        found.accept("DAIKIN");return;
+                                    }
+                                    discoveryDiagnostics.record("Daikin · Brand verification inconclusive");
+                                    run();
+                                });
+                            });
+                        }
+                    };
+                    ui.postDelayed(()->{if(!finished[0])noBrand.run();},6500L);
+                    verify.run();
                 });
             });
         };
@@ -3718,14 +3748,16 @@ public final class MainActivity extends Activity {
         startDiscovery();
         NsdManager.DiscoveryListener origin=discovery;
         long deadline=android.os.SystemClock.elapsedRealtime()+3000L;
+        long hardDeadline=deadline+5000L;
+        java.util.Set<String> attempted=new java.util.HashSet<>();
         Runnable mhi=new Runnable(){
             @Override public void run(){
                 if(!valid.getAsBoolean()){noBrand.run();return;}
                 if(probe[0]!=null)return;
                 String candidate=null;
-                for(String host:discovered.values())if(routeCurrent(route,generation,host)){candidate=host;break;}
+                for(String host:discovered.values())if(!attempted.contains(host)&&routeCurrent(route,generation,host)){candidate=host;break;}
                 if(candidate!=null){
-                    String host=candidate;
+                    String host=candidate;attempted.add(host);
                     ConnectionCheck check=new ConnectionCheck(host,operator,new AirconStore.Connection(null,null,null),
                         discoveryDiagnostics,boundRoute(route,generation),false,()->foreground&&!destroyed&&epoch==discoveryEpoch&&generation==routeGeneration&&routeCurrent(route,generation,host));
                     probe[0]=check;
@@ -3741,21 +3773,32 @@ public final class MainActivity extends Activity {
                                 stopNsd();found.accept("MHI");return;
                             }
                             discoveryDiagnostics.record("WF-RAC · Brand verification inconclusive");
-                            noBrand.run();
+                            if(android.os.SystemClock.elapsedRealtime()<hardDeadline)run();else noBrand.run();
                         });
                     });
                     ui.postDelayed(()->{if(probe[0]==check){check.cancel();noBrand.run();}},12000L);
                     return;
                 }
-                if(android.os.SystemClock.elapsedRealtime()<deadline){ui.postDelayed(this,150L);return;}
+                long now=android.os.SystemClock.elapsedRealtime();
+                if(now<deadline){ui.postDelayed(this,150L);return;}
                 boolean complete=origin!=null&&discovery==origin&&discoveryStarted&&!discoveryFailed&&!resolving&&resolveQueue.isEmpty()
                     &&activeServices.isEmpty()&&discovered.isEmpty();
+                if(!complete&&now<hardDeadline&&origin!=null&&discovery==origin&&!discoveryFailed&&attempted.isEmpty()){
+                    ui.postDelayed(this,150L);return;
+                }
                 stopNsd();
                 discoveryDiagnostics.record("WF-RAC · Discovery "+(complete?"complete":"incomplete")+" · "+discovered.size());
                 if(complete)daikin.run();else noBrand.run();
             }
         };
         ui.post(mhi);
+        ui.postDelayed(new Runnable(){
+            @Override public void run(){
+                if(finished[0]||!scan.isShowing())return;
+                if(!valid.getAsBoolean()){noBrand.run();return;}
+                ui.postDelayed(this,250L);
+            }
+        },250L);
     }
 
     private void setup(Unit unit) {
