@@ -1,3 +1,9 @@
+## 0.5.2 RC9 — experimental candidate (2026-12-10)
+
+- Experimental local Daikin BRP069 A/B support; single real manufacturer per installation, bounded discovery and add-all, one-time sanitized diagnostic inventory, verified power/mode/setpoint/fan requests. Unsupported functions remain disabled. Hardware acceptance pending.
+- Refreshed startup visual artwork, preserving timing; revised pairing and connection test; ascending fan bars with separate Auto.
+- Existing Mitsubishi protocol and signing identity retained; no new permissions or external SDK.
+
 # Changelog
 
 ## 0.5.2 RC8 · code-quality candidate (IZ-069)

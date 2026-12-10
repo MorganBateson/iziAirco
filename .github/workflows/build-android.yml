@@ -1,8 +1,8 @@
-name: 0.5.2 RC8 unsigned build
+name: 0.5.2 RC9 unsigned build
 on:
   push:
     branches:
-      - feature/0.5.2-RC8
+      - feature/0.5.2-RC9
 permissions:
   contents: read
 jobs:
@@ -78,8 +78,13 @@ jobs:
           javac -d "$RUNNER_TEMP/rc6-tests" src/nl/iziairco/{OverviewOrder,DetailPanelOrder,TabletDetailLayout,TemperatureLimits}.java tests/{TabletDetailLayoutSmoke,TemperatureLimitsSmoke}.java
           java -cp "$RUNNER_TEMP/rc6-tests" nl.iziairco.TabletDetailLayoutSmoke
           java -cp "$RUNNER_TEMP/rc6-tests" nl.iziairco.TemperatureLimitsSmoke
+      - name: Daikin protocol and inventory privacy smoke tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/daikin-tests"
+          javac -d "$RUNNER_TEMP/daikin-tests" src/nl/iziairco/{AirconFrame,DaikinProtocol}.java tests/DaikinSmoke.java
+          java -cp "$RUNNER_TEMP/daikin-tests" nl.iziairco.DaikinSmoke
       - name: Build unsigned APK
-        run: bash build.sh --unsigned out/iziairco-0.5.2-RC8-unsigned.apk
+        run: bash build.sh --unsigned out/iziairco-0.5.2-RC9-unsigned.apk
       - name: Diagnostic privacy smoke tests
         shell: bash
         run: |
@@ -96,12 +101,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apk=out/iziairco-0.5.2-RC8-unsigned.apk
+          apk=out/iziairco-0.5.2-RC9-unsigned.apk
           "$ANDROID_BUILD_TOOLS/zipalign" -c -p 4 "$apk"
           "$ANDROID_BUILD_TOOLS/aapt2" dump badging "$apk" > out/badging.txt
           cat out/badging.txt
-          grep -F "package: name='nl.mijnairco' versionCode='39'" out/badging.txt
-          grep -F "versionName='0.5.2 RC8'" out/badging.txt
+          grep -F "package: name='nl.mijnairco' versionCode='40'" out/badging.txt
+          grep -F "versionName='0.5.2 RC9'" out/badging.txt
           python3 - "$apk" <<'PY'
           import sys, zipfile
           with open(sys.argv[1], 'rb') as f:
@@ -115,13 +120,13 @@ jobs:
             echo "Unexpected signed APK" >&2
             exit 1
           fi
-          (cd out && sha256sum iziairco-0.5.2-RC8-unsigned.apk > SHA256SUMS.txt)
+          (cd out && sha256sum iziairco-0.5.2-RC9-unsigned.apk > SHA256SUMS.txt)
           cat out/SHA256SUMS.txt
       - name: Verify cleanup resources and measure candidate
         shell: bash
         run: |
           set -euo pipefail
-          apk=out/iziairco-0.5.2-RC8-unsigned.apk
+          apk=out/iziairco-0.5.2-RC9-unsigned.apk
           "$ANDROID_BUILD_TOOLS/aapt2" dump resources "$apk" > out/resources.txt
           if grep -E 'drawable/(iziairco_logo|waves)([[:space:]]|$)' out/resources.txt; then
             echo "Obsolete drawable remains" >&2
@@ -135,39 +140,39 @@ jobs:
           apk = pathlib.Path(sys.argv[1])
           sources = list(pathlib.Path("src").rglob("*.java"))
           with zipfile.ZipFile(apk) as z:
-              print("RC8 APK bytes:", apk.stat().st_size)
-              print("RC8 DEX bytes:", sum(i.file_size for i in z.infolist() if i.filename.endswith(".dex")))
-          print("RC8 Java files:", len(sources))
-          print("RC8 Java bytes:", sum(p.stat().st_size for p in sources))
-          print("RC8 Java lines:", sum(len(p.read_bytes().splitlines()) for p in sources))
+              print("RC9 APK bytes:", apk.stat().st_size)
+              print("RC9 DEX bytes:", sum(i.file_size for i in z.infolist() if i.filename.endswith(".dex")))
+          print("RC9 Java files:", len(sources))
+          print("RC9 Java bytes:", sum(p.stat().st_size for p in sources))
+          print("RC9 Java lines:", sum(len(p.read_bytes().splitlines()) for p in sources))
           PY
       - uses: actions/checkout@v4
         with:
-          ref: 36597f86569869d90cf1462e1972affd6947bfc6
-          path: baseline-rc6
+          ref: 5b7d30c6ff126c3566e50070e8c63af9248a2a78
+          path: baseline-rc8
           persist-credentials: false
-      - name: Compare RC6 baseline with RC8 using identical SDK
+      - name: Compare RC8 baseline with RC9 using identical SDK
         shell: bash
         run: |
           set -euo pipefail
-          bash baseline-rc6/build.sh --unsigned out/rc6-baseline-unsigned.apk
+          bash baseline-rc8/build.sh --unsigned out/rc8-baseline-unsigned.apk
           python3 - <<'PY'
           import pathlib, zipfile
-          old = pathlib.Path("baseline-rc6/out/rc6-baseline-unsigned.apk")
-          new = pathlib.Path("out/iziairco-0.5.2-RC8-unsigned.apk")
+          old = pathlib.Path("baseline-rc8/out/rc8-baseline-unsigned.apk")
+          new = pathlib.Path("out/iziairco-0.5.2-RC9-unsigned.apk")
           def size(p):
               with zipfile.ZipFile(p) as z:
                   return p.stat().st_size, sum(i.file_size for i in z.infolist() if i.filename.endswith(".dex"))
           a,b = size(old),size(new)
-          print("RC6 APK bytes:", a[0], "RC8 APK bytes:", b[0], "delta:", b[0]-a[0])
-          print("RC6 DEX bytes:", a[1], "RC8 DEX bytes:", b[1], "delta:", b[1]-a[1])
-          pathlib.Path("out/size-comparison.txt").write_text(f"RC6 APK={a[0]} RC8 APK={b[0]} delta={b[0]-a[0]}\nRC6 DEX={a[1]} RC8 DEX={b[1]} delta={b[1]-a[1]}\n")
+          print("RC8 APK bytes:", a[0], "RC9 APK bytes:", b[0], "delta:", b[0]-a[0])
+          print("RC8 DEX bytes:", a[1], "RC9 DEX bytes:", b[1], "delta:", b[1]-a[1])
+          pathlib.Path("out/size-comparison.txt").write_text(f"RC8 APK={a[0]} RC9 APK={b[0]} delta={b[0]-a[0]}\nRC8 DEX={a[1]} RC9 DEX={b[1]} delta={b[1]-a[1]}\n")
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: iziAirco-0.5.2-RC8-unsigned
+          name: iziAirco-0.5.2-RC9-unsigned
           path: |
-            out/iziairco-0.5.2-RC8-unsigned.apk
+            out/iziairco-0.5.2-RC9-unsigned.apk
             out/SHA256SUMS.txt
             out/badging.txt
             out/size-comparison.txt
