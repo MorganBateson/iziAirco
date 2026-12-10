@@ -2608,30 +2608,7 @@ public final class MainActivity extends Activity {
         }
         panels.put("readings",readings);
 
-        if (android.os.SystemClock.elapsedRealtime() < unit.externalNoticeUntil)
-            add(content, label(t("info.external_notice"), 14, true, BLUE_LINK), -1, -2);
-        long remaining = externalRemaining(unit);
-        if (remaining > 0) {
-            TextView notice = label(t("info.external", (remaining + 999)/1000), 14, true, NAVY);
-            add(content, notice, -1, -2);
-            ui.postDelayed(new Runnable() {
-                @Override public void run() {
-                    if (destroyed || !foreground || !unit.id.equals(page) || !notice.isAttachedToWindow()) return;
-                    long left = externalRemaining(unit);
-                    if (left <= 0) { updateUnit(unit); return; }
-                    notice.setText(t("info.external", (left + 999)/1000));
-                    ui.postDelayed(this, 1000);
-                }
-            }, 1000);
-        }
-        if (unit.commands.isPending() || unit.writing) addProgress(content,pendingLabel(unit));
-        if (routeAllows(unit) && !online(unit) && unit.error != null) {
-            add(content,label(unit.client.throttled()?t("rc4.cooldown",1+(unit.client.cooldownRemaining()-1)/1000):unit.error,13,false,BLUE_LINK),-1,-2);
-            TextView retry=button(t("unit.retry"),14,BLUE_CARD,BLUE_LINK);
-            retry.setEnabled(!unit.client.throttled());
-            retry.setOnClickListener(v->refresh(unit));
-            add(content,retry,-1,44);
-        }
+        add(content, detailFeedback(unit), -1, -2);
 
         boolean controls = operatingControls(unit);
         LinearLayout modes = compactCard();
@@ -2724,6 +2701,78 @@ public final class MainActivity extends Activity {
         add(content,new DetailCards(unit,state,panels,detailColumns()?tabletLayout(unit,state):null),-1,-2);
         if(!state.hidden().isEmpty()) menuCard(content,"plus",t("panel.add"),null,()->chooseHiddenPanel(unit));
         if(unit.commandError!=null) menuCard(content,"info",t("unit.details"),unit.commandError,()->showCommandError(unit));
+    }
+
+    // Reserve the same measured space in every command state. Invisible children
+    // retain layout dimensions; sample strings account for language and font scaling.
+    private LinearLayout detailFeedback(Unit unit) {
+        LinearLayout slot = column();
+        FrameLayout messages = new FrameLayout(this);
+        String[] samples = {t("info.external", 999999), t("info.external_notice"),
+            t("unit.sending"), t("command.verifying"), t("command.queued"),
+            t("command.cooldown"), t("command.waiting_status"), t("rc4.cooldown", 999999),
+            t("unit.rate_limited"), t("unit.invalid_state"), t("unit.no_connection"),
+            t("command.unconfirmed"), t("unit.write_locked", 999999),
+            t("unit.refusal", t("unit.register"), 999, 2) + "\n" + t("unit.full_slots"),
+            t("rc4.vpn_lan"), t("rc4.wifi_lan"), t("rc4.lan_unknown"),
+            t("rc3.mobile"), t("rc3.no_lan")};
+        for (String sample : samples) {
+            TextView measure = label(sample, 14, true, NAVY);
+            measure.setVisibility(View.INVISIBLE);
+            measure.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            messages.addView(measure, new FrameLayout.LayoutParams(-1, -2));
+        }
+        TextView notice = label("", 13, true, BLUE_LINK);
+        notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        messages.addView(notice, new FrameLayout.LayoutParams(-1, -2));
+        add(slot, messages, -1, -2);
+
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setIndeterminate(true);
+        bar.setIndeterminateTintList(ColorStateList.valueOf(BLUE));
+        add(slot, bar, -1, 5);
+
+        TextView retry = button(t("unit.retry"),14,BLUE_CARD,BLUE_LINK);
+        retry.setMinHeight(dp(44));
+        retry.setOnClickListener(v -> refresh(unit));
+        add(slot, retry, -1, -2);
+        // Keep full error text available without enlarging the reserved slot.
+        notice.setMaxLines(3);
+        notice.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        notice.setOnClickListener(v -> {
+            String error = unit.error;
+            if (error != null && routeAllows(unit) && !online(unit))
+                dialogBuilder().setTitle(t("unit.details")).setMessage(error)
+                    .setPositiveButton(t("common.close"), null).show();
+        });
+
+        Runnable render = () -> {
+            long remaining = externalRemaining(unit);
+            boolean pending = unit.commands.isPending() || unit.writing;
+            boolean failed = routeAllows(unit) && !online(unit) && unit.error != null;
+            boolean throttled = unit.client.throttled();
+            String message = remaining > 0 ? t("info.external", (remaining + 999)/1000)
+                : failed ? (throttled ? t("rc4.cooldown", Math.max(1L,(unit.client.cooldownRemaining()+999)/1000)) : unit.error)
+                : pending ? pendingLabel(unit)
+                : android.os.SystemClock.elapsedRealtime() < unit.externalNoticeUntil ? t("info.external_notice") : "";
+            if (!message.contentEquals(notice.getText())) notice.setText(message);
+            notice.setVisibility(message.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+            notice.setClickable(failed);
+            notice.setFocusable(failed);
+            notice.setContentDescription(failed ? unit.error : null);
+            bar.setVisibility(pending ? View.VISIBLE : View.INVISIBLE);
+            retry.setVisibility(failed ? View.VISIBLE : View.INVISIBLE);
+            retry.setEnabled(failed && !throttled);
+        };
+        render.run();
+        ui.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (destroyed || !foreground || !unit.id.equals(page) || !slot.isAttachedToWindow()) return;
+                render.run();
+                ui.postDelayed(this, 1000);
+            }
+        }, 1000);
+        return slot;
     }
 
     private void stepTemperature(Unit unit,int direction) {
