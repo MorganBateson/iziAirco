@@ -1439,7 +1439,7 @@ public final class MainActivity extends Activity {
         LinearLayout form=dialogSection();
         add(form,label(t("log.privacy_intro"),15,false,NAVY),-1,-2); gap(form,12);
         android.widget.CheckBox identify=new android.widget.CheckBox(this);
-        identify.setText(t("log.identify")); identify.setTextColor(NAVY); identify.setChecked(true);
+        identify.setText(t("log.identify")); identify.setTextColor(NAVY); identify.setChecked(false);
         add(form,identify,-1,-2); gap(form,12);
         for (String paragraph : t("log.privacy_note").split("\n\n")) {
             add(form,label(paragraph,14,false,NAVY),-1,-2);
