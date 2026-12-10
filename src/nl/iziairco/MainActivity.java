@@ -2619,8 +2619,9 @@ public final class MainActivity extends Activity {
         int[] modeValues = {AirconFrame.COOL,AirconFrame.HEAT,AirconFrame.DRY,12};
         for(int value:modeValues) {
             boolean supported=value!=12 || unit.client.isDaikin();
-            boolean selected=mode(unit)==value;
+            boolean selected=supported && mode(unit)==value;
             LinearLayout tile=column();
+            tile.setSelected(selected);
             tile.setGravity(Gravity.CENTER);
             tile.setMinimumHeight(dp(43));
             tile.setPadding(dp(2),dp(4),dp(2),dp(4));
@@ -2628,13 +2629,20 @@ public final class MainActivity extends Activity {
             int tint=selected && value!=AirconFrame.DRY ? Color.WHITE : NAVY;
             add(tile,new Rc2Artwork(this,modeIcon(value),tint),20,20);
             String wording = supported ? modeLabel(value) : t("rc.ventilate");
-            TextView caption=label(wording,11,false,tint);
+            TextView caption=label(wording,11,selected,tint);
             caption.setGravity(Gravity.CENTER);
             add(tile,caption,-1,-2);
-            if(supported) bindClick(tile,wording,()->change(unit,AirconFrame.Field.MODE,value));
-            else tile.setContentDescription(wording + " · " + t("rc.unsupported"));
+            if(supported) {
+                String description=wording;
+                if(selected && unit.commands.desired(AirconFrame.Field.MODE)!=null)
+                    description += " · " + t("command.queued");
+                else if(selected && (!online(unit) || unit.frame==null || !unit.frame.verifiedStatus))
+                    description += " · " + t("unit.stale");
+                bindClick(tile,description,()->change(unit,AirconFrame.Field.MODE,value));
+            } else tile.setContentDescription(wording + " · " + t("rc.unsupported"));
             tile.setEnabled(controls && supported);
-            tile.setAlpha(tile.isEnabled()?1f:.53f);
+            // Preserve the selected supported mode's accent without enabling blocked controls.
+            tile.setAlpha((tile.isEnabled() || selected)?1f:.53f);
             weight(modes,tile);
         }
         panels.put("modes",modes);
@@ -2833,7 +2841,13 @@ public final class MainActivity extends Activity {
         LinearLayout heading=stacked?row():card;
         add(heading,new Rc2Artwork(this,"fan",BLUE_LINK),21,21);
         add(heading,new View(this),5,1);
-        add(heading,label(t("rc.fan"),stacked?14:12,true,NAVY),-2,-2);
+        TextView fanHeading=label(t("rc.fan"),stacked?14:12,true,NAVY);
+        if(mode(unit)==AirconFrame.DRY) {
+            String restriction=t("rc.fan") + " · " + t("mode.dry") + " · " + t("info.unavailable");
+            fanHeading.setContentDescription(restriction);
+            fanHeading.setTooltipText(restriction);
+        }
+        add(heading,fanHeading,-2,-2);
         add(heading,new View(this),5,1);
         LinearLayout buttons=card;
         if(stacked) {
