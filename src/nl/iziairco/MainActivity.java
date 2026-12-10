@@ -1432,7 +1432,7 @@ public final class MainActivity extends Activity {
             String discovery=discoveryDiagnostics.snapshot(); snapshot.put(discoveryDiagnostics,discovery);
             if(!discovery.isEmpty()) report.append(t("unit.verifying")).append('\n').append(Diagnostics.forExport(discovery,identify,"DISCOVERY")).append('\n');
         }
-        return new LogDraft(report.toString(),snapshot);
+        return new LogDraft(Diagnostics.redactText(report.toString(),identify),snapshot);
     }
     private void sendLog() { if (!exporting) chooseLogPrivacy(null,0,this::sendLog); }
     private void chooseLogPrivacy(Unit only,int number,java.util.function.Consumer<LogDraft> action) {
