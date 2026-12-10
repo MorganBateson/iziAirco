@@ -47,6 +47,10 @@ final class LocalAircon {
     static final String DEMO = "demo-local";
     private final String address;
     private final boolean demo;
+    private final DaikinClient daikin;
+    boolean isDaikin(){return daikin!=null;}
+    String inventory(){return daikin==null?"":daikin.inventory();}
+    AirconFrame pairDaikin(boolean collect)throws Exception {if(daikin==null)throw new IOException("Not Daikin");return daikin.pair(collect);}
     private AirconFrame demoFrame;
     private final String operator;
     private final AirconStore.Connection expected;
@@ -90,6 +94,7 @@ final class LocalAircon {
         this.operator = operator;
         this.expected = expected;
         this.diagnostics = diagnostics;
+        this.daikin=!demo&&expected.daikin()?new DaikinClient(address,expected,diagnostics):null;
         if (!demo && !isPrivateAddress(address)) throw new IllegalArgumentException("Gebruik een lokaal IPv4-adres.");
         channel = CHANNELS.computeIfAbsent(address, key -> new Channel());
         moduleChannel = moduleChannel(expected.device == null ? expected.mac : expected.device);
@@ -99,11 +104,12 @@ final class LocalAircon {
     void lanNetwork(ConnectionFactory source, java.util.function.BooleanSupplier allowed) {
         lanNetwork = source;
         routeAllowed = allowed;
+        if(daikin!=null)daikin.route(source,allowed);
     }
-    String profile() { return profile; }
-    long lastStatusMillis() { return lastStatusMillis; }
+    String profile() { return daikin==null?profile:daikin.profile(); }
+    long lastStatusMillis() { return daikin==null?lastStatusMillis:daikin.latency(); }
     boolean sawSecureEndpoint() { return deviceId != null || expected.pin != null || proposedPin != null; }
-    String capabilityProfile() { return capabilityProfile; }
+    String capabilityProfile() { return daikin==null?capabilityProfile:daikin.profile(); }
 
     static boolean lostEndpoint(Throwable error) {
         return error instanceof java.net.ConnectException || error instanceof java.net.NoRouteToHostException
@@ -125,6 +131,7 @@ final class LocalAircon {
     }
 
     AirconFrame read() throws Exception {
+        if(daikin!=null)return daikin.read();
         if (demo) return demoFrame;
         try {
             return run(() -> {
@@ -138,6 +145,7 @@ final class LocalAircon {
     }
 
     AirconFrame verify() throws Exception {
+        if(daikin!=null)return daikin.pair(false);
         if (demo) return demoFrame;
         diagnostics.record("WF-RAC · Verification started");
         try {
@@ -151,16 +159,17 @@ final class LocalAircon {
     }
 
     void keepVerificationLog(Diagnostics destination) {
+        if(daikin!=null){daikin.keepLog(destination);diagnostics=destination;return;}
         destination.appendTrace(diagnostics.snapshot());
         diagnostics = destination;
     }
 
     boolean canCombine() { return v2; }
 
-    long cooldownRemaining() { return Math.max(0, blockedUntil() - SystemClock.elapsedRealtime()); }
+    long cooldownRemaining() { if(daikin!=null)return daikin.cooldown();return Math.max(0, blockedUntil() - SystemClock.elapsedRealtime()); }
 
     boolean throttled() {
-        return SystemClock.elapsedRealtime() < blockedUntil();
+        return daikin!=null?daikin.cooldown()>0:SystemClock.elapsedRealtime() < blockedUntil();
     }
 
     private interface Operation { AirconFrame execute() throws Exception; }
@@ -280,6 +289,7 @@ final class LocalAircon {
     }
 
     AirconFrame apply(java.util.Map<AirconFrame.Field, Integer> settings, Runnable verifying) throws Exception {
+        if(daikin!=null)return daikin.apply(settings,verifying);
         Integer setpoint=settings.get(AirconFrame.Field.TEMPERATURE);
         if (settings.containsKey(AirconFrame.Field.TEMPERATURE) && (setpoint==null || !TemperatureLimits.valid(setpoint)))
             throw new LinkFailure("unit.invalid_state");
@@ -611,9 +621,10 @@ final class LocalAircon {
         return observed;
     }
 
-    void cancel() { cancelled = true; }
+    void cancel() { cancelled = true; if(daikin!=null)daikin.cancel(); }
 
     AirconStore.Connection connection() {
+        if(daikin!=null)return daikin.connection();
         if (deviceId == null) return expected;
         return new AirconStore.Connection(deviceId, mac, expected.pin == null ? proposedPin : expected.pin,
             scheme, expected.preferHttp);

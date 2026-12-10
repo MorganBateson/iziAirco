@@ -23,7 +23,7 @@ final class AirconStore {
     }
 
     static final class Connection {
-        final String device, mac, pin, scheme;
+        final String device, mac, pin, scheme, brand;
         final boolean preferHttp;
 
         Connection(String device, String mac, String pin) {
@@ -35,21 +35,28 @@ final class AirconStore {
         }
 
         Connection(String device, String mac, String pin, String scheme, boolean preferHttp) {
+            this(device,mac,pin,scheme,preferHttp,"MHI");
+        }
+
+        Connection(String device,String mac,String pin,String scheme,boolean preferHttp,String brand) {
+            this.brand="DAIKIN".equals(brand)?"DAIKIN":"MHI";
             this.device = device;
             this.mac = mac;
             this.pin = pin;
             this.preferHttp = preferHttp;
-            this.scheme = "http".equals(scheme) && (preferHttp || pin == null) ? "http"
+            this.scheme = daikin()?"http":"http".equals(scheme) && (preferHttp || pin == null) ? "http"
                 : pin != null || "https".equals(scheme) ? "https" : null;
         }
 
+        boolean daikin() { return "DAIKIN".equals(brand); }
+
         Connection transport(String value, boolean preferHttp) {
-            return new Connection(device, mac, pin, value, preferHttp);
+            return new Connection(device, mac, pin, value, preferHttp, brand);
         }
 
         boolean sameModule(Connection other) {
-            return sameIdentifier(mac, other.mac) || sameIdentifier(device, other.device)
-                || sameIdentifier(mac, other.device) || sameIdentifier(device, other.mac);
+            return brand.equals(other.brand) && (sameIdentifier(mac, other.mac) || sameIdentifier(device, other.device)
+                || sameIdentifier(mac, other.device) || sameIdentifier(device, other.mac));
         }
 
         boolean identified() {
@@ -109,7 +116,7 @@ final class AirconStore {
     }
 
     Connection connection(String id) {
-        return new Connection(get(id, "device"), get(id, "mac"), get(id, "tls"), get(id, "scheme"), prefs.getBoolean(key(id, "prefer.http"), false));
+        return new Connection(get(id, "device"), get(id, "mac"), get(id, "tls"), get(id, "scheme"), prefs.getBoolean(key(id, "prefer.http"), false),get(id,"brand"));
     }
 
     void save(String id, String name, String address, Connection connection) {
@@ -151,7 +158,7 @@ final class AirconStore {
     }
 
     private SharedPreferences.Editor putConnection(SharedPreferences.Editor edit, String id, Connection connection) {
-        return edit.putString(key(id, "device"), connection.device)
+        return edit.putString(key(id,"brand"),connection.brand).putString(key(id, "device"), connection.device)
             .putString(key(id, "mac"), connection.mac)
             .putString(key(id, "tls"), connection.pin)
             .putString(key(id, "scheme"), connection.scheme)

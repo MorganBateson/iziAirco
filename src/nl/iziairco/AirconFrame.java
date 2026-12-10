@@ -25,8 +25,21 @@ final class AirconFrame {
     final Boolean compressorRunning, defrosting;
     final Integer faultCode;
     final Double compressorHz, operatingAmps;
+    final boolean daikin;
+    final double indoorC, outdoorC;
+    final boolean fanSupported, temperatureSupported;
+
+    // Neutral display state for a verified Daikin response, not a synthetic WF-RAC frame.
+    AirconFrame(boolean on,int mode,double setpoint,int fan,double indoorC,double outdoorC,Double hz,boolean fanSupported,boolean temperatureSupported) {
+        state=null; model=0; this.on=on; this.mode=mode; this.setpoint=setpoint; this.fan=fan;
+        vertical=horizontal=indoor=outdoor=-1; entrust=outdoorQuiet=compressorRunning=defrosting=null;
+        quietTailOutsideCrc=false; serviceDiagnostic="Daikin local status"; energyQuarters=faultCode=null;
+        verifiedStatus=true; reducedStatus=false; compressorHz=hz; operatingAmps=null;
+        daikin=true; this.indoorC=indoorC; this.outdoorC=outdoorC; this.fanSupported=fanSupported; this.temperatureSupported=temperatureSupported;
+    }
 
     AirconFrame(byte[] frame) {
+        daikin=false; indoorC=outdoorC=Double.NaN; fanSupported=temperatureSupported=true;
         if (frame.length < 42) throw new IllegalArgumentException("Onvolledig aircobericht");
         int receive = 21 + u(frame[18]) * 4;
         if (receive + 21 > frame.length) throw new IllegalArgumentException("Ongeldig aircobericht");
@@ -132,7 +145,9 @@ final class AirconFrame {
     }
 
     boolean sameDisplay(AirconFrame other) {
-        return other != null && on == other.on && mode == other.mode && setpoint == other.setpoint
+        return other != null && daikin == other.daikin && on == other.on && mode == other.mode && Double.compare(setpoint,other.setpoint)==0
+            && Double.compare(indoorC,other.indoorC)==0 && Double.compare(outdoorC,other.outdoorC)==0
+            && fanSupported==other.fanSupported && temperatureSupported==other.temperatureSupported
             && fan == other.fan && vertical == other.vertical && horizontal == other.horizontal
             && indoor == other.indoor && outdoor == other.outdoor && verifiedStatus == other.verifiedStatus
             && java.util.Objects.equals(entrust, other.entrust)
