@@ -191,6 +191,22 @@ final class Diagnostics {
         return safe;
     }
 
+    static String forExportReport(String report, boolean identify) {
+        StringBuilder safe=new StringBuilder();
+        for(String line:report.split("\\n",-1)) {
+            if(line.startsWith(STRUCTURED)) {
+                try {
+                    JSONObject event=new JSONObject(line.substring(STRUCTURED.length()));
+                    redactFields(event,identify);
+                    line=STRUCTURED+event;
+                } catch(org.json.JSONException invalid) {continue;}
+            } else line=redactText(line,identify);
+            if(safe.length()>0)safe.append('\n');
+            safe.append(line);
+        }
+        return safe.toString();
+    }
+
     private static void redactFields(JSONObject event, boolean identify) {
         java.util.ArrayList<String> keys=new java.util.ArrayList<>();
         java.util.Iterator<String> iterator=event.keys();
