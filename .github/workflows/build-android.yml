@@ -42,6 +42,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/endpoint-tests"
           javac -d "$RUNNER_TEMP/endpoint-tests" src/nl/iziairco/LocalEndpointPolicy.java tests/LocalEndpointSmoke.java
           java -cp "$RUNNER_TEMP/endpoint-tests" nl.iziairco.LocalEndpointSmoke
+      - name: Daily runtime regression
+        run: |
+          mkdir -p "$RUNNER_TEMP/usage-tests"
+          javac -d "$RUNNER_TEMP/usage-tests" src/nl/iziairco/UsageToday.java tests/UsageTodaySmoke.java
+          java -cp "$RUNNER_TEMP/usage-tests" nl.iziairco.UsageTodaySmoke
       - name: Frame smoke tests
         run: |
           mkdir -p "$RUNNER_TEMP/frame-tests"
@@ -111,14 +116,19 @@ jobs:
           "$ANDROID_BUILD_TOOLS/aapt2" dump badging "$apk" > out/badging.txt
           cat out/badging.txt
           grep -F "package: name='nl.mijnairco' versionCode='40'" out/badging.txt
+          if grep -F "android.permission.REQUEST_INSTALL_PACKAGES" out/badging.txt; then exit 1; fi
           grep -F "versionName='0.5.2 RC9'" out/badging.txt
           python3 - "$apk" <<'PY'
-          import sys, zipfile
+          import sys, zipfile, pathlib
           with open(sys.argv[1], 'rb') as f:
               data = f.read()
           assert b'APK Sig Block 42' not in data, "Unexpected APK signing block"
           with zipfile.ZipFile(sys.argv[1]) as z:
               assert z.testzip() is None
+              assert z.read("assets/THIRD-PARTY-NOTICES.txt") == pathlib.Path("THIRD-PARTY-NOTICES.txt").read_bytes()
+              dex = z.read("classes.dex")
+              for forbidden in (b"Lnl/iziairco/AppUpdates;", b"Lnl/iziairco/UpdateSource;", b"Lnl/iziairco/UpdateSchedule;", b"android.intent.action.INSTALL_PACKAGE"):
+                  assert forbidden not in dex, forbidden
               assert not any(n.upper().startswith('META-INF/') and n.upper().endswith(('.RSA','.DSA','.EC','.SF')) for n in z.namelist()), "Unexpected JAR signature"
           PY
           if "$ANDROID_BUILD_TOOLS/apksigner" verify "$apk"; then
