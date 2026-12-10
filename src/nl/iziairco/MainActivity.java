@@ -2508,8 +2508,8 @@ public final class MainActivity extends Activity {
         Long mean = unit.diagnostics.meanStatusMillis(link.scheme);
         infoRow(panel, t("info.latency"), mean == null ? null : mean + " ms (n=" + unit.diagnostics.statusSamples(link.scheme) + ")");
         unit.usage.ensureDay(System.currentTimeMillis(), java.time.ZoneId.systemDefault());
-        long minutes = unit.usage.runtimeMillis / 60000;
-        TextView runtimeView = infoRow(panel, t("info.runtime"), unit.usage.hasRuntime ? String.format(java.util.Locale.ROOT, "%02d:%02d", minutes / 60, minutes % 60) : null);
+        TextView runtimeView = infoRow(panel, t("info.runtime"), durationText(unit.usage.hasRuntime, unit.usage.runtimeMillis));
+        TextView sessionView = infoRow(panel, t("info.session_runtime"), sessionRuntimeText(unit));
         long cm = unit.usage.compressorMillis / 60000;
         TextView compressorView = infoRow(panel, t("info.compressor_time"), unit.usage.hasCompressor ? String.format(java.util.Locale.ROOT, "%02d:%02d", cm / 60, cm % 60) : null);
         AirconFrame live = online(unit) ? unit.frame : null;
@@ -2530,9 +2530,17 @@ public final class MainActivity extends Activity {
             if (destroyed || !info.isShowing()) return;
             unit.usage.ensureDay(System.currentTimeMillis(), java.time.ZoneId.systemDefault());
             runtimeView.setText(durationText(unit.usage.hasRuntime, unit.usage.runtimeMillis));
+            sessionView.setText(sessionRuntimeText(unit));
             compressorView.setText(durationText(unit.usage.hasCompressor, unit.usage.compressorMillis));
             ui.postDelayed(this, 1000);
         } }, 1000);
+    }
+
+    private String sessionRuntimeText(Unit unit) {
+        if (!unit.usage.hasSession()) return "—";
+        boolean live = foreground && online(unit) && unit.frame.verifiedStatus;
+        String value = durationText(true, unit.usage.sessionMillis(System.currentTimeMillis(), live));
+        return live ? value : t("rc.last_reported", value);
     }
 
     private String durationText(boolean known, long millis) {
@@ -3717,6 +3725,11 @@ public final class MainActivity extends Activity {
                         if (destroyed || !dialog.isShowing() || !routeCurrent(route, generation, ip)
                                 || !acceptsBrand(connection.brand) || matchingUnit(unit, ip, connection) != null) return;
                         String id = unit == null ? UUID.randomUUID().toString() : unit.id;
+                        // A different physical module must not inherit the previous session.
+                        if (unit != null && !store.connection(id).sameModule(connection)) {
+                            unit.usage.resetSession();
+                            prefs.edit().putString(AirconStore.key(id, "usage.today"), unit.usage.save()).apply();
+                        }
                         store.save(id, enteredName, ip, connection);
                         if(connection.daikin()&&unit==null)prefs.edit().putString(AirconStore.key(id,"daikin.inventory"),result.client.inventory()).apply();
                         Unit saved = unit == null ? loadUnit(id) : unit;
