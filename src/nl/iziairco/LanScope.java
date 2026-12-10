@@ -26,6 +26,25 @@ final class LanScope {
     }
 
     boolean vpnExcludedRoute() { return vpnNetwork!=null; }
+    boolean wifi(Context context) {
+        try {
+            ConnectivityManager cm=context.getSystemService(ConnectivityManager.class);
+            NetworkCapabilities caps=cm==null?null:cm.getNetworkCapabilities(network);
+            return vpnNetwork==null&&caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+        }catch(SecurityException denied){return false;}
+    }
+    java.util.List<InetAddress> broadcasts() {
+        java.util.List<InetAddress> result=new java.util.ArrayList<>();
+        if(vpnNetwork!=null)return result;
+        for(LinkAddress local:links.getLinkAddresses()){
+            if(!(local.getAddress() instanceof Inet4Address)||local.getPrefixLength()<16||local.getPrefixLength()>30)continue;
+            int ip=ByteBuffer.wrap(local.getAddress().getAddress()).getInt();
+            int mask=-1 << (32-local.getPrefixLength());
+            try{result.add(InetAddress.getByAddress(ByteBuffer.allocate(4).putInt(ip|~mask).array()));}
+            catch(java.net.UnknownHostException ignored){}
+        }
+        return result;
+    }
     java.net.HttpURLConnection open(java.net.URL url) throws java.io.IOException {
         // For an explicitly excluded VPN destination only, use ordinary OS routing, not a bypass binding.
         return (java.net.HttpURLConnection)(vpnNetwork!=null

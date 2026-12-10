@@ -15,7 +15,8 @@ final class DaikinClient {
     private BooleanSupplier allowed=()->false;
     private volatile boolean cancelled;
     private volatile HttpURLConnection active;
-    private long latency,blockedUntil;
+    private long latency;
+    private volatile long blockedUntil;
     private boolean identified;
     private String profile="Daikin BRP069 (experimental)";
     private String inventory="";
@@ -91,7 +92,7 @@ final class DaikinClient {
                 if(path.equals(DaikinProtocol.BASIC))throw e;
             }
         }
-        check(deadline+100);
+        if(cancelled||!allowed.getAsBoolean())throw new InterruptedIOException("Pairing cancelled");
         if(control==null)throw new IOException("No verified Daikin control status");
         if(collect){inventory=report.toString();log.record("Daikin pairing inventory\n"+inventory);}
         log.record("Daikin · HTTP verified · "+latency+" ms");

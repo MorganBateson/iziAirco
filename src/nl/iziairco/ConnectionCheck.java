@@ -81,6 +81,32 @@ final class ConnectionCheck {
         if (client != null) client.cancel();
     }
 
+    Verified connectPairing(String brand, boolean preferHttp, boolean collect) throws Exception {
+        if("DAIKIN".equals(brand))return connectDaikin(preferHttp,collect);
+        try{return connect(preferHttp);}
+        catch(Exception failure){
+            // A known MHI pairing never crosses manufacturer boundaries. Nor may a failed
+            // TLS trust/identity check trigger plaintext probing.
+            if(!"NONE".equals(brand)||expected.identified()||expected.pin!=null||cancelled
+                ||!permitted.getAsBoolean()||(active!=null&&active.sawSecureEndpoint()))throw failure;
+            boolean absent=failure instanceof java.net.ConnectException || failure instanceof java.net.SocketTimeoutException
+                || LocalAircon.plaintextResponse(failure);
+            if(!absent)throw failure;
+            if(active!=null)active.cancel();
+            return connectDaikin(preferHttp,collect);
+        }
+    }
+
+    private Verified connectDaikin(boolean preferHttp,boolean collect)throws Exception{
+        AirconStore.Connection ref=expected.daikin()?expected.transport("http",preferHttp)
+            :new AirconStore.Connection(null,null,null,"http",preferHttp,"DAIKIN");
+        LocalAircon client=new LocalAircon(address,operator,ref,diagnostics);
+        active=client;
+        client.lanNetwork(network,()->!cancelled&&permitted.getAsBoolean());
+        if(cancelled)client.cancel();
+        return new Verified(client,client.pairDaikin(collect));
+    }
+
     Verified connect(boolean preferHttp) throws Exception {
         AirconStore.Connection reference = expected;
         if (preferHttp) {
