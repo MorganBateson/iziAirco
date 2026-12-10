@@ -46,6 +46,10 @@ public final class DiagnosticsSmoke {
         String anonymous=Diagnostics.redactText(sample,false), identified=Diagnostics.redactText(sample,true);
         if(anonymous.contains("secret123")||anonymous.contains("abc123")||anonymous.contains("192.168.1.2")||anonymous.contains("AA:BB:CC:DD:EE:FF")
             ||identified.contains("secret123")||!identified.contains("192.168.1.2"))throw new AssertionError("credential/identity redaction");
+        JSONObject sensitive=new JSONObject().put("password","secret123").put("message","token=abc123").put("host","192.168.1.2");
+        String complete=Diagnostics.forExportReport("IZI_EVENT "+sensitive,false);
+        JSONObject parsed=new JSONObject(complete.substring("IZI_EVENT ".length()));
+        if(parsed.has("password")||complete.contains("abc123")||complete.contains("192.168.1.2"))throw new AssertionError("complete report");
         System.out.println("PASS: RSSI boundaries, bands, stable JSON framing, SSID removal and legacy migration, malformed events and clear snapshot");
     }
 }
