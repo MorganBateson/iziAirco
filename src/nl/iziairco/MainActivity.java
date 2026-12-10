@@ -2718,6 +2718,7 @@ public final class MainActivity extends Activity {
             t("rc3.mobile"), t("rc3.no_lan")};
         for (String sample : samples) {
             TextView measure = label(sample, 14, true, NAVY);
+            measure.setMinLines(3);
             measure.setVisibility(View.INVISIBLE);
             measure.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             messages.addView(measure, new FrameLayout.LayoutParams(-1, -2));
@@ -2766,8 +2767,19 @@ public final class MainActivity extends Activity {
         };
         render.run();
         ui.postDelayed(new Runnable() {
+            private boolean wasLocked = externalRemaining(unit) > 0;
+            private boolean wasThrottled = unit.client.throttled();
             @Override public void run() {
                 if (destroyed || !foreground || !unit.id.equals(page) || !slot.isAttachedToWindow()) return;
+                boolean locked = externalRemaining(unit) > 0;
+                boolean throttled = unit.client.throttled();
+                if ((wasLocked && !locked) || (wasThrottled && !throttled)) {
+                    wasLocked = locked;
+                    wasThrottled = throttled;
+                    updateUnit(unit);
+                }
+                wasLocked = locked;
+                wasThrottled = throttled;
                 render.run();
                 ui.postDelayed(this, 1000);
             }
