@@ -33,3 +33,14 @@ for name in ['slide','lid','restore']:
 for p in Path('src').rglob('*.java'):
     assert not re.search(r'hotnews\.md|info\.md|IZ-067',p.read_text()),p
 print('RC3 resource checks passed: permissions, launcher, local WAV, no remote news references')
+
+# IZ-077: retired updater must not be compiled or reachable from production resources.
+for name in ('AppUpdates','UpdateSource','UpdateSchedule','UpdateIntegrity'):
+    assert not list(Path('src').rglob(name+'.java')), name
+for p in Path('src').rglob('*.java'):
+    assert not re.search(r'\b(?:AppUpdates|UpdateSource|UpdateSchedule|UpdateIntegrity|appUpdates|finishInstall|canRequestPackageInstalls|ACTION_INSTALL_PACKAGE|ACTION_MANAGE_UNKNOWN_APP_SOURCES)\b|releases/latest|application/vnd\.android\.package-archive|"update\.check"',p.read_text()), p
+import json
+for p in Path('assets/languages').glob('*.json'):
+    assert not any(k.startswith('update.') for k in json.loads(p.read_text())['strings']), p
+assert 'REQUEST_INSTALL_PACKAGES' not in Path('AndroidManifest.xml').read_text()
+print('IZ-077 source absence checks passed')

@@ -135,7 +135,6 @@ public final class MainActivity extends Activity {
     private SharedPreferences prefs;
     private Diagnostics tapoDiagnostics, discoveryDiagnostics;
     private Translations translations;
-    private AppUpdates appUpdates;
     private long appVersionCode;
     private String pendingLanguage;
     private String operator;
@@ -210,6 +209,16 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         prefs = getSharedPreferences("airco", MODE_PRIVATE);
+        // One-way cleanup of retired updater state; no update checks or network requests.
+        prefs.edit().remove("update.file").remove("update.code").remove("update.digest")
+            .remove("update.check_at").remove("update.retry_at").remove("update.later").apply();
+        java.io.File retiredCache = new java.io.File(getCacheDir(), "official-update");
+        java.io.File[] retiredFiles = retiredCache.listFiles();
+        if (retiredFiles != null) {
+            for (java.io.File file : retiredFiles)
+                if (file.getName().matches("iziairco-[0-9]+\\.apk")) file.delete();
+            retiredCache.delete();
+        }
         try { appVersionCode = getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode(); }
         catch (android.content.pm.PackageManager.NameNotFoundException failure) { throw new IllegalStateException(failure); }
         tapoDiagnostics = new Diagnostics(getString(R.string.app_version), prefs.getString("diagnostics.tapo", ""),
@@ -225,7 +234,6 @@ public final class MainActivity extends Activity {
             name -> getAssets().open("languages/" + name), prefs.getString("app.language", "en"));
         pendingLanguage = saved == null ? translations.selected().code
             : saved.getString("pending.language", translations.selected().code);
-        appUpdates = new AppUpdates(this, prefs);
         try { interactionSounds = new InteractionSounds(this); } catch (RuntimeException unavailable) { /* optional sound */ }
         operator = prefs.getString("operator", null);
         if (operator == null) {
@@ -237,7 +245,7 @@ public final class MainActivity extends Activity {
         localRoute = LanScope.current(this);
         mobileOnly = LanScope.mobileOnly(this);
         lastNetworkContext = discoveryDiagnostics.networkContext(null);
-        recordUpdateDiagnostic("INTERNET · " + lastNetworkContext.optString("internetStatus", "UNKNOWN"));
+        discoveryDiagnostics.record("INTERNET · " + lastNetworkContext.optString("internetStatus", "UNKNOWN"));
         if (connectivity != null) {
             try {
                 connectivity.registerDefaultNetworkCallback(networkCallback);
@@ -306,7 +314,6 @@ public final class MainActivity extends Activity {
             welcomeActive = false;
             glass.animate().cancel();
             draw(false);
-            if (foreground) appUpdates.resume();
         },4500L);
     }
 
@@ -351,7 +358,6 @@ public final class MainActivity extends Activity {
         ui.post(poll);
         if (!welcomeActive) {
             if(content!=null) update();
-            appUpdates.resume();
         }
         if(communicationAllowed()) for(Unit unit:units.values())
             if(LocalAircon.DEMO.equals(unit.address)) readSensor(unit);
@@ -381,7 +387,6 @@ public final class MainActivity extends Activity {
             unit.lastStatusAt=0;
             unit.nextPollAt=0;
         }
-        appUpdates.pause();
         ui.removeCallbacks(poll);
         super.onPause();
     }
@@ -391,7 +396,6 @@ public final class MainActivity extends Activity {
         routeGeneration++;
         if (watchingNetwork) connectivity.unregisterNetworkCallback(networkCallback);
         if (watchingLocalNetworks) connectivity.unregisterNetworkCallback(localNetworkCallback);
-        appUpdates.close();
         if (interactionSounds != null) interactionSounds.close();
         stopDiscovery();
         ui.removeCallbacksAndMessages(null);
@@ -421,9 +425,6 @@ public final class MainActivity extends Activity {
         }
     }
 
-    void recordUpdateDiagnostic(String event) { discoveryDiagnostics.record(event); }
-    String updateText(String key, Object... args) { return t(key, args); }
-    java.util.Locale updateLocale() { return translations.selected().locale; }
 
     private void configure(Unit unit, String address, AirconStore.Connection connection) {
         unit.address = address;
@@ -1218,7 +1219,6 @@ public final class MainActivity extends Activity {
         add(language,new Rc2Artwork(this,"chevron",NAVY),16,20);
         bindClick(language,t("rc.language") + " · " + translations.selected().name,this::chooseLanguage);
         add(content,language,-1,-2);gap(content,9);
-        menuCard(content, "update", t("update.check"), null, () -> appUpdates.check(true));
         menuCard(content, "file", t("log.title"), null, this::logMenu);
         menuCard(content, "tapo", t("tapo.title"), t("tapo.clear"), this::tapoMenu);
         menuCard(content, "community", t("settings.community") + "\n" + t("settings.beta_title"),

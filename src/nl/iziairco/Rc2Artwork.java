@@ -63,9 +63,6 @@ final class Rc2Artwork extends View {
                 c.drawCircle(12,12,1.3f,p);break;
             case "globe":
                 c.drawCircle(12,12,10,p);c.drawOval(7,2,17,22,p); lines(c,3,8,21,8); lines(c,3,16,21,16); break;
-            case "update":
-                c.drawArc(3,3,21,21,194,146,false,p);c.drawArc(3,3,21,21,14,146,false,p);
-                lines(c,21,4,21,9,16,9);lines(c,3,20,3,15,8,15);break;
             case "send":
                 lines(c,2,10,22,3,17,21,11,14,2,10);lines(c,11,14,22,3);break;
             case "plus": lines(c,12,4,12,20);lines(c,4,12,20,12);break;

@@ -50,7 +50,7 @@ jobs:
       - name: RC3 model stress and regression tests
         run: |
           mkdir -p "$RUNNER_TEMP/rc3-tests"
-          javac -d "$RUNNER_TEMP/rc3-tests" src/nl/iziairco/{AirconFrame,OverviewOrder,DetailPanelOrder,DemoNames,StartupGreeting,UpdateSchedule}.java tests/{DetailOrderSmoke,Rc3Smoke}.java
+          javac -d "$RUNNER_TEMP/rc3-tests" src/nl/iziairco/{AirconFrame,OverviewOrder,DetailPanelOrder,DemoNames,StartupGreeting}.java tests/{UpdateSchedule,DetailOrderSmoke,Rc3Smoke}.java
           java -cp "$RUNNER_TEMP/rc3-tests" nl.iziairco.DetailOrderSmoke
           java -cp "$RUNNER_TEMP/rc3-tests" nl.iziairco.Rc3Smoke
           python3 scripts/check-rc3-resources.py
