@@ -52,16 +52,20 @@ final class DaikinClient {
             c.setRequestMethod("GET"); c.setRequestProperty("Connection","close");
             int status=c.getResponseCode();
             if(status==429){blockedUntil=SystemClock.elapsedRealtime()+30000;throw new LocalAircon.RateLimited(30000);}
-            if(status!=200)throw new IOException("Daikin HTTP "+status);
+            if(status!=200){log.record("Daikin · HTTP probe status · "+status);throw new IOException("Daikin HTTP "+status);}
             try(InputStream in=c.getInputStream();ByteArrayOutputStream data=new ByteArrayOutputStream()){
                 byte[] buffer=new byte[1024];int n;
                 while((n=in.read(buffer))!=-1){check(deadline);if(data.size()+n>16384)throw new IOException("Oversized response");data.write(buffer,0,n);}
                 check(deadline);
-                Map<String,String> fields=DaikinProtocol.parse(data.toString("UTF-8"));
+                Map<String,String> fields;
+                try{fields=DaikinProtocol.parse(data.toString("UTF-8"));}
+                catch(IOException invalid){log.record("Daikin · HTTP response rejected");throw invalid;}
                 if(DaikinProtocol.CONTROL.equals(path)){latency=SystemClock.elapsedRealtime()-start;log.statusTiming("http",latency);}
                 return fields;
             }
-        }finally{active=null;c.disconnect();}
+        }catch(SocketTimeoutException timeout){log.record("Daikin · HTTP timeout");throw timeout;}
+        catch(ConnectException refused){log.record("Daikin · HTTP connection failed");throw refused;}
+        finally{active=null;c.disconnect();}
     }
     private void identify(Map<String,String> basic)throws Exception{
         String mac=DaikinProtocol.identity(basic);

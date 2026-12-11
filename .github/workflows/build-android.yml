@@ -93,13 +93,18 @@ jobs:
           mkdir -p "$RUNNER_TEMP/daikin-tests"
           javac -d "$RUNNER_TEMP/daikin-tests" src/nl/iziairco/{AirconFrame,DaikinProtocol}.java tests/DaikinSmoke.java
           java -cp "$RUNNER_TEMP/daikin-tests" nl.iziairco.DaikinSmoke
+      - name: Daikin discovery diagnostic regression
+        run: |
+          mkdir -p "$RUNNER_TEMP/discovery-tests"
+          javac -d "$RUNNER_TEMP/discovery-tests" src/nl/iziairco/{AirconFrame,DaikinProtocol,DaikinDiscoveryStats}.java tests/DaikinDiscoverySmoke.java
+          java -cp "$RUNNER_TEMP/discovery-tests" nl.iziairco.DaikinDiscoverySmoke
       - name: Build unsigned APK
         run: bash build.sh --unsigned out/iziairco-IZ078-internal-unsigned.apk
       - name: Diagnostic privacy smoke tests
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --location https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o "$RUNNER_TEMP/json.jar"
+          curl --retry 4 --retry-delay 3 --retry-max-time 45 --fail --silent --show-error --location https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o "$RUNNER_TEMP/json.jar"
           mkdir -p "$RUNNER_TEMP/diagnostics-tests"
           javac -cp "$RUNNER_TEMP/json.jar:$ANDROID_JAR:out/classes" -d "$RUNNER_TEMP/diagnostics-tests" tests/DiagnosticsSmoke.java
           java -cp "$RUNNER_TEMP/diagnostics-tests:$RUNNER_TEMP/json.jar:out/classes:$ANDROID_JAR" nl.iziairco.DiagnosticsSmoke

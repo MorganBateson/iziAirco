@@ -3716,7 +3716,7 @@ public final class MainActivity extends Activity {
             daikinScan=true;discoveryDiagnostics.record("Daikin · UDP discovery started");
             io.execute(()->{
                 java.util.Map<String,String> results=java.util.Collections.emptyMap();Exception failure=null;
-                try{results=DaikinDiscovery.search(route,()->foreground&&!destroyed&&epoch==discoveryEpoch&&generation==routeGeneration);}
+                try{results=DaikinDiscovery.search(route,()->foreground&&!destroyed&&epoch==discoveryEpoch&&generation==routeGeneration,discoveryDiagnostics::record);}
                 catch(Exception e){failure=e;}
                 java.util.Map<String,String> detected=results;Exception failed=failure;
                 ui.post(()->{
@@ -4143,7 +4143,7 @@ public final class MainActivity extends Activity {
             discoveryDiagnostics.record("Daikin · UDP discovery started");
             io.execute(()->{
                 java.util.Map<String,String> results=java.util.Collections.emptyMap();Exception failure=null;
-                try{results=DaikinDiscovery.search(route,()->!destroyed&&foreground&&epoch==discoveryEpoch&&generation==routeGeneration);}
+                try{results=DaikinDiscovery.search(route,()->!destroyed&&foreground&&epoch==discoveryEpoch&&generation==routeGeneration,discoveryDiagnostics::record);}
                 catch(Exception e){failure=e;}
                 java.util.Map<String,String> found=results;Exception failed=failure;
                 ui.post(()->{
