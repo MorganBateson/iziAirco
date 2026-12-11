@@ -277,6 +277,26 @@ public final class MainActivity extends Activity {
         if (selected != null) readSensor(selected);
     }
 
+    // API35+ enforces edge-to-edge. Keep artwork behind the status bar while
+    // reserving the navigation/cutout safe area for interactive content.
+    private int safeTop(android.view.WindowInsets insets) {
+        if(android.os.Build.VERSION.SDK_INT>=30)
+            return insets.getInsets(android.view.WindowInsets.Type.systemBars()
+                | android.view.WindowInsets.Type.displayCutout()).top;
+        return insets.getSystemWindowInsetTop();
+    }
+
+    private void installSafeInsets(View screen) {
+        if (android.os.Build.VERSION.SDK_INT < 35) return;
+        screen.setOnApplyWindowInsetsListener((view,insets)->{
+            android.graphics.Insets safe=insets.getInsets(
+                android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+            view.setPadding(safe.left,0,safe.right,safe.bottom);
+            return insets;
+        });
+        screen.requestApplyInsets();
+    }
+
     private void applyEdgeToEdgeBars() {
         getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
@@ -304,6 +324,7 @@ public final class MainActivity extends Activity {
         glass.setAlpha(0f);
         screen.addView(glass,centered);
         setContentView(screen);
+            installSafeInsets(screen);
         ui.postDelayed(() -> {
             if (destroyed || !welcomeActive) return;
             if (android.animation.ValueAnimator.areAnimatorsEnabled()) glass.animate().alpha(1f).setDuration(1000L).start();
@@ -1056,7 +1077,7 @@ public final class MainActivity extends Activity {
             LinearLayout header = pageHeader();
             header.setBackground(headerGradient());
             header.setOnApplyWindowInsetsListener((view, insets) -> {
-                view.setPadding(dp(9), insets.getSystemWindowInsetTop(), dp(9), 0);
+                view.setPadding(dp(9), safeTop(insets), dp(9), 0);
                 return insets;
             });
             add(screen, header, -1, -2);
@@ -1084,6 +1105,7 @@ public final class MainActivity extends Activity {
             panel.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
             screen.addView(panel, new LinearLayout.LayoutParams(-1, 0, 1));
             setContentView(screen);
+            installSafeInsets(screen);
             header.requestApplyInsets();
             ScrollView current = scroll;
             current.setOnScrollChangeListener((view, x, y, oldX, oldY) -> {
@@ -1131,7 +1153,7 @@ public final class MainActivity extends Activity {
             LinearLayout header = pageHeader();
             header.setBackground(headerGradient());
             header.setOnApplyWindowInsetsListener((view,insets)->{
-                view.setPadding(dp(9),insets.getSystemWindowInsetTop(),dp(9),0);
+                view.setPadding(dp(9),safeTop(insets),dp(9),0);
                 return insets;
             });
             add(screen,header,-1,-2);
@@ -1153,6 +1175,7 @@ public final class MainActivity extends Activity {
             screen.addView(panes,new LinearLayout.LayoutParams(-1,0,1f));
             add(screen,new Rc2Artwork(this,"waves",BLUE),-1,58);
             setContentView(screen);
+            installSafeInsets(screen);
             header.requestApplyInsets();
         } else {
             overviewContent.removeAllViews();

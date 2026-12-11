@@ -20,3 +20,6 @@ Current source only; every runtime/build test below NOT RUN on RC10: all existin
 
 ## Internal regression checkpoint
 CI enabled at ec78df511b816b40dc7702678aa796b5ff4c4346 for RC10 pre-migration internal compile and regression, without artifact upload. Version remains RC9/code40 intentionally; not a release. Actual test outcome must be recorded from CI, not presumed. Final SDK36 RC10 regression remains mandatory. Unresolved Daikin/Tapo provenance and rights review remain a distribution hold, not a reason to block internal next-issue engineering.
+
+## IZ-080 SDK migration
+Official Google Play target requirement API36 confirmed 2026-12-11. Target36, compile/build tools36, min29 and package/signing identity retained. Legacy back behavior explicitly retained for current navigation; safe system bar/cutout insets added for API35+ root and header, existing responsive layout retained. Device UI and navigation require real runtime tests. Prior privacy regression addressed by retaining the numeric wifiRssiDbm field while still removing SSID fields; verify CI. No new permissions or LAN opt-in. Internal unsigned validation only; final RC10 version metadata/signing not changed. Physical tests, AAB, rights review and final acceptance remain mandatory.

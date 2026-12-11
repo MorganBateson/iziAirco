@@ -212,7 +212,8 @@ final class Diagnostics {
         java.util.Iterator<String> iterator=event.keys();
         while(iterator.hasNext())keys.add(iterator.next());
         for(String key:keys) {
-            if(key.matches("(?i).*(password|passwd|passphrase|token|secret|authorization|cookie|api[_-]?key|ssid|bssid).*")) {
+            // wifiRssiDbm is a signal-strength measurement, not an SSID.
+            if(!"wifiRssiDbm".equals(key) && key.matches("(?i).*(password|passwd|passphrase|token|secret|authorization|cookie|api[_-]?key|ssid|bssid).*")) {
                 event.remove(key);continue;
             }
             Object value=event.opt(key);

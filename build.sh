@@ -2,8 +2,8 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
-: "${ANDROID_JAR:?Pad naar platforms/android-35/android.jar}"
-: "${ANDROID_BUILD_TOOLS:?Pad naar build-tools/35.0.0}"
+: "${ANDROID_JAR:?Pad naar platforms/android-36/android.jar}"
+: "${ANDROID_BUILD_TOOLS:?Pad naar build-tools/36.0.0}"
 # Optional experimental unsigned AAB; never generates or changes a signing key.
 if [[ "${1:-}" == "--bundle" ]]; then
     shift

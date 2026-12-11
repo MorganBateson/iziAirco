@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="nl.mijnairco" android:versionCode="40" android:versionName="@string/app_version">
-    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34"/>
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
@@ -7,7 +7,7 @@
     <queries>
         <intent><action android:name="android.intent.action.SENDTO"/><data android:scheme="mailto"/></intent>
     </queries>
-    <application android:label="@string/app_name" android:icon="@mipmap/iziairco_launcher" android:roundIcon="@mipmap/iziairco_launcher" android:theme="@style/AppTheme" android:allowBackup="false" android:usesCleartextTraffic="true">
+    <application android:label="@string/app_name" android:icon="@mipmap/iziairco_launcher" android:roundIcon="@mipmap/iziairco_launcher" android:theme="@style/AppTheme" android:enableOnBackInvokedCallback="false" android:allowBackup="false" android:usesCleartextTraffic="true">
         <provider android:name="nl.iziairco.LogAttachment" android:authorities="nl.mijnairco.logs"
             android:exported="false" android:grantUriPermissions="true" />
         <activity android:name="nl.iziairco.MainActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"/>

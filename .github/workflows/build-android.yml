@@ -1,4 +1,4 @@
-name: IZ-078 RC10 pre-migration internal regression
+name: IZ-080 RC10 SDK36 internal regression
 on:
   push:
     branches:
@@ -22,19 +22,19 @@ jobs:
         run: |
           set -euo pipefail
           sdk="${ANDROID_HOME:?Android SDK missing}"
-          if [[ ! -f "$sdk/platforms/android-35/android.jar" || ! -x "$sdk/build-tools/35.0.0/aapt2" ]]; then
+          if [[ ! -f "$sdk/platforms/android-36/android.jar" || ! -x "$sdk/build-tools/36.0.0/aapt2" ]]; then
             manager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager -print -quit 2>/dev/null || true)"
             if [[ -z "$manager" ]]; then
               curl --fail --silent --show-error --location https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$RUNNER_TEMP/android-tools.zip"
               unzip -q "$RUNNER_TEMP/android-tools.zip" -d "$RUNNER_TEMP/android-tools"
               manager="$RUNNER_TEMP/android-tools/cmdline-tools/bin/sdkmanager"
             fi
-            "$manager" --sdk_root="$sdk" "platforms;android-35" "build-tools;35.0.0"
+            "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;36.0.0"
           fi
-          test -f "$sdk/platforms/android-35/android.jar"
-          test -x "$sdk/build-tools/35.0.0/aapt2"
-          echo "ANDROID_JAR=$sdk/platforms/android-35/android.jar" >> "$GITHUB_ENV"
-          echo "ANDROID_BUILD_TOOLS=$sdk/build-tools/35.0.0" >> "$GITHUB_ENV"
+          test -f "$sdk/platforms/android-36/android.jar"
+          test -x "$sdk/build-tools/36.0.0/aapt2"
+          echo "ANDROID_JAR=$sdk/platforms/android-36/android.jar" >> "$GITHUB_ENV"
+          echo "ANDROID_BUILD_TOOLS=$sdk/build-tools/36.0.0" >> "$GITHUB_ENV"
       - name: Check translations
         run: python3 scripts/check-translations.py
       - name: Local endpoint policy smoke tests
@@ -99,7 +99,7 @@ jobs:
           javac -d "$RUNNER_TEMP/discovery-tests" src/nl/iziairco/{AirconFrame,DaikinProtocol,DaikinDiscoveryStats}.java tests/DaikinDiscoverySmoke.java
           java -cp "$RUNNER_TEMP/discovery-tests" nl.iziairco.DaikinDiscoverySmoke
       - name: Build unsigned APK
-        run: bash build.sh --unsigned out/iziairco-IZ078-internal-unsigned.apk
+        run: bash build.sh --unsigned out/iziairco-IZ080-internal-unsigned.apk
       - name: Diagnostic privacy smoke tests
         shell: bash
         run: |
@@ -116,13 +116,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apk=out/iziairco-IZ078-internal-unsigned.apk
+          apk=out/iziairco-IZ080-internal-unsigned.apk
           "$ANDROID_BUILD_TOOLS/zipalign" -c -p 4 "$apk"
           "$ANDROID_BUILD_TOOLS/aapt2" dump badging "$apk" > out/badging.txt
           cat out/badging.txt
           grep -F "package: name='nl.mijnairco' versionCode='40'" out/badging.txt
           if grep -F "android.permission.REQUEST_INSTALL_PACKAGES" out/badging.txt; then exit 1; fi
           grep -F "versionName='0.5.2 RC9'" out/badging.txt
+          grep -F "sdkVersion:'29'" out/badging.txt
+          grep -F "targetSdkVersion:'36'" out/badging.txt
           python3 - "$apk" <<'PY'
           import sys, zipfile, pathlib
           with open(sys.argv[1], 'rb') as f:
@@ -140,13 +142,13 @@ jobs:
             echo "Unexpected signed APK" >&2
             exit 1
           fi
-          (cd out && sha256sum iziairco-IZ078-internal-unsigned.apk > SHA256SUMS.txt)
+          (cd out && sha256sum iziairco-IZ080-internal-unsigned.apk > SHA256SUMS.txt)
           cat out/SHA256SUMS.txt
       - name: Verify cleanup resources and measure candidate
         shell: bash
         run: |
           set -euo pipefail
-          apk=out/iziairco-IZ078-internal-unsigned.apk
+          apk=out/iziairco-IZ080-internal-unsigned.apk
           "$ANDROID_BUILD_TOOLS/aapt2" dump resources "$apk" > out/resources.txt
           if grep -E 'drawable/(iziairco_logo|waves)([[:space:]]|$)' out/resources.txt; then
             echo "Obsolete drawable remains" >&2
@@ -160,32 +162,35 @@ jobs:
           apk = pathlib.Path(sys.argv[1])
           sources = list(pathlib.Path("src").rglob("*.java"))
           with zipfile.ZipFile(apk) as z:
-              print("RC9 APK bytes:", apk.stat().st_size)
-              print("RC9 DEX bytes:", sum(i.file_size for i in z.infolist() if i.filename.endswith(".dex")))
-          print("RC9 Java files:", len(sources))
-          print("RC9 Java bytes:", sum(p.stat().st_size for p in sources))
-          print("RC9 Java lines:", sum(len(p.read_bytes().splitlines()) for p in sources))
+              print("SDK36 APK bytes:", apk.stat().st_size)
+              print("SDK36 DEX bytes:", sum(i.file_size for i in z.infolist() if i.filename.endswith(".dex")))
+          print("SDK36 Java files:", len(sources))
+          print("SDK36 Java bytes:", sum(p.stat().st_size for p in sources))
+          print("SDK36 Java lines:", sum(len(p.read_bytes().splitlines()) for p in sources))
           PY
       - uses: actions/checkout@v4
         with:
-          ref: 5b7d30c6ff126c3566e50070e8c63af9248a2a78
-          path: baseline-rc8
+          ref: cd33b5fff34d88b8ba35d1a6a19c31a3b2d343aa
+          path: baseline-pre-sdk36
           persist-credentials: false
-      - name: Compare RC8 baseline with RC9 using identical SDK
+      - name: Compare pre-migration checkpoint with SDK36 candidate
         shell: bash
         run: |
           set -euo pipefail
-          bash baseline-rc8/build.sh --unsigned out/rc8-baseline-unsigned.apk
+          bash baseline-pre-sdk36/build.sh --unsigned out/pre-sdk36-baseline-unsigned.apk
           python3 - <<'PY'
           import pathlib, zipfile
-          old = pathlib.Path("baseline-rc8/out/rc8-baseline-unsigned.apk")
-          new = pathlib.Path("out/iziairco-IZ078-internal-unsigned.apk")
+          old = pathlib.Path("baseline-pre-sdk36/out/pre-sdk36-baseline-unsigned.apk")
+          new = pathlib.Path("out/iziairco-IZ080-internal-unsigned.apk")
           def size(p):
               with zipfile.ZipFile(p) as z:
                   return p.stat().st_size, sum(i.file_size for i in z.infolist() if i.filename.endswith(".dex"))
+          import hashlib
+          print("Pre-migration SHA256:", hashlib.sha256(old.read_bytes()).hexdigest())
+          print("SDK36 SHA256:", hashlib.sha256(new.read_bytes()).hexdigest())
           a,b = size(old),size(new)
-          print("RC8 APK bytes:", a[0], "RC9 APK bytes:", b[0], "delta:", b[0]-a[0])
-          print("RC8 DEX bytes:", a[1], "RC9 DEX bytes:", b[1], "delta:", b[1]-a[1])
-          pathlib.Path("out/size-comparison.txt").write_text(f"RC8 APK={a[0]} RC9 APK={b[0]} delta={b[0]-a[0]}\nRC8 DEX={a[1]} RC9 DEX={b[1]} delta={b[1]-a[1]}\n")
+          print("Pre-migration APK bytes:", a[0], "SDK36 APK bytes:", b[0], "delta:", b[0]-a[0])
+          print("Pre-migration DEX bytes:", a[1], "SDK36 DEX bytes:", b[1], "delta:", b[1]-a[1])
+          pathlib.Path("out/size-comparison.txt").write_text(f"Pre-migration APK={a[0]} SDK36 APK={b[0]} delta={b[0]-a[0]}\nPre-migration DEX={a[1]} SDK36 DEX={b[1]} delta={b[1]-a[1]}\n")
           PY
       # Internal compile/inspection only. Do not upload or distribute APK while rights review is open.

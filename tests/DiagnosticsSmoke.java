@@ -30,6 +30,10 @@ public final class DiagnosticsSmoke {
                 || !hidden.contains("wifiRssiDbm") || !hidden.contains("Device_01")) {
             throw new AssertionError("export privacy");
         }
+        JSONObject signal = new JSONObject().put("wifiRssiDbm",-78).put("wifiSsid","private-network");
+        String signalExport=Diagnostics.forExportReport("IZI_EVENT "+signal,false);
+        JSONObject signalParsed=new JSONObject(signalExport.substring("IZI_EVENT ".length()));
+        if(signalParsed.optInt("wifiRssiDbm")!=-78||signalParsed.has("wifiSsid"))throw new AssertionError("RSSI is not SSID");
         String old = "IZI_EVENT " + event.toString();
         String[] migrated = {null};
         Diagnostics legacy = new Diagnostics("test", old, value -> migrated[0] = value);
