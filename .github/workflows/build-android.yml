@@ -1,4 +1,4 @@
-name: IZ-080 RC10 SDK36 internal regression
+name: 0.5.2 RC10 internal unsigned validation
 on:
   push:
     branches:
@@ -99,7 +99,7 @@ jobs:
           javac -d "$RUNNER_TEMP/discovery-tests" src/nl/iziairco/{AirconFrame,DaikinProtocol,DaikinDiscoveryStats}.java tests/DaikinDiscoverySmoke.java
           java -cp "$RUNNER_TEMP/discovery-tests" nl.iziairco.DaikinDiscoverySmoke
       - name: Build unsigned APK
-        run: bash build.sh --unsigned out/iziairco-IZ080-internal-unsigned.apk
+        run: bash build.sh --unsigned out/iziairco-0.5.2-RC10-unsigned.apk
       - name: Diagnostic privacy smoke tests
         shell: bash
         run: |
@@ -116,13 +116,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apk=out/iziairco-IZ080-internal-unsigned.apk
+          apk=out/iziairco-0.5.2-RC10-unsigned.apk
           "$ANDROID_BUILD_TOOLS/zipalign" -c -p 4 "$apk"
           "$ANDROID_BUILD_TOOLS/aapt2" dump badging "$apk" > out/badging.txt
           cat out/badging.txt
-          grep -F "package: name='nl.mijnairco' versionCode='40'" out/badging.txt
+          grep -F "package: name='nl.mijnairco' versionCode='41'" out/badging.txt
           if grep -F "android.permission.REQUEST_INSTALL_PACKAGES" out/badging.txt; then exit 1; fi
-          grep -F "versionName='0.5.2 RC9'" out/badging.txt
+          grep -F "versionName='0.5.2 RC10'" out/badging.txt
           grep -Fx "minSdkVersion:'29'" out/badging.txt
           grep -F "compileSdkVersion='36'" out/badging.txt
           grep -F "targetSdkVersion:'36'" out/badging.txt
@@ -143,13 +143,13 @@ jobs:
             echo "Unexpected signed APK" >&2
             exit 1
           fi
-          (cd out && sha256sum iziairco-IZ080-internal-unsigned.apk > SHA256SUMS.txt)
+          (cd out && sha256sum iziairco-0.5.2-RC10-unsigned.apk > SHA256SUMS.txt)
           cat out/SHA256SUMS.txt
       - name: Verify cleanup resources and measure candidate
         shell: bash
         run: |
           set -euo pipefail
-          apk=out/iziairco-IZ080-internal-unsigned.apk
+          apk=out/iziairco-0.5.2-RC10-unsigned.apk
           "$ANDROID_BUILD_TOOLS/aapt2" dump resources "$apk" > out/resources.txt
           if grep -E 'drawable/(iziairco_logo|waves)([[:space:]]|$)' out/resources.txt; then
             echo "Obsolete drawable remains" >&2
@@ -182,7 +182,7 @@ jobs:
           python3 - <<'PY'
           import pathlib, zipfile
           old = pathlib.Path("baseline-pre-sdk36/out/pre-sdk36-baseline-unsigned.apk")
-          new = pathlib.Path("out/iziairco-IZ080-internal-unsigned.apk")
+          new = pathlib.Path("out/iziairco-0.5.2-RC10-unsigned.apk")
           def size(p):
               with zipfile.ZipFile(p) as z:
                   return p.stat().st_size, sum(i.file_size for i in z.infolist() if i.filename.endswith(".dex"))

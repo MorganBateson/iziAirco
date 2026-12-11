@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name" translatable="false">iziAirco</string>
-    <string name="app_version" translatable="false">0.5.2 RC9</string>
-    <string name="release_date">2026-12-10</string>
+    <string name="app_version" translatable="false">0.5.2 RC10</string>
+    <string name="release_date">2026-12-11</string>
     <string name="repository_url" translatable="false">https://github.com/MorganBateson/iziAirco</string>
     <string name="website_url" translatable="false">https://iziairco.app/</string>
 </resources>
