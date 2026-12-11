@@ -1,4 +1,4 @@
-name: 0.5.2 RC10 internal unsigned validation
+name: 0.5.2 RC10 unsigned handoff
 on:
   push:
     branches:
@@ -194,4 +194,14 @@ jobs:
           print("Pre-migration DEX bytes:", a[1], "SDK36 DEX bytes:", b[1], "delta:", b[1]-a[1])
           pathlib.Path("out/size-comparison.txt").write_text(f"Pre-migration APK={a[0]} SDK36 APK={b[0]} delta={b[0]-a[0]}\nPre-migration DEX={a[1]} SDK36 DEX={b[1]} delta={b[1]-a[1]}\n")
           PY
-      # Internal compile/inspection only. Do not upload or distribute APK while rights review is open.
+      - name: Upload verified unsigned RC10 handoff
+        uses: actions/upload-artifact@v4
+        with:
+          name: iziAirco-0.5.2-RC10-unsigned
+          path: |
+            out/iziairco-0.5.2-RC10-unsigned.apk
+            out/SHA256SUMS.txt
+            out/badging.txt
+            out/size-comparison.txt
+          if-no-files-found: error
+          retention-days: 14

@@ -4,7 +4,7 @@
   "region": "GB",
   "strings": {
     "licenses.title": "Licenses & Credits",
-    "licenses.summary": "iziAirco is independent and not endorsed by Mitsubishi Heavy Industries, Daikin or TP-Link. Protocol references: pywfrac, AirLAN and pydaikin. Third-party notices below; original project material remains subject to RIGHTS.md.",
+    "licenses.summary": "iziAirco is independent and not endorsed by Mitsubishi Heavy Industries, Daikin or TP-Link. Protocol references: pywfrac, AirLAN, pydaikin and Mihai Dinculescu's tapo. Third-party notices below; original project material remains subject to RIGHTS.md.",
     "licenses.unavailable": "License notices unavailable.",
     "settings.title": "Settings",
     "settings.language": "Language",

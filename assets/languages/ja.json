@@ -4,7 +4,7 @@
   "region": "JP",
   "strings": {
     "licenses.title": "ライセンスとクレジット",
-    "licenses.summary": "iziAirco は独立したプロジェクトで、三菱重工、ダイキン、TP-Link の公式承認を受けていません。プロトコル参考資料：pywfrac、AirLAN、pydaikin。以下は第三者ライセンス情報です。独自の素材には RIGHTS.md が適用されます。",
+    "licenses.summary": "iziAirco は独立したプロジェクトで、三菱重工、ダイキン、TP-Link の公式承認を受けていません。プロトコル参考資料：pywfrac、AirLAN、pydaikin、Mihai Dinculescu の tapo。以下は第三者ライセンス情報です。独自の素材には RIGHTS.md が適用されます。",
     "licenses.unavailable": "ライセンス情報を表示できません。",
     "settings.title": "設定",
     "settings.language": "言語",

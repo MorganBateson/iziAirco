@@ -4,7 +4,7 @@
   "region": "NL",
   "strings": {
     "licenses.title": "Licenties & credits",
-    "licenses.summary": "iziAirco is onafhankelijk en wordt niet officieel ondersteund door Mitsubishi Heavy Industries, Daikin of TP-Link. Protocolreferenties: pywfrac, AirLAN en pydaikin. Hieronder staan de licentievermeldingen; voor eigen projectmateriaal geldt RIGHTS.md.",
+    "licenses.summary": "iziAirco is onafhankelijk en wordt niet officieel ondersteund door Mitsubishi Heavy Industries, Daikin of TP-Link. Protocolreferenties: pywfrac, AirLAN, pydaikin en tapo van Mihai Dinculescu. Hieronder staan de licentievermeldingen; voor eigen projectmateriaal geldt RIGHTS.md.",
     "licenses.unavailable": "Licentievermeldingen niet beschikbaar.",
     "settings.title": "Instellingen",
     "settings.language": "Taal",
