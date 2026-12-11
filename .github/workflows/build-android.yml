@@ -123,7 +123,8 @@ jobs:
           grep -F "package: name='nl.mijnairco' versionCode='40'" out/badging.txt
           if grep -F "android.permission.REQUEST_INSTALL_PACKAGES" out/badging.txt; then exit 1; fi
           grep -F "versionName='0.5.2 RC9'" out/badging.txt
-          grep -F "sdkVersion:'29'" out/badging.txt
+          grep -Fx "minSdkVersion:'29'" out/badging.txt
+          grep -F "compileSdkVersion='36'" out/badging.txt
           grep -F "targetSdkVersion:'36'" out/badging.txt
           python3 - "$apk" <<'PY'
           import sys, zipfile, pathlib
