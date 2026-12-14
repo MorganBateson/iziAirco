@@ -81,6 +81,8 @@ public final class MainActivity extends Activity {
     private NsdManager.DiscoveryListener discovery;
     private boolean resolving;
     private boolean pairing;
+    private BulkAdd activeBulk;
+    private String deferredBulkSummary;
     private volatile long discoveryEpoch;
     private boolean explicitSearch, discoveryStarted, discoveryFailed, daikinScan;
     private final HashMap<String,Integer> resolveAttempts=new HashMap<>();
@@ -374,6 +376,10 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         foreground = true;
+        if (deferredBulkSummary != null) {
+            Toast.makeText(this, deferredBulkSummary, Toast.LENGTH_LONG).show();
+            deferredBulkSummary = null;
+        }
         discoveryDiagnostics.record("APP_RESUMED · polling enabled");
         ui.removeCallbacks(poll);
         ui.post(poll);
@@ -389,6 +395,7 @@ public final class MainActivity extends Activity {
         cancelCardDrag();
         foreground = false;
         routeGeneration++;
+        if (activeBulk != null) activeBulk.finish();
         verifiedLan=null;
         stopDiscovery();
         discoveryDiagnostics.record("APP_PAUSED · polling/discovery stopped · queued commands discarded");
@@ -415,6 +422,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         destroyed = true;
         routeGeneration++;
+        if (activeBulk != null) activeBulk.finish();
         if (watchingNetwork) connectivity.unregisterNetworkCallback(networkCallback);
         if (watchingLocalNetworks) connectivity.unregisterNetworkCallback(localNetworkCallback);
         if (interactionSounds != null) interactionSounds.close();
@@ -526,6 +534,7 @@ public final class MainActivity extends Activity {
         localRoute = next;
         mobileOnly = mobile;
         routeGeneration++;
+        if (activeBulk != null) activeBulk.finish();
         verifiedLan = null;
         stopDiscovery();
         discovered.clear();daikinHosts.clear();brandHosts.clear();brandHostsGeneration=-1;
@@ -4207,81 +4216,167 @@ public final class MainActivity extends Activity {
 
     private void showDiscovered(AlertDialog parent,EditText address,EditText name,Unit current,boolean prefer,View save,LanScope route) {
         if(localRoute==null||!LanScope.same(route,localRoute))return;
-        ArrayList<String> hosts=new ArrayList<>(),choices=new ArrayList<>();
+        final long generation=routeGeneration;
+        ArrayList<String> hosts=new ArrayList<>(),brands=new ArrayList<>(),choices=new ArrayList<>();
         for(java.util.Map.Entry<String,String> entry:discovered.entrySet()){
-            String host=entry.getValue();
-            if(!route.contains(host)||matchingUnit(current,host,null)!=null||hosts.contains(host))continue;
-            hosts.add(host);choices.add(host+" · "+(daikinHosts.contains(host)?"Daikin":"MHI"));
+            String host=entry.getValue(),brand=daikinHosts.contains(host)?"DAIKIN":"MHI";
+            if(!route.contains(host)||matchingUnit(current,host,null)!=null||hosts.contains(host)
+                    ||(current==null&&!acceptsBrand(brand)))continue;
+            hosts.add(host);brands.add(brand);choices.add(host+" · "+("DAIKIN".equals(brand)?"Daikin":"MHI"));
         }
         if(hosts.isEmpty()){Toast.makeText(this,t("demo.no_new"),Toast.LENGTH_SHORT).show();return;}
         AlertDialog.Builder chooser=dialogBuilder().setTitle(t("unit.found"))
             .setItems(choices.toArray(new String[0]),(d,selected)->{
+                if(!parent.isShowing()||!routeCurrent(route,generation,hosts.get(selected)))return;
                 address.setText(hosts.get(selected));if(name.getText().toString().trim().isEmpty())name.setText("Airco "+hosts.get(selected));
             }).setNegativeButton(t("common.close"),null)
             .setNeutralButton(t("unit.scan"),(d,w)->searchAircons(parent,address,name,current,prefer,save));
         if(current==null&&hosts.size()>1)chooser.setPositiveButton(t("unit.add_all"),(d,w)->{
-            ArrayList<Boolean> brands=new ArrayList<>();
-            for(String host:hosts)brands.add(daikinHosts.contains(host));
-            parent.dismiss();addDiscoveredAll(hosts,brands,prefer,route);
+            if(!parent.isShowing()||activeBulk!=null)return;
+            if(!routeCurrent(route,generation,hosts.get(0))){
+                Toast.makeText(this,noRouteMessage(),Toast.LENGTH_LONG).show();return;
+            }
+            parent.dismiss();
+            activeBulk=new BulkAdd(hosts,brands,prefer,route,generation);
+            activeBulk.start();
         });
         chooser.show();
     }
 
-    private void addDiscoveredAll(ArrayList<String> hosts,ArrayList<Boolean> brands,boolean prefer,LanScope route){
-        long generation=routeGeneration;
-        boolean[] cancelled={false};int[] added={0},failed={0};ConnectionCheck[] check={null};
-        TextView message=label(t("unit.verifying"),15,false,NAVY);
-        message.setPadding(dp(20),dp(15),dp(20),dp(15));
-        AlertDialog progress=dialogBuilder().setTitle(t("unit.add_all")).setView(message)
-            .setNegativeButton(t("common.cancel"),(d,w)->{cancelled[0]=true;if(check[0]!=null)check[0].cancel();}).create();
-        progress.setOnCancelListener(d->{cancelled[0]=true;if(check[0]!=null)check[0].cancel();});
-        progress.show();
-        class Batch {
-            void next(int index){
-                if(cancelled[0]||destroyed||!progress.isShowing())return;
-                if(index>=hosts.size()||generation!=routeGeneration||!communicationAllowed()){
-                    progress.dismiss();update();Toast.makeText(MainActivity.this,t("unit.add_summary",added[0],failed[0],hosts.size()-added[0]-failed[0]),Toast.LENGTH_LONG).show();return;
+    /** All state mutations are on the UI thread; worker permission uses the volatile state token. */
+    private final class BulkAdd {
+        private final ArrayList<String> hosts,brands;
+        private final boolean prefer;
+        private final LanScope route;
+        private final long generation;
+        private final BulkPairingState state;
+        private final TextView message;
+        private final AlertDialog progress;
+        private AlertDialog trust;
+        private ConnectionCheck probe;
+
+        BulkAdd(ArrayList<String> hosts,ArrayList<String> brands,boolean prefer,LanScope route,long generation) {
+            this.hosts=new ArrayList<>(hosts);this.brands=new ArrayList<>(brands);
+            this.prefer=prefer;this.route=route;this.generation=generation;
+            state=new BulkPairingState(hosts.size());
+            message=label(t("unit.verifying"),15,false,NAVY);
+            message.setPadding(dp(20),dp(15),dp(20),dp(15));
+            message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            progress=dialogBuilder().setTitle(t("unit.add_all")).setView(message)
+                .setNegativeButton(t("common.cancel"),(d,w)->finish()).create();
+            progress.setOnCancelListener(d->finish());
+            progress.setOnDismissListener(d->finish());
+        }
+
+        void start() { progress.show();next(); }
+
+        private boolean routeValid() {
+            return !destroyed && communicationAllowed() && generation==routeGeneration
+                && LanScope.same(route,LanScope.current(MainActivity.this));
+        }
+
+        private boolean current(int index,ConnectionCheck check) {
+            return activeBulk==this && state.current(index) && probe==check && progress.isShowing();
+        }
+
+        void finish() {
+            if(!state.stop())return;
+            if(activeBulk==this)activeBulk=null;
+            ConnectionCheck oldProbe=probe;probe=null;
+            if(oldProbe!=null)oldProbe.cancel();
+            AlertDialog oldTrust=trust;trust=null;
+            if(oldTrust!=null&&oldTrust.isShowing())oldTrust.dismiss();
+            if(progress.isShowing())progress.dismiss();
+            if(destroyed)return;
+            String summary=t("unit.add_summary",state.added(),state.failed(),state.skipped());
+            if(foreground)Toast.makeText(MainActivity.this,summary,Toast.LENGTH_LONG).show();
+            else deferredBulkSummary=summary;
+        }
+
+        private void next() {
+            if(activeBulk!=this||!progress.isShowing()||!routeValid()){finish();return;}
+            // Skip an ineligible address without probing, and avoid recursive skips.
+            while(!state.done()){
+                int index=state.index();
+                String host=hosts.get(index),brand=brands.get(index);
+                if(!acceptsBrand(brand)||matchingUnit(null,host,null)!=null||!route.contains(host)){
+                    state.complete(index,BulkPairingState.Outcome.SKIPPED);continue;
                 }
-                String host=hosts.get(index),brand=brands.get(index)?"DAIKIN":"MHI";
-                if(!acceptsBrand(brand)||matchingUnit(null,host,null)!=null||!routeCurrent(route,generation,host)){failed[0]++;next(index+1);return;}
+                if(!routeCurrent(route,generation,host)){finish();return;}
                 message.setText(t("unit.verifying")+" "+(index+1)+"/"+hosts.size());
                 Diagnostics log=new Diagnostics(getString(R.string.app_version),"",value->{});
                 log.network(()->LanScope.describe(MainActivity.this));
                 log.networkSnapshot(ip->NetworkDiagnostics.capture(MainActivity.this,ip));
-                ConnectionCheck probe=new ConnectionCheck(host,operator,new AirconStore.Connection(null,null,null),log,boundRoute(route,generation),false,()->!cancelled[0]&&routeCurrent(route,generation,host));
-                check[0]=probe;
-                io.execute(()->{
-                    ConnectionCheck.Verified verified=null;
-                    try{verified=probe.connectPairing(brand,prefer,true);}catch(Exception error){log.record("Pairing failed · "+error.getClass().getSimpleName());}
-                    ConnectionCheck.Verified result=verified;
-                    ui.post(()->{
-                        if(cancelled[0]||destroyed||!progress.isShowing()||check[0]!=probe)return;
-                        check[0]=null;
-                        if(result==null||!routeCurrent(route,generation,host)||!acceptsBrand(brand)||matchingUnit(null,host,result.client.connection())!=null){
-                            discoveryDiagnostics.appendTrace(log.snapshot());failed[0]++;next(index+1);return;
-                        }
-                        AirconStore.Connection connection=result.client.connection();
-                        Runnable persist=()->{
-                            if(cancelled[0]||!progress.isShowing()||!routeCurrent(route,generation,host)||!acceptsBrand(connection.brand)||matchingUnit(null,host,connection)!=null){failed[0]++;next(index+1);return;}
-                            String id=UUID.randomUUID().toString();
-                            store.save(id,"Airco "+host,host,connection);
-                            if(connection.daikin())prefs.edit().putString(AirconStore.key(id,"daikin.inventory"),result.client.inventory()).apply();
-                            Unit u=loadUnit(id);u.client=result.client;u.frame=result.frame;u.routeConfirmed=true;u.lastStatusAt=android.os.SystemClock.elapsedRealtime();
-                            units.put(id,u);u.client.keepVerificationLog(u.diagnostics);u.diagnostics.statusTiming(connection.scheme,u.client.lastStatusMillis());
-                            verifiedLan=route.network;rememberAirflow(u,result.frame);added[0]++;update();next(index+1);
-                        };
-                        if(connection.pin!=null){
-                            AlertDialog trust=dialogBuilder().setTitle(t("tls.first_title"))
-                                .setMessage(t("tls.first_confirm",connection.pin))
-                                .setNegativeButton(t("common.cancel"),(d,w)->{failed[0]++;next(index+1);})
-                                .setPositiveButton(t("tls.trust"),(d,w)->persist.run()).create();
-                            trust.setOnCancelListener(d->{failed[0]++;next(index+1);});trust.show();
-                        }else persist.run();
+                ConnectionCheck check=new ConnectionCheck(host,operator,new AirconStore.Connection(null,null,null),
+                    log,boundRoute(route,generation),false,()->state.current(index)&&routeCurrent(route,generation,host));
+                probe=check;
+                try{
+                    io.execute(()->{
+                        ConnectionCheck.Verified verified=null;
+                        try{verified=check.connectPairing(brand,prefer,true);}
+                        catch(Exception error){log.record("Pairing failed · "+error.getClass().getSimpleName());}
+                        ConnectionCheck.Verified result=verified;
+                        ui.post(()->verified(index,host,brand,check,log,result));
                     });
-                });
+                }catch(java.util.concurrent.RejectedExecutionException e){finish();}
+                return;
             }
+            finish();
         }
-        new Batch().next(0);
+
+        private void discard(int index,ConnectionCheck check,Diagnostics log,BulkPairingState.Outcome outcome) {
+            if(!current(index,check))return;
+            if(!routeValid()){finish();return;}
+            probe=null;check.cancel();
+            discoveryDiagnostics.appendTrace(log.snapshot());
+            if(state.complete(index,outcome))next();
+        }
+
+        private void verified(int index,String host,String brand,ConnectionCheck check,Diagnostics log,ConnectionCheck.Verified result) {
+            if(!current(index,check)){check.cancel();return;}
+            if(!routeValid()||!routeCurrent(route,generation,host)){finish();return;}
+            if(result==null){discard(index,check,log,BulkPairingState.Outcome.FAILED);return;}
+            AirconStore.Connection connection=result.client.connection();
+            if(!brand.equals(connection.brand)||!acceptsBrand(connection.brand)||matchingUnit(null,host,connection)!=null){
+                discard(index,check,log,BulkPairingState.Outcome.SKIPPED);return;
+            }
+            if(connection.pin==null){persist(index,host,check,log,result);return;}
+            // Keep each certificate decision separate. Dismissal is the single continuation.
+            boolean[] accepted={false};
+            AlertDialog prompt=dialogBuilder().setTitle(t("tls.first_title"))
+                .setMessage(host+"\n\n"+t("tls.first_confirm",connection.pin))
+                .setNegativeButton(t("common.cancel"),null)
+                .setPositiveButton(t("tls.trust"),(d,w)->accepted[0]=true).create();
+            trust=prompt;
+            prompt.setOnDismissListener(d->{
+                if(trust!=prompt||!current(index,check))return;
+                trust=null;
+                if(!routeValid()){finish();return;}
+                if(accepted[0])persist(index,host,check,log,result);
+                else discard(index,check,log,BulkPairingState.Outcome.SKIPPED);
+            });
+            prompt.show();
+        }
+
+        private void persist(int index,String host,ConnectionCheck check,Diagnostics log,ConnectionCheck.Verified result) {
+            if(!current(index,check))return;
+            if(!routeValid()||!routeCurrent(route,generation,host)){finish();return;}
+            AirconStore.Connection connection=result.client.connection();
+            if(!brands.get(index).equals(connection.brand)||!acceptsBrand(connection.brand)||matchingUnit(null,host,connection)!=null){
+                discard(index,check,log,BulkPairingState.Outcome.SKIPPED);return;
+            }
+            // Never save an untrusted, duplicate or superseded result. Earlier successful units remain.
+            String id=UUID.randomUUID().toString();
+            store.save(id,"Airco "+host,host,connection);
+            if(connection.daikin())prefs.edit().putString(AirconStore.key(id,"daikin.inventory"),result.client.inventory()).apply();
+            Unit u=loadUnit(id);u.client=result.client;u.frame=result.frame;u.routeConfirmed=true;u.lastStatusAt=android.os.SystemClock.elapsedRealtime();
+            units.put(id,u);u.client.keepVerificationLog(u.diagnostics);u.diagnostics.statusTiming(connection.scheme,u.client.lastStatusMillis());
+            // Detach the saved client from the per-candidate token before advancing it.
+            u.client.lanNetwork(boundRoute(route,generation),()->routeCurrent(route,generation,host));
+            verifiedLan=route.network;rememberAirflow(u,result.frame);
+            probe=null;
+            if(state.complete(index,BulkPairingState.Outcome.ADDED)){update();next();}
+        }
     }
 
     private void startDiscovery() {

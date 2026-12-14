@@ -67,6 +67,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/endpoint-tests"
           javac -d "$RUNNER_TEMP/endpoint-tests" src/nl/iziairco/LocalEndpointPolicy.java tests/LocalEndpointSmoke.java
           java -cp "$RUNNER_TEMP/endpoint-tests" nl.iziairco.LocalEndpointSmoke
+      - name: Bulk pairing regression
+        run: |
+          mkdir -p "$RUNNER_TEMP/bulk-pairing-tests"
+          javac -d "$RUNNER_TEMP/bulk-pairing-tests" src/nl/iziairco/BulkPairingState.java tests/BulkPairingSmoke.java
+          java -cp "$RUNNER_TEMP/bulk-pairing-tests" nl.iziairco.BulkPairingSmoke
       - name: Compact status line regression
         run: |
           mkdir -p "$RUNNER_TEMP/status-line-tests"
