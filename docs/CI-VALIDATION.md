@@ -1,0 +1,9 @@
+# CI validation (IZ-081)
+
+The RC11 development branch runs mandatory unsigned validation on every push. The final owner-delivery workflow is a separate approved step; this development workflow intentionally uploads no APK.
+
+- Ubuntu 24.04 runner; pinned checkout/setup-java/cache action commit IDs, Temurin 17.0.21+9, Android API 36/build-tools 36.0.0. The hosted runner image and SDK platform package revision remain provider-managed and are logged rather than claimed immutable.
+- SDK install uses bounded retries and a timeout; no unsigned command-line tools fallback. The host-only org.json 20240303 dependency is checked against a pinned SHA-256 both on download and on cache reuse. Only that JAR is cached; invalid cache is rejected, not silently trusted. No app dependency changes. Digest reference: https://android.googlesource.com/platform/tools/idea/+/7af791590659831aec3ced10c6a7369317f391dd/lib/MODULE.bazel (org_json-json-20240303_http).
+- APK metadata is compared with checked-in release resources; package, minimum/target/compile SDK and permitted permissions remain independent fixed policy. Verify notices, unsigned ZIP and all DEX installer exclusions. Negative fixtures test stale/missing SDK/version, unexpected permissions, signature entries and tampered notices/dependency.
+- All RC10 smoke suites remain mandatory. No continue-on-error. Build twice on the same runner, compare ZIP entry payloads and report SHA-256 equality or metadata-only differences; no unsupported claim of byte reproducibility. The historical pre-SDK36 comparison remains in RC10 CI evidence and is not repeated on every RC11 push.
+- Failure classification: dependency or runner failure = infrastructure (affected tests NOT RUN); validator/fixture failure = review assertion versus intended policy; application regression = fix and rerun. No green gate if any required step fails. A green build is not physical hardware or Play Protect acceptance.

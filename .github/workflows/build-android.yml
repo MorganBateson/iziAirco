@@ -1,22 +1,23 @@
-name: 0.5.2 RC10 unsigned handoff
+name: Android candidate validation
 on:
   push:
     branches:
-      - feature/0.5.2-RC10
+      - feature/0.5.2-RC11
 permissions:
   contents: read
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '17.0.21+9'
+          check-latest: false
       - name: Prepare Android SDK
         shell: bash
         run: |
@@ -24,17 +25,41 @@ jobs:
           sdk="${ANDROID_HOME:?Android SDK missing}"
           if [[ ! -f "$sdk/platforms/android-36/android.jar" || ! -x "$sdk/build-tools/36.0.0/aapt2" ]]; then
             manager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager -print -quit 2>/dev/null || true)"
-            if [[ -z "$manager" ]]; then
-              curl --fail --silent --show-error --location https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$RUNNER_TEMP/android-tools.zip"
-              unzip -q "$RUNNER_TEMP/android-tools.zip" -d "$RUNNER_TEMP/android-tools"
-              manager="$RUNNER_TEMP/android-tools/cmdline-tools/bin/sdkmanager"
-            fi
-            "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;36.0.0"
+            [[ -n "$manager" ]] || { echo 'Android SDK manager missing on runner' >&2; exit 1; }
+            for attempt in 1 2 3; do
+              if timeout 120 "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;36.0.0"; then break; fi
+              if [[ "$attempt" == 3 ]]; then echo 'SDK installation exhausted retries' >&2; exit 1; fi
+              sleep "$((attempt * 5))"
+            done
           fi
           test -f "$sdk/platforms/android-36/android.jar"
-          test -x "$sdk/build-tools/36.0.0/aapt2"
+          for tool in aapt2 zipalign apksigner d8; do test -x "$sdk/build-tools/36.0.0/$tool"; done
           echo "ANDROID_JAR=$sdk/platforms/android-36/android.jar" >> "$GITHUB_ENV"
           echo "ANDROID_BUILD_TOOLS=$sdk/build-tools/36.0.0" >> "$GITHUB_ENV"
+          java -version
+          cat "$sdk/platforms/android-36/source.properties" "$sdk/build-tools/36.0.0/source.properties"
+      - name: CI verification positive and negative tests
+        run: python3 scripts/ci-verify.py self-test
+      - name: Restore exact diagnostic dependency cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/iziairco-ci/json-20240303.jar
+          key: ${{ runner.os }}-iziairco-json-20240303-${{ hashFiles('scripts/ci-dependency.sh') }}
+      - name: Verify diagnostic dependency and warm-cache path
+        shell: bash
+        run: |
+          set -euo pipefail
+          dep="$RUNNER_TEMP/iziairco-ci/json-20240303.jar"
+          bash scripts/ci-dependency.sh "$dep"
+          bash scripts/ci-dependency.sh "$dep" --verify-only
+          bad="$RUNNER_TEMP/iziairco-invalid-json.jar"
+          printf 'invalid' > "$bad"
+          if bash scripts/ci-dependency.sh "$bad" --verify-only; then
+            echo 'Invalid cached dependency accepted' >&2
+            exit 1
+          fi
+          rm "$bad"
+          echo "JSON_TEST_JAR=$dep" >> "$GITHUB_ENV"
       - name: Check translations
         run: python3 scripts/check-translations.py
       - name: Local endpoint policy smoke tests
@@ -99,15 +124,14 @@ jobs:
           javac -d "$RUNNER_TEMP/discovery-tests" src/nl/iziairco/{AirconFrame,DaikinProtocol,DaikinDiscoveryStats}.java tests/DaikinDiscoverySmoke.java
           java -cp "$RUNNER_TEMP/discovery-tests" nl.iziairco.DaikinDiscoverySmoke
       - name: Build unsigned APK
-        run: bash build.sh --unsigned out/iziairco-0.5.2-RC10-unsigned.apk
+        run: bash build.sh --unsigned out/candidate-unsigned.apk
       - name: Diagnostic privacy smoke tests
         shell: bash
         run: |
           set -euo pipefail
-          curl --retry 4 --retry-delay 3 --retry-max-time 45 --fail --silent --show-error --location https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o "$RUNNER_TEMP/json.jar"
           mkdir -p "$RUNNER_TEMP/diagnostics-tests"
-          javac -cp "$RUNNER_TEMP/json.jar:$ANDROID_JAR:out/classes" -d "$RUNNER_TEMP/diagnostics-tests" tests/DiagnosticsSmoke.java
-          java -cp "$RUNNER_TEMP/diagnostics-tests:$RUNNER_TEMP/json.jar:out/classes:$ANDROID_JAR" nl.iziairco.DiagnosticsSmoke
+          javac -cp "$JSON_TEST_JAR:$ANDROID_JAR:out/classes" -d "$RUNNER_TEMP/diagnostics-tests" tests/DiagnosticsSmoke.java
+          java -cp "$RUNNER_TEMP/diagnostics-tests:$JSON_TEST_JAR:out/classes:$ANDROID_JAR" nl.iziairco.DiagnosticsSmoke
           if grep -F 'getSSID(' src/nl/iziairco/NetworkDiagnostics.java; then
             echo "SSID collection remains" >&2
             exit 1
@@ -116,40 +140,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apk=out/iziairco-0.5.2-RC10-unsigned.apk
+          apk=out/candidate-unsigned.apk
           "$ANDROID_BUILD_TOOLS/zipalign" -c -p 4 "$apk"
           "$ANDROID_BUILD_TOOLS/aapt2" dump badging "$apk" > out/badging.txt
           cat out/badging.txt
-          grep -F "package: name='nl.mijnairco' versionCode='41'" out/badging.txt
-          if grep -F "android.permission.REQUEST_INSTALL_PACKAGES" out/badging.txt; then exit 1; fi
-          grep -F "versionName='0.5.2 RC10'" out/badging.txt
-          grep -Fx "minSdkVersion:'29'" out/badging.txt
-          grep -F "compileSdkVersion='36'" out/badging.txt
-          grep -F "targetSdkVersion:'36'" out/badging.txt
-          python3 - "$apk" <<'PY'
-          import sys, zipfile, pathlib
-          with open(sys.argv[1], 'rb') as f:
-              data = f.read()
-          assert b'APK Sig Block 42' not in data, "Unexpected APK signing block"
-          with zipfile.ZipFile(sys.argv[1]) as z:
-              assert z.testzip() is None
-              assert z.read("assets/THIRD-PARTY-NOTICES.txt") == pathlib.Path("THIRD-PARTY-NOTICES.txt").read_bytes()
-              dex = z.read("classes.dex")
-              for forbidden in (b"Lnl/iziairco/AppUpdates;", b"Lnl/iziairco/UpdateSource;", b"Lnl/iziairco/UpdateSchedule;", b"android.intent.action.INSTALL_PACKAGE"):
-                  assert forbidden not in dex, forbidden
-              assert not any(n.upper().startswith('META-INF/') and n.upper().endswith(('.RSA','.DSA','.EC','.SF')) for n in z.namelist()), "Unexpected JAR signature"
-          PY
+          python3 scripts/ci-verify.py verify "$apk" out/badging.txt
           if "$ANDROID_BUILD_TOOLS/apksigner" verify "$apk"; then
             echo "Unexpected signed APK" >&2
             exit 1
           fi
-          (cd out && sha256sum iziairco-0.5.2-RC10-unsigned.apk > SHA256SUMS.txt)
+          (cd out && sha256sum candidate-unsigned.apk > SHA256SUMS.txt)
           cat out/SHA256SUMS.txt
       - name: Verify cleanup resources and measure candidate
         shell: bash
         run: |
           set -euo pipefail
-          apk=out/iziairco-0.5.2-RC10-unsigned.apk
+          apk=out/candidate-unsigned.apk
           "$ANDROID_BUILD_TOOLS/aapt2" dump resources "$apk" > out/resources.txt
           if grep -E 'drawable/(iziairco_logo|waves)([[:space:]]|$)' out/resources.txt; then
             echo "Obsolete drawable remains" >&2
@@ -169,39 +175,13 @@ jobs:
           print("SDK36 Java bytes:", sum(p.stat().st_size for p in sources))
           print("SDK36 Java lines:", sum(len(p.read_bytes().splitlines()) for p in sources))
           PY
-      - uses: actions/checkout@v4
-        with:
-          ref: cd33b5fff34d88b8ba35d1a6a19c31a3b2d343aa
-          path: baseline-pre-sdk36
-          persist-credentials: false
-      - name: Compare pre-migration checkpoint with SDK36 candidate
+      - name: Repeat clean unsigned build and compare payloads
         shell: bash
         run: |
           set -euo pipefail
-          bash baseline-pre-sdk36/build.sh --unsigned out/pre-sdk36-baseline-unsigned.apk
-          python3 - <<'PY'
-          import pathlib, zipfile
-          old = pathlib.Path("baseline-pre-sdk36/out/pre-sdk36-baseline-unsigned.apk")
-          new = pathlib.Path("out/iziairco-0.5.2-RC10-unsigned.apk")
-          def size(p):
-              with zipfile.ZipFile(p) as z:
-                  return p.stat().st_size, sum(i.file_size for i in z.infolist() if i.filename.endswith(".dex"))
-          import hashlib
-          print("Pre-migration SHA256:", hashlib.sha256(old.read_bytes()).hexdigest())
-          print("SDK36 SHA256:", hashlib.sha256(new.read_bytes()).hexdigest())
-          a,b = size(old),size(new)
-          print("Pre-migration APK bytes:", a[0], "SDK36 APK bytes:", b[0], "delta:", b[0]-a[0])
-          print("Pre-migration DEX bytes:", a[1], "SDK36 DEX bytes:", b[1], "delta:", b[1]-a[1])
-          pathlib.Path("out/size-comparison.txt").write_text(f"Pre-migration APK={a[0]} SDK36 APK={b[0]} delta={b[0]-a[0]}\nPre-migration DEX={a[1]} SDK36 DEX={b[1]} delta={b[1]-a[1]}\n")
-          PY
-      - name: Upload verified unsigned RC10 handoff
-        uses: actions/upload-artifact@v4
-        with:
-          name: iziAirco-0.5.2-RC10-unsigned
-          path: |
-            out/iziairco-0.5.2-RC10-unsigned.apk
-            out/SHA256SUMS.txt
-            out/badging.txt
-            out/size-comparison.txt
-          if-no-files-found: error
-          retention-days: 14
+          bash build.sh --unsigned out/repeat-unsigned.apk
+          "$ANDROID_BUILD_TOOLS/zipalign" -c -p 4 out/repeat-unsigned.apk
+          "$ANDROID_BUILD_TOOLS/aapt2" dump badging out/repeat-unsigned.apk > out/repeat-badging.txt
+          python3 scripts/ci-verify.py verify out/repeat-unsigned.apk out/repeat-badging.txt
+          python3 scripts/ci-verify.py compare out/candidate-unsigned.apk out/repeat-unsigned.apk
+          (cd out && sha256sum -c SHA256SUMS.txt)
