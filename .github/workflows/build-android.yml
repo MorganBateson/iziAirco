@@ -67,6 +67,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/endpoint-tests"
           javac -d "$RUNNER_TEMP/endpoint-tests" src/nl/iziairco/LocalEndpointPolicy.java tests/LocalEndpointSmoke.java
           java -cp "$RUNNER_TEMP/endpoint-tests" nl.iziairco.LocalEndpointSmoke
+      - name: Compact status line regression
+        run: |
+          mkdir -p "$RUNNER_TEMP/status-line-tests"
+          javac -d "$RUNNER_TEMP/status-line-tests" src/nl/iziairco/StatusLine.java tests/StatusLineSmoke.java
+          java -cp "$RUNNER_TEMP/status-line-tests" nl.iziairco.StatusLineSmoke
       - name: Daily runtime regression
         run: |
           mkdir -p "$RUNNER_TEMP/usage-tests"

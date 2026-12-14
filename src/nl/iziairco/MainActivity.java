@@ -2759,69 +2759,79 @@ public final class MainActivity extends Activity {
         if(unit.commandError!=null) menuCard(content,"info",t("unit.details"),unit.commandError,()->showCommandError(unit));
     }
 
-    // Reserve the same measured space in every command state. Invisible children
-    // retain layout dimensions; sample strings account for language and font scaling.
+    // One fixed text line, including when empty. Formatting never changes command state.
     private LinearLayout detailFeedback(Unit unit) {
         LinearLayout slot = column();
-        FrameLayout messages = new FrameLayout(this);
-        String[] samples = {t("info.external", 999999), t("info.external_notice"),
-            t("unit.sending"), t("command.verifying"), t("command.queued"),
-            t("command.cooldown"), t("command.waiting_status"), t("rc4.cooldown", 999999),
-            t("unit.rate_limited"), t("unit.invalid_state"), t("unit.no_connection"),
-            t("command.unconfirmed"), t("unit.write_locked", 999999),
-            t("unit.refusal", t("unit.register"), 999, 2) + "\n" + t("unit.full_slots"),
-            t("rc4.vpn_lan"), t("rc4.wifi_lan"), t("rc4.lan_unknown"),
-            t("rc3.mobile"), t("rc3.no_lan")};
-        for (String sample : samples) {
-            TextView measure = label(sample, 14, true, NAVY);
-            measure.setMinLines(3);
-            measure.setVisibility(View.INVISIBLE);
-            measure.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            messages.addView(measure, new FrameLayout.LayoutParams(-1, -2));
-        }
         TextView notice = label("", 13, true, BLUE_LINK);
-        notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        messages.addView(notice, new FrameLayout.LayoutParams(-1, -2));
-        add(slot, messages, -1, -2);
-
-        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setIndeterminate(true);
-        bar.setIndeterminateTintList(ColorStateList.valueOf(BLUE));
-        add(slot, bar, -1, 5);
-
-        TextView retry = button(t("unit.retry"),14,BLUE_CARD,BLUE_LINK);
-        retry.setMinHeight(dp(44));
-        retry.setOnClickListener(v -> refresh(unit));
-        add(slot, retry, -1, -2);
-        // Keep full error text available without enlarging the reserved slot.
-        notice.setMaxLines(3);
+        notice.setSingleLine(true);
+        notice.setLines(1);
+        notice.setIncludeFontPadding(true);
+        notice.setFallbackLineSpacing(false);
         notice.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        notice.setOnClickListener(v -> {
-            String error = unit.error;
-            if (error != null && routeAllows(unit) && !online(unit))
-                dialogBuilder().setTitle(t("unit.details")).setMessage(error)
-                    .setPositiveButton(t("common.close"), null).show();
-        });
+        notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        add(slot, notice, -1, -2);
 
-        Runnable render = () -> {
-            long remaining = externalRemaining(unit);
-            boolean pending = unit.commands.isPending() || unit.writing;
-            boolean failed = routeAllows(unit) && !online(unit) && unit.error != null;
-            boolean throttled = unit.client.throttled();
-            String message = remaining > 0 ? t("info.external", (remaining + 999)/1000)
-                : failed ? (throttled ? t("rc4.cooldown", Math.max(1L,(unit.client.cooldownRemaining()+999)/1000)) : unit.error)
-                : pending ? pendingLabel(unit)
-                : android.os.SystemClock.elapsedRealtime() < unit.externalNoticeUntil ? t("info.external_notice") : "";
-            if (!message.contentEquals(notice.getText())) notice.setText(message);
-            notice.setVisibility(message.isEmpty() ? View.INVISIBLE : View.VISIBLE);
-            notice.setClickable(failed);
-            notice.setFocusable(failed);
-            notice.setContentDescription(failed ? unit.error : null);
-            bar.setVisibility(pending ? View.VISIBLE : View.INVISIBLE);
-            retry.setVisibility(failed ? View.VISIBLE : View.INVISIBLE);
-            retry.setEnabled(failed && !throttled);
-        };
-        render.run();
+        class Feedback {
+            String message = "", details = "";
+            boolean failed, canOpen;
+
+            boolean reconnectAvailable() {
+                return !destroyed && foreground && units.get(unit.id) == unit
+                    && routeAllows(unit) && !online(unit) && unit.error != null
+                    && !unit.client.throttled();
+            }
+
+            void format() {
+                int width = Math.max(0, notice.getWidth()
+                    - notice.getCompoundPaddingLeft() - notice.getCompoundPaddingRight());
+                StatusLine.Result result = StatusLine.fit(message, t("status.more"), width,
+                    translations.locale(), text -> android.text.Layout.getDesiredWidth(text, notice.getPaint()));
+                canOpen = !message.isEmpty() && (result.overflow || failed);
+                if (!result.text.contentEquals(notice.getText())) notice.setText(result.text);
+                if (notice.isClickable() != canOpen) notice.setClickable(canOpen);
+                if (notice.isFocusable() != canOpen) notice.setFocusable(canOpen);
+                int flags = notice.getPaintFlags();
+                int desired = canOpen && !result.overflow ? flags | Paint.UNDERLINE_TEXT_FLAG
+                    : flags & ~Paint.UNDERLINE_TEXT_FLAG;
+                if (flags != desired) notice.setPaintFlags(desired);
+                String description = canOpen ? details + "\n" + t("status.open") : null;
+                if (!android.text.TextUtils.equals(description, notice.getContentDescription()))
+                    notice.setContentDescription(description);
+                int visibility = message.isEmpty() ? View.INVISIBLE : View.VISIBLE;
+                if (notice.getVisibility() != visibility) notice.setVisibility(visibility);
+            }
+
+            void render() {
+                long remaining = externalRemaining(unit);
+                boolean pending = unit.commands.isPending() || unit.writing;
+                failed = routeAllows(unit) && !online(unit) && unit.error != null;
+                boolean throttled = unit.client.throttled();
+                message = remaining > 0 ? t("info.external", (remaining + 999)/1000)
+                    : failed ? (throttled ? t("rc4.cooldown", Math.max(1L,(unit.client.cooldownRemaining()+999)/1000)) : unit.error)
+                    : pending ? pendingLabel(unit)
+                    : android.os.SystemClock.elapsedRealtime() < unit.externalNoticeUntil ? t("info.external_notice") : "";
+                details = message;
+                if (failed && !message.equals(unit.error)) details += "\n\n" + unit.error;
+                format();
+            }
+
+            void open() {
+                if (!canOpen || destroyed || !foreground) return;
+                // The dialog is a snapshot of the displayed message, not a later status.
+                AlertDialog.Builder builder = dialogBuilder().setTitle(t("status.title"))
+                    .setMessage(details).setPositiveButton(t("common.close"), null);
+                if (failed && reconnectAvailable()) builder.setNeutralButton(t("unit.retry"), (d,w) -> {
+                    if (reconnectAvailable()) refresh(unit);
+                });
+                builder.show();
+            }
+        }
+        Feedback feedback = new Feedback();
+        notice.setOnClickListener(v -> feedback.open());
+        notice.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
+            if (r-l != or-ol) feedback.format();
+        });
+        feedback.render();
         ui.postDelayed(new Runnable() {
             private boolean wasLocked = externalRemaining(unit) > 0;
             private boolean wasThrottled = unit.client.throttled();
@@ -2836,7 +2846,7 @@ public final class MainActivity extends Activity {
                 }
                 wasLocked = locked;
                 wasThrottled = throttled;
-                render.run();
+                feedback.render();
                 ui.postDelayed(this, 1000);
             }
         }, 1000);
