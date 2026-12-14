@@ -134,7 +134,7 @@ jobs:
           javac -d "$RUNNER_TEMP/discovery-tests" src/nl/iziairco/{AirconFrame,DaikinProtocol,DaikinDiscoveryStats}.java tests/DaikinDiscoverySmoke.java
           java -cp "$RUNNER_TEMP/discovery-tests" nl.iziairco.DaikinDiscoverySmoke
       - name: Build unsigned APK
-        run: bash build.sh --unsigned out/candidate-unsigned.apk
+        run: bash build.sh --unsigned out/iziairco-0.5.2-RC11-unsigned.apk
       - name: Diagnostic privacy smoke tests
         shell: bash
         run: |
@@ -150,7 +150,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apk=out/candidate-unsigned.apk
+          apk=out/iziairco-0.5.2-RC11-unsigned.apk
           "$ANDROID_BUILD_TOOLS/zipalign" -c -p 4 "$apk"
           "$ANDROID_BUILD_TOOLS/aapt2" dump badging "$apk" > out/badging.txt
           cat out/badging.txt
@@ -159,13 +159,13 @@ jobs:
             echo "Unexpected signed APK" >&2
             exit 1
           fi
-          (cd out && sha256sum candidate-unsigned.apk > SHA256SUMS.txt)
+          (cd out && sha256sum iziairco-0.5.2-RC11-unsigned.apk > SHA256SUMS.txt)
           cat out/SHA256SUMS.txt
       - name: Verify cleanup resources and measure candidate
         shell: bash
         run: |
           set -euo pipefail
-          apk=out/candidate-unsigned.apk
+          apk=out/iziairco-0.5.2-RC11-unsigned.apk
           "$ANDROID_BUILD_TOOLS/aapt2" dump resources "$apk" > out/resources.txt
           if grep -E 'drawable/(iziairco_logo|waves)([[:space:]]|$)' out/resources.txt; then
             echo "Obsolete drawable remains" >&2
@@ -193,5 +193,38 @@ jobs:
           "$ANDROID_BUILD_TOOLS/zipalign" -c -p 4 out/repeat-unsigned.apk
           "$ANDROID_BUILD_TOOLS/aapt2" dump badging out/repeat-unsigned.apk > out/repeat-badging.txt
           python3 scripts/ci-verify.py verify out/repeat-unsigned.apk out/repeat-badging.txt
-          python3 scripts/ci-verify.py compare out/candidate-unsigned.apk out/repeat-unsigned.apk
+          python3 scripts/ci-verify.py compare out/iziairco-0.5.2-RC11-unsigned.apk out/repeat-unsigned.apk
           (cd out && sha256sum -c SHA256SUMS.txt)
+      - name: Confirm RC11 delivery metadata and provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, re, xml.etree.ElementTree as ET
+          manifest = ET.parse("AndroidManifest.xml").getroot()
+          release = ET.parse("res/values/release.xml").getroot()
+          assert manifest.get("{http://schemas.android.com/apk/res/android}versionCode") == "42"
+          assert release.findtext("string[@name='app_version']") == "0.5.2 RC11"
+          assert release.findtext("string[@name='release_date']") == "2026-12-15"
+          badging = pathlib.Path("out/badging.txt").read_text()
+          package = next(line for line in badging.splitlines() if line.startswith("package:"))
+          assert "versionCode='42'" in package and "versionName='0.5.2 RC11'" in package
+          resources = pathlib.Path("out/resources.txt").read_text()
+          match = re.search(r"(?m)^\s*resource\s+\S+\s+(?:\S+:)?string/release_date\b[^\n]*\n([\s\S]*?)(?=^\s*resource\s+|\Z)", resources)
+          assert match and "2026-12-15" in match.group(1), "Packaged release date mismatch"
+          print("RC11 delivery metadata PASS: code42, 0.5.2 RC11, 2026-12-15")
+          PY
+          (cd out && sha256sum -c SHA256SUMS.txt)
+          printf 'source_commit=%s\nworkflow_run=%s\nversionName=0.5.2 RC11\nversionCode=42\nrelease_date=2026-12-15\nunsigned=true\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > out/BUILD-INFO.txt
+          cat out/BUILD-INFO.txt
+      - name: Upload verified unsigned RC11 handoff
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: iziAirco-0.5.2-RC11-unsigned
+          path: |
+            out/iziairco-0.5.2-RC11-unsigned.apk
+            out/SHA256SUMS.txt
+            out/badging.txt
+            out/BUILD-INFO.txt
+          if-no-files-found: error
+          retention-days: 14
