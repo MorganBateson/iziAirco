@@ -66,7 +66,6 @@ public final class MainActivity extends Activity {
     private static final String SUPPORT_EMAIL = "hagipro@gmail.com";
     private static final int BLUE = 0xFF367DCE, BLUE_CARD = 0xFFF9FCFF;
     private static final int NAVY = 0xFF152C50, BLUE_LINK = 0xFF2865A8;
-    private static final int CARD = BLUE_CARD, TEAL = BLUE_LINK;
     private static final int MUTED = Color.rgb(75,94,122), LINE = Color.rgb(208,220,237);
     private static final int[] MODES = {AirconFrame.COOL, AirconFrame.HEAT, AirconFrame.DRY};
 
@@ -126,7 +125,6 @@ public final class MainActivity extends Activity {
     private java.util.Map<Diagnostics,String> pendingLogSnapshot;
     private boolean showDirections;
     private static final int DETAIL_TRACK = 0xFFBDCCE1;
-    private static final int MODE_INACTIVE = 0xFFF8FAFF;
     private static final int[] MODE_SELECTED = {0xFFB4CBEF, 0xFFFFC58D, 0xFFBFCDDF};
     private String page = OVERVIEW;
     private boolean touching;
@@ -203,7 +201,6 @@ public final class MainActivity extends Activity {
         String airflowProfile;
         long lastStatusAt, nextPollAt, lastUserInputAt, externalUntil, retryAfter, lastOwnCommand, externalNoticeUntil;
         Integer lastFault;
-        TextView externalNotice;
         boolean transientLoss;
         final UsageToday usage = new UsageToday();
     }
@@ -3982,8 +3979,8 @@ public final class MainActivity extends Activity {
                 cachedShown[0]=true;
                 discovered.clear();discovered.putAll(brandHosts);daikinHosts.clear();
                 if(daikinPairing)daikinHosts.addAll(brandHosts.values());
-                showDiscovered(dialog,address,name,unit,preferHttp.isChecked(),save,localRoute);
-            }else searchAircons(dialog,address,name,unit,preferHttp.isChecked(),save);
+                showDiscovered(dialog,address,name,unit,preferHttp.isChecked(),localRoute);
+            }else searchAircons(dialog,address,name,unit,preferHttp.isChecked());
         });
         updateSearch.run();
         Runnable watchSearch = new Runnable() {
@@ -4160,7 +4157,7 @@ public final class MainActivity extends Activity {
         gap(status, 6);
     }
 
-    private void searchAircons(AlertDialog parent,EditText address,EditText name,Unit current,boolean prefer,View save) {
+    private void searchAircons(AlertDialog parent,EditText address,EditText name,Unit current,boolean prefer) {
         LanScope route=localRoute;
         if(route==null||!route.wifi(this)||!communicationAllowed()||explicitSearch)return;
         stopDiscovery(); discovered.clear(); daikinHosts.clear();
@@ -4178,7 +4175,7 @@ public final class MainActivity extends Activity {
                 if(scan.isShowing())scan.dismiss();return;
             }
             explicitSearch=false;scan.dismiss();
-            showDiscovered(parent,address,name,current,prefer,save,route);
+            showDiscovered(parent,address,name,current,prefer,route);
         };
         Runnable daikin=()->{
             daikinScan=true;
@@ -4214,7 +4211,7 @@ public final class MainActivity extends Activity {
         },8000L);
     }
 
-    private void showDiscovered(AlertDialog parent,EditText address,EditText name,Unit current,boolean prefer,View save,LanScope route) {
+    private void showDiscovered(AlertDialog parent,EditText address,EditText name,Unit current,boolean prefer,LanScope route) {
         if(localRoute==null||!LanScope.same(route,localRoute))return;
         final long generation=routeGeneration;
         ArrayList<String> hosts=new ArrayList<>(),brands=new ArrayList<>(),choices=new ArrayList<>();
@@ -4230,7 +4227,7 @@ public final class MainActivity extends Activity {
                 if(!parent.isShowing()||!routeCurrent(route,generation,hosts.get(selected)))return;
                 address.setText(hosts.get(selected));if(name.getText().toString().trim().isEmpty())name.setText("Airco "+hosts.get(selected));
             }).setNegativeButton(t("common.close"),null)
-            .setNeutralButton(t("unit.scan"),(d,w)->searchAircons(parent,address,name,current,prefer,save));
+            .setNeutralButton(t("unit.scan"),(d,w)->searchAircons(parent,address,name,current,prefer));
         if(current==null&&hosts.size()>1)chooser.setPositiveButton(t("unit.add_all"),(d,w)->{
             if(!parent.isShowing()||activeBulk!=null)return;
             if(!routeCurrent(route,generation,hosts.get(0))){
