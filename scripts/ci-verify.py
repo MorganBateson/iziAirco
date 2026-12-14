@@ -154,6 +154,25 @@ class NegativeChecks(unittest.TestCase):
                         validate_zip(p, b"license")
 
 
+    def test_compare_rejects_changed_payload_or_inventory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first = pathlib.Path(tmp) / "first.apk"
+            second = pathlib.Path(tmp) / "second.apk"
+            def fixture(path, entries):
+                with zipfile.ZipFile(path, "w") as archive:
+                    for name, value in entries.items():
+                        archive.writestr(name, value)
+            fixture(first, {"classes.dex": b"same"})
+            fixture(second, {"classes.dex": b"same"})
+            compare(first, second)
+            fixture(second, {"classes.dex": b"different"})
+            with self.assertRaisesRegex(ValueError, "payload differs"):
+                compare(first, second)
+            fixture(second, {"classes.dex": b"same", "extra": b"extra"})
+            with self.assertRaisesRegex(ValueError, "inventory differs"):
+                compare(first, second)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
