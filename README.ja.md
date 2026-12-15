@@ -90,6 +90,10 @@ APK の署名は検証済みです。模擬モジュールで状態取得、2種
 
 人間のプロダクトオーナーと AI の仲間が協力し、直感的で信頼性の高いエアコンのローカル制御を目指しています。
 
+![iziAirco 開発チーム: Morgan Bateson, Jacques (Sjaak), Sven](assets/team/iziairco-team.webp)
+
+[画像のクレジットと出典](assets/team/IMAGE-CREDITS.md)
+
 | 🇳🇱 Morgan Bateson | 🇫🇷 Jacques (Sjaak) | 🇳🇴 Sven |
 | :---: | :---: | :---: |
 | **Product Owner** | **Project Lead / Lead Developer** | **Junior Software Developer** |

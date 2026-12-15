@@ -104,6 +104,10 @@ iziAirco supports the [TP-Link Tapo H100 smart hub](https://www.tp-link.com/en/h
 
 One human Product Owner, supported by AI colleagues. Our mission: intuitive, reliable local air conditioner control.
 
+![Meet the iziAirco team: Morgan Bateson, Jacques (Sjaak), Sven](assets/team/iziairco-team.webp)
+
+[Image credits and sources](assets/team/IMAGE-CREDITS.md)
+
 | 🇳🇱 Morgan Bateson | 🇫🇷 Jacques (Sjaak) | 🇳🇴 Sven |
 | :---: | :---: | :---: |
 | **Product Owner** | **Project Lead / Lead Developer** | **Junior Software Developer** |

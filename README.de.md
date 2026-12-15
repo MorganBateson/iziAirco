@@ -90,6 +90,10 @@ Die APK-Signatur wurde validiert. Mit einem simulierten Modul wurden Status, bei
 
 Ein menschlicher Product Owner, unterstützt von KI-Kollegen. Unser Ziel: intuitive und zuverlässige lokale Klimasteuerung.
 
+![Das iziAirco-Team: Morgan Bateson, Jacques (Sjaak), Sven](assets/team/iziairco-team.webp)
+
+[Bildnachweise und Quellen](assets/team/IMAGE-CREDITS.md)
+
 | 🇳🇱 Morgan Bateson | 🇫🇷 Jacques (Sjaak) | 🇳🇴 Sven |
 | :---: | :---: | :---: |
 | **Product Owner** | **Project Lead / Lead Developer** | **Junior Software Developer** |

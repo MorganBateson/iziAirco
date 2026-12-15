@@ -86,6 +86,10 @@ Het protocol is beschreven in de [WF-RAC-module-referentie](https://github.com/b
 
 Eén menselijke Product Owner, ondersteund door AI-collega's. Onze missie: intuïtieve, betrouwbare lokale aircobediening.
 
+![Maak kennis met het iziAirco-team: Morgan Bateson, Jacques (Sjaak), Sven](assets/team/iziairco-team.webp)
+
+[Beeldcredits en bronnen](assets/team/IMAGE-CREDITS.md)
+
 | 🇳🇱 Morgan Bateson | 🇫🇷 Jacques (Sjaak) | 🇳🇴 Sven |
 | :---: | :---: | :---: |
 | **Product Owner** | **Project Lead / Lead Developer** | **Junior Software Developer** |
