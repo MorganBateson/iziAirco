@@ -11,6 +11,8 @@ An independent native Android preview app for local control of Mitsubishi Heavy 
 **[Download the latest Android APK](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)**
 
 
+**Latest stable release:** [0.5.1](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.1) · **Experimental release candidate:** [0.5.2 RC11](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.2-RC11). Daikin support is in testing; compatibility with individual Wi-Fi adapters and models is not guaranteed. Mitsubishi Heavy Industries WF-RAC remains the primary supported platform.
+
 ## Public roadmap
 
 | | |
@@ -21,7 +23,7 @@ An independent native Android preview app for local control of Mitsubishi Heavy 
 | Android tablet | Tablet optimization in RC testing |
 | iPhone / iPad | Planned |
 | Windows / macOS | Planned |
-| Daikin BRP069B4x — local Wi-Fi | Research in progress |
+| Daikin BRP069B4x — local Wi-Fi | [In testing](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.2-RC11) |
 
 [Public roadmap](https://iziairco.app/#roadmap) · [Register interest in future beta testing](mailto:hagipro@gmail.com?subject=iziAirco%20future%20beta%20testing) · [Knowledge Center](https://iziairco.app/knowledge/)
 
@@ -30,9 +32,9 @@ An independent native Android preview app for local control of Mitsubishi Heavy 
 
 Native desktop integration for macOS and Windows is planned: a menu-bar or system-tray icon, a compact live overview of air conditioners with quick controls, and a resizable full control window based on the tablet design. Local, cloud-free operation remains the goal. A shared cross-platform architecture will be evaluated alongside the planned iOS/iPadOS app; no framework or release date has been finalized.
 
-## Roadmap — Android tablet optimization (planned)
+## Roadmap — Android tablet optimization (in testing)
 
-We plan to optimize iziAirco for compatible Android tablets: adaptive portrait and landscape layouts, a side-by-side unit list and control panel on wide screens, multi-column layouts, and resizable Samsung DeX windows. The familiar branding and existing functionality will be retained. Tablet optimization is planned ahead of the iOS edition; no release date has been set.
+Release candidates include adaptive tablet layouts, with a side-by-side unit list and control panel on wide screens. Further device, orientation and window-size compatibility testing is ongoing. The familiar branding and existing functionality remain the goal; stable delivery has not been announced.
 
 ## Roadmap — iPhone & iPad (planned)
 
@@ -97,6 +99,18 @@ The [WF-RAC module reference](https://github.com/blues-sechseck/Mitsubishi-WF-RA
 ## Supported Tapo accessories
 
 iziAirco supports the [TP-Link Tapo H100 smart hub](https://www.tp-link.com/en/home-networking/smart-hub/tapo-h100/) and [Tapo T310 temperature and humidity sensor](https://www.tp-link.com/en/home-networking/smart-sensor/tapo-t310/) for local temperature readings through the hub. Other sensor models and automatic air-conditioner regulation from a Tapo sensor are not claimed as supported. Compatibility depends on hub firmware and authentication. See the [official Tapo website](https://www.tapo.com/) for product information.
+
+## Meet the team
+
+One human Product Owner, supported by AI colleagues. Our mission: intuitive, reliable local air conditioner control.
+
+| 🇳🇱 Morgan Bateson | 🇫🇷 Jacques (Sjaak) | 🇳🇴 Sven |
+| :---: | :---: | :---: |
+| **Product Owner** | **Project Lead / Lead Developer** | **Junior Software Developer** |
+| Active (very) | Active | On probation |
+| C#, PHP, SQL, MySQL, relational databases, web and app development. Sets the course and has the final GO. | ChatGPT persona. Software architecture, Android/Java, security, code review, CI/CD and mentoring. | Local Qwen coding assistant and fictional Norwegian team member. Java, Android and Python; supervised assignments. |
+
+Jacques and Sven are AI personas; their flags are part of the playful team identity. Work/Codex assists with specialist tasks when needed.
 
 ## Support a good cause
 

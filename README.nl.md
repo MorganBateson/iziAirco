@@ -15,6 +15,8 @@ Hulp met vertalingen is welkom. Zie de [vertaalhandleiding](TRANSLATING.md).
 **Upgraden vanaf 0.4.13 of ouder.** Versie 0.5.0 gebruikt een nieuw ondertekeningscertificaat. Android kan deze versie niet over een oudere APK met het vorige certificaat installeren. Noteer de gegevens die je wilt bewaren voordat je de app verwijdert. Bij een schone installatie gaan lokaal opgeslagen airco’s, sensorkoppelingen en instellingen verloren.
 
 
+**Laatste stabiele release:** [0.5.1](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.1) · **Experimentele testversie:** [0.5.2 RC11](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.2-RC11). Daikin-ondersteuning is in testfase; compatibiliteit met afzonderlijke wifi-adapters en modellen is niet gegarandeerd. Mitsubishi Heavy Industries WF-RAC blijft het primaire ondersteunde platform.
+
 ## Publieke roadmap
 
 | | |
@@ -25,7 +27,7 @@ Hulp met vertalingen is welkom. Zie de [vertaalhandleiding](TRANSLATING.md).
 | Android tablet | Tabletoptimalisatie in testfase |
 | iPhone / iPad | Gepland |
 | Windows / macOS | Gepland |
-| Daikin BRP069B4x — local Wi-Fi | In onderzoek |
+| Daikin BRP069B4x — local Wi-Fi | [In testfase](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.2-RC11) |
 
 [Publieke roadmap](https://iziairco.app/nl/#roadmap) · [Meld interesse in toekomstige bètatests](mailto:hagipro@gmail.com?subject=iziAirco%20future%20beta%20testing) · [Kennisbank](https://iziairco.app/nl/knowledge/)
 
@@ -34,9 +36,9 @@ Hulp met vertalingen is welkom. Zie de [vertaalhandleiding](TRANSLATING.md).
 
 Desktopintegratie voor macOS en Windows is gepland: een menubalk- of systeemvakicoon, een compact actueel airco-overzicht met snelbediening en een schaalbaar volledig bedieningsvenster gebaseerd op het tabletontwerp. Lokale bediening zonder cloud blijft het uitgangspunt. Samen met de geplande iOS/iPadOS-app onderzoeken we een gedeelde multiplatformarchitectuur; framework en releasedatum zijn nog niet vastgesteld.
 
-## Roadmap — Android-tabletoptimalisatie (gepland)
+## Roadmap — Android-tabletoptimalisatie (in testfase)
 
-We gaan iziAirco optimaliseren voor compatibele Android-tablets: adaptieve staande en liggende layouts, een airco-overzicht naast het bedieningspaneel op brede schermen, meerdere kolommen en schaalbare Samsung DeX-vensters. De vertrouwde huisstijl en bestaande functionaliteit blijven behouden. Tabletoptimalisatie is gepland vóór de iOS-versie; een releasedatum is nog niet vastgesteld.
+De release candidates bevatten adaptieve tabletlayouts, met een airco-overzicht naast het bedieningspaneel op brede schermen. Verdere tests op apparaten, schermoriëntaties en vensterformaten lopen nog. Behoud van de huisstijl en bestaande functionaliteit blijft het uitgangspunt; een stabiele release is nog niet aangekondigd.
 
 ## Roadmap — iPhone en iPad (gepland)
 
@@ -79,6 +81,18 @@ De APK staat in `out/iziAirco.apk`. Het script maakt lokaal een testsleutel met 
 De APK-handtekening is gevalideerd. Met een gesimuleerde module zijn status, beide versies van het opdrachtformaat, inschakelen, uitschakelen, de drie modi, alle ventilatorstanden, de temperatuurgrenzen en een geweigerde opdracht getest.
 
 Het protocol is beschreven in de [WF-RAC-module-referentie](https://github.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/blob/main/docs/wf-rac-module-reference.md). De temperatuurconversietabellen komen uit pywfrac 0.1.21. De licentie staat in `THIRD-PARTY-NOTICES.txt`.
+
+## Maak kennis met het team
+
+Eén menselijke Product Owner, ondersteund door AI-collega's. Onze missie: intuïtieve, betrouwbare lokale aircobediening.
+
+| 🇳🇱 Morgan Bateson | 🇫🇷 Jacques (Sjaak) | 🇳🇴 Sven |
+| :---: | :---: | :---: |
+| **Product Owner** | **Project Lead / Lead Developer** | **Junior Software Developer** |
+| Active (very) | Active | On probation |
+| C#, PHP, SQL, MySQL, relationele databases, web- en appontwikkeling. Bepaalt de koers en geeft de definitieve GO. | ChatGPT-persona. Softwarearchitectuur, Android/Java, beveiliging, code review, CI/CD en begeleiding. | Lokale Qwen-programmeerassistent en fictieve Noorse collega. Java, Android en Python; opdrachten onder begeleiding. |
+
+Jacques en Sven zijn AI-persona's; hun vlaggen horen bij de speelse teamidentiteit. Work/Codex ondersteunt specialistische taken waar nodig.
 
 ## Steun een goed doel
 

@@ -13,6 +13,8 @@
 **0.4.13 以前からの更新。** バージョン 0.5.0 では署名証明書が変わりました。従来の証明書で署名された APK に上書きインストールすることはできません。アンインストールの前に必要な情報を控えてください。新規インストール時には、端末に保存されたエアコン、センサーの連携、設定が失われます。
 
 
+**最新安定版：** [0.5.1](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.1) · **実験的なテスト版：** [0.5.2 RC11](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.2-RC11)。Daikin 対応はテスト中であり、各無線 LAN アダプターや機種との互換性は保証されません。三菱重工 WF-RAC が引き続き主な対応プラットフォームです。
+
 ## 公開ロードマップ
 
 | | |
@@ -23,7 +25,7 @@
 | Android tablet | タブレット最適化テスト中 |
 | iPhone / iPad | 開発予定 |
 | Windows / macOS | 開発予定 |
-| Daikin BRP069B4x — local Wi-Fi | 調査中 |
+| Daikin BRP069B4x — local Wi-Fi | [テスト中](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.2-RC11) |
 
 [公開ロードマップ](https://iziairco.app/ja/#roadmap) · [将来のベータテスト参加希望を登録](mailto:hagipro@gmail.com?subject=iziAirco%20future%20beta%20testing) · [ナレッジセンター](https://iziairco.app/ja/knowledge/)
 
@@ -32,9 +34,9 @@
 
 macOS と Windows に対応する予定です。メニューバーまたはシステムトレイのアイコン、エアコンの最新状態とクイック操作を表示するコンパクトな一覧、タブレットのデザインを基にしたサイズ変更可能な操作ウィンドウを目指します。クラウド不要のローカル操作を維持し、予定している iOS/iPadOS 版と共に共通のクロスプラットフォーム構成を検討します。フレームワークと公開日は未定です。
 
-## ロードマップ — Android タブレット最適化（予定）
+## ロードマップ — Android タブレット最適化（テスト中）
 
-対応する Android タブレット向けに、縦・横画面に適応するレイアウト、広い画面での機器一覧と操作パネルの並列表示、複数列表示、Samsung DeX の可変サイズウィンドウへの対応を予定しています。既存のデザインと機能は維持します。iOS 版に先立って対応する予定で、公開日は未定です。
+リリース候補版では、広い画面で機器一覧と操作パネルを並べて表示する適応型タブレットレイアウトを導入しています。機器、画面の向き、ウィンドウサイズの追加テストを継続しています。既存のデザインと機能の維持を目指しており、安定版の公開日は未発表です。
 
 ## ロードマップ — iPhone・iPad 対応（予定）
 
@@ -83,6 +85,18 @@ APK の署名は検証済みです。模擬モジュールで状態取得、2種
 ## 参考資料
 
 [WF-RAC モジュール仕様](https://github.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/blob/main/docs/wf-rac-module-reference.md)。温度変換テーブルは pywfrac 0.1.21 に由来します。[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) を参照してください。
+
+## 開発チーム
+
+人間のプロダクトオーナーと AI の仲間が協力し、直感的で信頼性の高いエアコンのローカル制御を目指しています。
+
+| 🇳🇱 Morgan Bateson | 🇫🇷 Jacques (Sjaak) | 🇳🇴 Sven |
+| :---: | :---: | :---: |
+| **Product Owner** | **Project Lead / Lead Developer** | **Junior Software Developer** |
+| Active (very) | Active | On probation |
+| C#、PHP、SQL、MySQL、リレーショナルデータベース、ウェブ・アプリ開発。開発方針と最終承認を担当。 | ChatGPT のペルソナ。ソフトウェア設計、Android/Java、セキュリティ、コードレビュー、CI/CD、指導を担当。 | ローカル Qwen コーディングアシスタントで、架空のノルウェー人の仲間。Java、Android、Python の課題を指導の下で担当。 |
+
+Jacques と Sven は AI のペルソナであり、国旗は遊び心のあるチーム設定です。必要に応じて Work/Codex が専門的な作業を支援します。
 
 ## チャリティーへのご支援
 

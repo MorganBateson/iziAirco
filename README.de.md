@@ -13,6 +13,8 @@ Eine unabhängige native Android-Testversion zur lokalen Steuerung von Klimaanla
 **Upgrade von 0.4.13 oder älter.** Version 0.5.0 verwendet ein neues Signaturzertifikat. Android kann diese Version nicht über eine ältere, mit dem bisherigen Zertifikat signierte APK installieren. Notiere benötigte Angaben vor der Deinstallation. Bei einer Neuinstallation gehen lokal gespeicherte Klimageräte, Sensorverknüpfungen und Einstellungen verloren.
 
 
+**Letzte stabile Version:** [0.5.1](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.1) · **Experimentelle Testversion:** [0.5.2 RC11](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.2-RC11). Die Daikin-Unterstützung befindet sich in der Testphase; die Kompatibilität einzelner WLAN-Adapter und Modelle ist nicht garantiert. Mitsubishi Heavy Industries WF-RAC bleibt die primär unterstützte Plattform.
+
 ## Öffentliche Roadmap
 
 | | |
@@ -23,7 +25,7 @@ Eine unabhängige native Android-Testversion zur lokalen Steuerung von Klimaanla
 | Android tablet | Tablet-Optimierung im Test |
 | iPhone / iPad | Geplant |
 | Windows / macOS | Geplant |
-| Daikin BRP069B4x — local Wi-Fi | In Untersuchung |
+| Daikin BRP069B4x — local Wi-Fi | [In der Testphase](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.2-RC11) |
 
 [Öffentliche Roadmap](https://iziairco.app/de/#roadmap) · [Interesse an zukünftigen Betatests anmelden](mailto:hagipro@gmail.com?subject=iziAirco%20future%20beta%20testing) · [Wissenscenter](https://iziairco.app/de/knowledge/)
 
@@ -32,9 +34,9 @@ Eine unabhängige native Android-Testversion zur lokalen Steuerung von Klimaanla
 
 Desktop-Integration für macOS und Windows ist geplant: Menüleisten- bzw. Infobereichssymbol, kompakte Live-Übersicht mit Schnellsteuerung und ein skalierbares Bedienfenster nach dem Tablet-Design. Lokale Steuerung ohne Cloud bleibt das Ziel. Gemeinsam mit der geplanten iOS/iPadOS-App wird eine plattformübergreifende Architektur geprüft; Framework und Veröffentlichungstermin stehen noch nicht fest.
 
-## Roadmap — Android-Tablet-Optimierung (geplant)
+## Roadmap — Android-Tablet-Optimierung (in der Testphase)
 
-Wir planen die Optimierung für kompatible Android-Tablets: adaptive Hoch- und Querformatlayouts, Geräteliste und Bedienfeld nebeneinander auf breiten Bildschirmen, mehrspaltige Ansichten und skalierbare Samsung-DeX-Fenster. Design und bestehende Funktionen bleiben erhalten. Die Tablet-Optimierung ist vor der iOS-Version geplant; ein Veröffentlichungstermin steht noch nicht fest.
+Die Release Candidates enthalten adaptive Tablet-Layouts mit Geräteliste und Bedienfeld nebeneinander auf breiten Bildschirmen. Weitere Tests für Geräte, Ausrichtungen und Fenstergrößen laufen. Design und bestehende Funktionen sollen erhalten bleiben; eine stabile Veröffentlichung ist noch nicht angekündigt.
 
 ## Roadmap — iPhone und iPad (geplant)
 
@@ -83,6 +85,18 @@ Die APK-Signatur wurde validiert. Mit einem simulierten Modul wurden Status, bei
 ## Referenzen
 
 [WF-RAC-Modulreferenz](https://github.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/blob/main/docs/wf-rac-module-reference.md). Temperaturumrechnungstabellen stammen aus pywfrac 0.1.21; siehe [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+## Das Team
+
+Ein menschlicher Product Owner, unterstützt von KI-Kollegen. Unser Ziel: intuitive und zuverlässige lokale Klimasteuerung.
+
+| 🇳🇱 Morgan Bateson | 🇫🇷 Jacques (Sjaak) | 🇳🇴 Sven |
+| :---: | :---: | :---: |
+| **Product Owner** | **Project Lead / Lead Developer** | **Junior Software Developer** |
+| Active (very) | Active | On probation |
+| C#, PHP, SQL, MySQL, relationale Datenbanken, Web- und App-Entwicklung. Gibt die Richtung und die endgültige Freigabe vor. | ChatGPT-Persona. Softwarearchitektur, Android/Java, Sicherheit, Code-Review, CI/CD und Mentoring. | Lokaler Qwen-Programmierassistent und fiktiver norwegischer Kollege. Java, Android und Python; Aufgaben unter Anleitung. |
+
+Jacques und Sven sind KI-Personas; ihre Flaggen gehören zur spielerischen Teamidentität. Work/Codex unterstützt bei Bedarf spezielle Aufgaben.
 
 ## Einen guten Zweck unterstützen
 
