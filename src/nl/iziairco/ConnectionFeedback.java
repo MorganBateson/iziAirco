@@ -21,8 +21,19 @@ final class ConnectionFeedback {
 
     static final class Command {
         private volatile boolean attempted;
-        void writeAttempted() { attempted = true; }
+        private AirconFrame rejectedObservation;
+        void writeAttempted() {
+            attempted = true;
+            rejectedObservation = null;
+        }
         boolean attempted() { return attempted; }
+
+        // Worker-only evidence from an explicit deterministic pre-write guard.
+        // Never set for a transport error, invalid status or failed readback.
+        void rejectedWithObservation(AirconFrame frame) {
+            rejectedObservation = !attempted && frame != null && frame.verifiedStatus ? frame : null;
+        }
+        AirconFrame rejectedObservation() { return attempted ? null : rejectedObservation; }
         Outcome outcome(boolean failed) {
             return !failed ? Outcome.NONE : attempted ? Outcome.UNCONFIRMED : Outcome.NOT_SENT;
         }

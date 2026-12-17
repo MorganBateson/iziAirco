@@ -339,6 +339,14 @@ final class LocalAircon {
             } catch (Unconfirmed failure) {
                 observed(failure.lastStatus, "VERIFY_READ");
                 throw failure;
+            } catch (LinkFailure failure) {
+                AirconFrame fresh = feedback == null ? null : feedback.rejectedObservation();
+                if (fresh != null) {
+                    observed(fresh, "PREFLIGHT");
+                    diagnostics.rejectedGuard(requestOrigin, null, failure.key,
+                        "CONTROL_VALIDATION_REJECTED", fresh);
+                }
+                throw failure;
             }
         }
         Integer setpoint=settings.get(AirconFrame.Field.TEMPERATURE);
@@ -396,9 +404,22 @@ final class LocalAircon {
         diagnostics.structured(event, false);
     }
 
-    private LinkFailure rejectedPreflight(String key, String reason, AirconFrame frame) {
+    private void retainRejectedObservation(String key, String reason, AirconFrame frame) {
         diagnostics.rejectedGuard(requestOrigin, commandId, key, reason, frame);
+        if (commandFeedback != null) commandFeedback.rejectedWithObservation(frame);
+    }
+
+    private LinkFailure rejectedPreflight(String key, String reason, AirconFrame frame) {
+        retainRejectedObservation(key, reason, frame);
         return new LinkFailure(key);
+    }
+
+    private void checkPreflightWriteLock(AirconFrame fresh) throws WriteLocked {
+        try { checkWriteLock(); }
+        catch (WriteLocked failure) {
+            retainRejectedObservation("unit.write_locked", "REPORTED_WRITE_LEASE", fresh);
+            throw failure;
+        }
     }
 
     private AirconFrame sendCommand(java.util.Map<AirconFrame.Field, Integer> settings, Runnable verifying,
@@ -446,7 +467,7 @@ final class LocalAircon {
         if (entrust != null) {
             try { checkEntrust(current, entrust); }
             catch (LinkFailure failure) {
-                diagnostics.rejectedGuard(requestOrigin, commandId, failure.key, "ENTRUST_CONTEXT_UNSUPPORTED", current);
+                retainRejectedObservation(failure.key, "ENTRUST_CONTEXT_UNSUPPORTED", current);
                 throw failure;
             }
             // Fresh ordinary read already confirms the requested state. Do not register,
@@ -456,11 +477,7 @@ final class LocalAircon {
                 return current;
             }
         }
-        try { checkWriteLock(); }
-        catch (WriteLocked failure) {
-            diagnostics.rejectedGuard(requestOrigin, commandId, "unit.write_locked", "REPORTED_WRITE_LEASE", current);
-            throw failure;
-        }
+        checkPreflightWriteLock(current);
         if (settings.size() > 1 && !v2) throw new SeparateCommands();
         if ((!v2 || negotiatedFormat != null) && !registered) registerWithFallback();
         if (settings.size() > 1 && !v2) throw new SeparateCommands();
@@ -479,7 +496,7 @@ final class LocalAircon {
     }
 
     private AirconFrame setQuiet(AirconFrame current, int value, Runnable verifying) throws Exception {
-        checkWriteLock();
+        checkPreflightWriteLock(current);
         if (!registered) registerWithFallback();
         checkWriteLock();
         try {

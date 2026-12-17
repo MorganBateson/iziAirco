@@ -840,15 +840,22 @@ public final class MainActivity extends Activity {
             } catch (Exception problem) {
                 if (problem instanceof ExternalPriority.Preempted) next = ((ExternalPriority.Preempted) problem).observation;
                 else if (problem instanceof LocalAircon.Unconfirmed) next = ((LocalAircon.Unconfirmed) problem).lastStatus;
+                else if (feedback != null && (problem instanceof LocalAircon.LinkFailure
+                        || problem instanceof LocalAircon.WriteLocked)) next = feedback.rejectedObservation();
                 failure = problem;
             }
             AirconFrame result = next;
             AirconStore.Connection connection = client.connection();
             Exception reported = failure;
             boolean preempted = reported instanceof ExternalPriority.Preempted;
-            // A preempted command sent nothing; its verified external observation is
-            // current, unlike a generic rejected guard or uncertain command (IZ-050).
-            Exception problem = preempted ? null : reported;
+            // An explicit guard can reject a command after successfully reading a
+            // verified frame. Its status and command outcome are independent.
+            boolean freshRejected = reported != null && feedback != null && result != null
+                && result == feedback.rejectedObservation();
+            // Only status processing treats the explicit fresh guard as successful.
+            // showCommandOutcome still receives the original rejection.
+            Exception problem = preempted || freshRejected ? null : reported;
+            boolean currentObservation = result != null && result.verifiedStatus && problem == null;
             ui.post(() -> {
                 if (destroyed || units.get(unit.id) != unit || unit.client != client) return;
                 if (!LocalAircon.DEMO.equals(unit.address) && !routeCurrent(before, generation, unit.address)) {
@@ -915,7 +922,7 @@ public final class MainActivity extends Activity {
                     if (result != null) unit.frame = result;
                     unit.transientLoss = false;
                 } else unit.error = null;
-                if (result != null && problem == null) {
+                if (currentObservation) {
                     unit.routeConfirmed = true;
                     unit.reachabilityFailures = unit.recoveryAttempts = 0;
                     unit.retryAfter = 0;
@@ -941,7 +948,7 @@ public final class MainActivity extends Activity {
                     }
                     unit.lastStatusAt = android.os.SystemClock.elapsedRealtime();
                     unit.nextPollAt=PollPolicy.deadline(unit.lastStatusAt,pollInterval(unit));
-                    if (batch != null && !preempted && problem == null && batch.settings.containsKey(AirconFrame.Field.HORIZONTAL)) {
+                    if (batch != null && !preempted && !freshRejected && problem == null && batch.settings.containsKey(AirconFrame.Field.HORIZONTAL)) {
                         unit.horizontal = batch.settings.get(AirconFrame.Field.HORIZONTAL);
                     }
                 }
@@ -977,7 +984,8 @@ public final class MainActivity extends Activity {
                     String origin = batch == null ? "STATUS_REFRESH" : "USER_COMMAND";
                     if (result != null)
                         unit.diagnostics.state(Diagnostics.StateStage.APPLIED, result, origin,
-                            preempted ? "EXTERNAL_PREEMPTION_APPLIED" : problem == null ? "RESULT_APPLIED" : "LAST_KNOWN_APPLIED",
+                            preempted ? "EXTERNAL_PREEMPTION_APPLIED" : freshRejected ? "GUARD_OBSERVATION_APPLIED"
+                                : currentObservation ? "RESULT_APPLIED" : "LAST_KNOWN_APPLIED",
                             null, online(unit), unit.commands.isPending());
                     else if (batch != null && problem != null) {
                         org.json.JSONObject event = Diagnostics.event("UI_STATE_RETAINED", "WARN");

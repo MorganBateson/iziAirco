@@ -82,7 +82,7 @@ jobs:
       - name: Connection feedback regression
         run: |
           mkdir -p "$RUNNER_TEMP/connection-feedback-tests"
-          javac -d "$RUNNER_TEMP/connection-feedback-tests" src/nl/iziairco/ConnectionFeedback.java tests/ConnectionFeedbackSmoke.java
+          javac -d "$RUNNER_TEMP/connection-feedback-tests" src/nl/iziairco/{AirconFrame,ConnectionFeedback}.java tests/ConnectionFeedbackSmoke.java
           java -cp "$RUNNER_TEMP/connection-feedback-tests" nl.iziairco.ConnectionFeedbackSmoke
           python3 - <<'PY'
           import json, pathlib
@@ -96,6 +96,14 @@ jobs:
           assert 'notice.setLines(1)' in main and 'StatusLine.fit(message' in main
           assert 'if(unit.commandError!=null) menuCard' not in main
           assert 'feedback.attempted()' in main
+          assert 'showCommandOutcome(unit, batch, reported, result, feedback)' in main
+          assert 'result == feedback.rejectedObservation()' in main
+          assert 'preempted || freshRejected ? null : reported' in main
+          assert 'GUARD_OBSERVATION_APPLIED' in main
+          assert main.index('!routeCurrent(before, generation, unit.address)', main.index('private void submit(Unit')) < main.index('if (currentObservation)',main.index('private void submit(Unit'))
+          local=pathlib.Path('src/nl/iziairco/LocalAircon.java').read_text()
+          assert 'commandFeedback.rejectedWithObservation(frame)' in local
+          assert 'throw rejectedPreflight("unit.invalid_state", "FAN_IN_DRY_MODE", current)' in local
           assert 'getSSID(' not in pathlib.Path('src/nl/iziairco/NetworkDiagnostics.java').read_text()
           assert 'getBSSID(' not in pathlib.Path('src/nl/iziairco/NetworkDiagnostics.java').read_text()
           print('PASS: four locales, privacy default, fixed status slot and no SSID/BSSID collection')
