@@ -104,6 +104,19 @@ jobs:
           mkdir -p "$RUNNER_TEMP/usage-tests"
           javac -d "$RUNNER_TEMP/usage-tests" src/nl/iziairco/UsageToday.java tests/UsageTodaySmoke.java
           java -cp "$RUNNER_TEMP/usage-tests" nl.iziairco.UsageTodaySmoke
+          python3 - <<'PY'
+          from pathlib import Path
+          main=Path('src/nl/iziairco/MainActivity.java').read_text()
+          assert 'if(limited) unit.usage.breakObservation();' in main
+          assert 'if (problem != null) {\n                    unit.usage.breakObservation();' in main
+          assert 'if (foreground && status.verifiedStatus)' in main
+          assert 'unit.usage.resetForReplacement();' in main
+          assert 'if (unit != null && !store.connection(id).sameModule(connection))' in main
+          assert 'unit.usage.restore(store.get(id, "usage.today"));' in main
+          assert 'unit.usage.save()).apply();' in main
+          assert 'unit.usage.breakObservation();\n        }\n        if(unit.client.isDaikin())return;' in main
+          print('PASS: runtime lifecycle and physical-module integration guards')
+          PY
       - name: Frame smoke tests
         run: |
           mkdir -p "$RUNNER_TEMP/frame-tests"

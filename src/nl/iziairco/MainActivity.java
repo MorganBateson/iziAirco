@@ -169,6 +169,7 @@ public final class MainActivity extends Activity {
                     else unit.nextPollAt=PollPolicy.deadline(unit.lastStatusAt,interval);
                 }
                 boolean limited=cooling>0 || unit.rateLimitRetryAt!=0;
+                if(limited) unit.usage.breakObservation();
                 if((limited || unit.cooldownShown) && (wideLayout || OVERVIEW.equals(page) || unit.id.equals(page))) updateUnit(unit);
                 unit.cooldownShown=limited;
             }
@@ -935,6 +936,7 @@ public final class MainActivity extends Activity {
                     unit.nextPollAt=unit.rateLimitRetryAt;
                     clearPending(unit);
                     unit.routeConfirmed=false;
+                    unit.usage.breakObservation();
                     unit.error=t("unit.rate_limited");
                 } else unit.rateLimitRetryAt=0;
                 if (differentDevice) {
@@ -3093,6 +3095,9 @@ public final class MainActivity extends Activity {
             unit.usage.observe(System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime(),
                 java.time.ZoneId.systemDefault(), status.on, status.energyQuarters, status.compressorRunning);
             prefs.edit().putString(AirconStore.key(unit.id, "usage.today"), unit.usage.save()).apply();
+        } else {
+            // Never join two verified samples across an intervening invalid or background status.
+            unit.usage.breakObservation();
         }
         if(unit.client.isDaikin())return;
         String profile = unit.client.capabilityProfile();
@@ -4151,9 +4156,9 @@ public final class MainActivity extends Activity {
                         if (destroyed || !dialog.isShowing() || !routeCurrent(route, generation, ip)
                                 || !acceptsBrand(connection.brand) || matchingUnit(unit, ip, connection) != null) return;
                         String id = unit == null ? UUID.randomUUID().toString() : unit.id;
-                        // A different physical module must not inherit the previous session.
+                        // A different physical module must not inherit the previous module's usage.
                         if (unit != null && !store.connection(id).sameModule(connection)) {
-                            unit.usage.resetSession();
+                            unit.usage.resetForReplacement();
                             prefs.edit().putString(AirconStore.key(id, "usage.today"), unit.usage.save()).apply();
                         }
                         store.save(id, enteredName, ip, connection);
