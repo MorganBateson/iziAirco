@@ -144,6 +144,30 @@ final class AirconFrame {
         return new AirconFrame(b);
     }
 
+    // A confirmed complete receive frame can prove a normal requested state is already true.
+    // Exclude directions (which can cancel 3D Auto), ENTRUST and SILENT service commands.
+    boolean alreadyMatchesOrdinary(java.util.Map<Field,Integer> settings) {
+        if (!verifiedStatus || reducedStatus || daikin || settings.isEmpty()) return false;
+        for (java.util.Map.Entry<Field,Integer> setting : settings.entrySet()) {
+            Field field=setting.getKey();
+            Integer value=setting.getValue();
+            if (value==null) return false;
+            switch(field) {
+                case POWER: case MODE: case TEMPERATURE: case FAN: break;
+                default: return false;
+            }
+            try { validate(field,value); } catch(IllegalArgumentException invalid) { return false; }
+            switch(field) {
+                case POWER: if (on!=(value==1)) return false; break;
+                case MODE: if (mode!=value) return false; break;
+                case TEMPERATURE: if (setpoint!=value) return false; break;
+                case FAN: if (fan!=value || mode==DRY) return false; break;
+                default: return false;
+            }
+        }
+        return true;
+    }
+
     boolean matchesEntrust(int value) {
         return verifiedStatus && !reducedStatus && (value == 0 || value == 1)
             && Boolean.valueOf(value == 1).equals(entrust);

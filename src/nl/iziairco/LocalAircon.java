@@ -366,6 +366,10 @@ final class LocalAircon {
                 throw new LinkFailure("unit.invalid_state");
             return setQuiet(current, settings.get(AirconFrame.Field.SILENT), verifying);
         }
+        if (current.alreadyMatchesOrdinary(settings)) {
+            diagnostics.record("WF-RAC · Fresh ordinary status already matches requested settings · no write sent");
+            return current;
+        }
         Integer entrust = settings.get(AirconFrame.Field.ENTRUST);
         if (entrust != null) {
             checkEntrust(current, entrust);
@@ -564,7 +568,8 @@ final class LocalAircon {
             } catch (Exception error) {
                 diagnostics.record("WF-RAC · Status verification read stopped · " + errorName(error));
                 if (lostEndpoint(error) || cancelled || error instanceof InterruptedException) throw error;
-                if (error instanceof RateLimited || error instanceof LinkFailure) break;
+                if (error instanceof RateLimited) throw new Unconfirmed(last, error);
+                if (error instanceof LinkFailure) break;
             }
         }
         throw new Unconfirmed(last);
@@ -728,10 +733,13 @@ final class LocalAircon {
             if (status == 429) {
                 long minimum = retryAfterMillis(connection.getHeaderField("Retry-After"), System.currentTimeMillis());
                 Channel shared = module == null ? channel : module;
-                long delay = Math.max(minimum, Math.min(300000L, 15000L << Math.min(shared.refusals, 5)));
+                String identity = deviceId != null ? deviceId : expected.device != null ? expected.device
+                    : expected.mac != null ? expected.mac : address;
+                long delay = PollPolicy.rateLimitDelay(minimum, shared.refusals, operator,
+                    identity.replace(":", "").toLowerCase(Locale.ROOT));
                 shared.refusals = Math.min(shared.refusals + 1, 5);
                 long now = SystemClock.elapsedRealtime();
-                shared.blockedUntil = now + Math.min(delay, Long.MAX_VALUE - now);
+                shared.blockedUntil = PollPolicy.deadline(now, delay);
                 throw new RateLimited(delay);
             }
             if (status == 401 || status == 403) throw new LinkFailure("transport.auth");
@@ -914,6 +922,7 @@ final class LocalAircon {
         private static final long serialVersionUID = 1L;
         final AirconFrame lastStatus;
         Unconfirmed(AirconFrame lastStatus) { this.lastStatus = lastStatus; }
+        Unconfirmed(AirconFrame lastStatus, Throwable cause) { super(cause); this.lastStatus = lastStatus; }
     }
 
     private static final class UncertainWrite extends IOException {

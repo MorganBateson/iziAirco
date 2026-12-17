@@ -141,6 +141,11 @@ jobs:
           java -cp "$RUNNER_TEMP/discovery-tests" nl.iziairco.DaikinDiscoverySmoke
       - name: Build unsigned APK
         run: bash build.sh --unsigned out/iziairco-0.5.2-RC11-unsigned.apk
+      - name: HTTP 429 cooldown and recovery policy regression
+        run: |
+          mkdir -p "$RUNNER_TEMP/rate-limit-tests"
+          javac -cp "$JSON_TEST_JAR:$ANDROID_JAR:out/classes" -d "$RUNNER_TEMP/rate-limit-tests" tests/{FrameSmoke,RateLimitSmoke}.java
+          java -cp "$RUNNER_TEMP/rate-limit-tests:$JSON_TEST_JAR:out/classes:$ANDROID_JAR" nl.iziairco.RateLimitSmoke
       - name: Diagnostic privacy smoke tests
         shell: bash
         run: |

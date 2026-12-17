@@ -161,12 +161,18 @@ public final class MainActivity extends Activity {
                 // The selected affected HTTPS module stays fresher; other devices poll less often.
                 // A per-installation jitter reduces synchronized requests without coordinating across phones.
                 long interval=pollInterval(unit);
-                if(now>=unit.nextPollAt) {
+                long cooling=rateLimitRemaining(unit);
+                if(cooling>0) {
+                    // Do not advance to another polling interval merely because a cooldown blocks a read.
+                    unit.nextPollAt=Math.max(unit.nextPollAt,PollPolicy.deadline(now,cooling));
+                } else if(now>=unit.nextPollAt) {
                     unit.nextPollAt=PollPolicy.deadline(now,interval);
-                    if(unit.lastStatusAt==0 || now-unit.lastStatusAt>=interval) refresh(unit);
+                    if(PollPolicy.statusDue(now,unit.lastStatusAt,interval,unit.rateLimitRetryAt!=0)) refresh(unit);
                     else unit.nextPollAt=PollPolicy.deadline(unit.lastStatusAt,interval);
                 }
-                if(unit.client.throttled() && (wideLayout || OVERVIEW.equals(page) || unit.id.equals(page))) updateUnit(unit);
+                boolean limited=cooling>0 || unit.rateLimitRetryAt!=0;
+                if((limited || unit.cooldownShown) && (wideLayout || OVERVIEW.equals(page) || unit.id.equals(page))) updateUnit(unit);
+                unit.cooldownShown=limited;
             }
             if(foreground) ui.postDelayed(this,5000L);
         }
@@ -201,7 +207,8 @@ public final class MainActivity extends Activity {
         String airflowProfile;
         long lastStatusAt, nextPollAt, lastUserInputAt, externalUntil, retryAfter, lastOwnCommand, externalNoticeUntil;
         Integer lastFault;
-        boolean transientLoss;
+        boolean transientLoss, cooldownShown;
+        long rateLimitRetryAt;
         final UsageToday usage = new UsageToday();
     }
 
@@ -454,8 +461,8 @@ public final class MainActivity extends Activity {
 
     private void configure(Unit unit, String address, AirconStore.Connection connection) {
         unit.address = address;
-        unit.retryAfter = unit.externalUntil = 0;
-        unit.transientLoss = false;
+        unit.retryAfter = unit.externalUntil = unit.rateLimitRetryAt = 0;
+        unit.transientLoss = unit.cooldownShown = false;
         unit.usage.breakObservation();
         unit.frame = null;
         unit.lastStatusAt = 0;
@@ -585,8 +592,9 @@ public final class MainActivity extends Activity {
             if (unit.error == null) { unit.error = t("rc3.verify_pairing"); updateUnit(unit); }
             return;
         }
-        if (android.os.SystemClock.elapsedRealtime() < unit.retryAfter) return;
-        if (!unit.testing && !unit.busy && !unit.recovering && !unit.client.throttled()
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now < unit.retryAfter || !PollPolicy.refreshAllowed(now,unit.rateLimitRetryAt,unit.client.cooldownRemaining())) return;
+        if (!unit.testing && !unit.busy && !unit.recovering
                 && (!unit.commands.hasQueued() || !online(unit))) submit(unit, null);
     }
 
@@ -906,13 +914,19 @@ public final class MainActivity extends Activity {
                         unit.horizontal = batch.settings.get(AirconFrame.Field.HORIZONTAL);
                     }
                 }
-                if(problem instanceof LocalAircon.RateLimited) {
-                    unit.nextPollAt=PollPolicy.deadline(android.os.SystemClock.elapsedRealtime(),
-                        PollPolicy.afterLimit(client.cooldownRemaining(),operator,unit.id));
+                // A verification read can receive 429 but report an Unconfirmed command.
+                // Keep that outcome while treating the shared transport cooldown as authoritative.
+                long cooling = client.cooldownRemaining();
+                if(problem instanceof LocalAircon.RateLimited
+                        || problem instanceof LocalAircon.Unconfirmed && problem.getCause() instanceof LocalAircon.RateLimited
+                        || cooling>0) {
+                    long delay=client.isDaikin()?PollPolicy.afterLimit(cooling,operator,unit.id):Math.max(1000L,cooling);
+                    unit.rateLimitRetryAt=PollPolicy.deadline(android.os.SystemClock.elapsedRealtime(),delay);
+                    unit.nextPollAt=unit.rateLimitRetryAt;
                     clearPending(unit);
                     unit.routeConfirmed=false;
                     unit.error=t("unit.rate_limited");
-                }
+                } else unit.rateLimitRetryAt=0;
                 if (differentDevice) {
                     unit.routeConfirmed = false;
                     unit.retryAfter = android.os.SystemClock.elapsedRealtime() + 120000;
@@ -2784,7 +2798,7 @@ public final class MainActivity extends Activity {
             boolean reconnectAvailable() {
                 return !destroyed && foreground && units.get(unit.id) == unit
                     && routeAllows(unit) && !online(unit) && unit.error != null
-                    && !unit.client.throttled();
+                    && rateLimitRemaining(unit)==0;
             }
 
             void format() {
@@ -2792,7 +2806,7 @@ public final class MainActivity extends Activity {
                     - notice.getCompoundPaddingLeft() - notice.getCompoundPaddingRight());
                 StatusLine.Result result = StatusLine.fit(message, t("status.more"), width,
                     translations.locale(), text -> android.text.Layout.getDesiredWidth(text, notice.getPaint()));
-                canOpen = !message.isEmpty() && (result.overflow || failed);
+                canOpen = !message.isEmpty() && (result.overflow || failed || !details.equals(message));
                 if (!result.text.contentEquals(notice.getText())) notice.setText(result.text);
                 if (notice.isClickable() != canOpen) notice.setClickable(canOpen);
                 if (notice.isFocusable() != canOpen) notice.setFocusable(canOpen);
@@ -2811,12 +2825,14 @@ public final class MainActivity extends Activity {
                 long remaining = externalRemaining(unit);
                 boolean pending = unit.commands.isPending() || unit.writing;
                 failed = routeAllows(unit) && !online(unit) && unit.error != null;
-                boolean throttled = unit.client.throttled();
-                message = remaining > 0 ? t("info.external", (remaining + 999)/1000)
-                    : failed ? (throttled ? t("rc4.cooldown", Math.max(1L,(unit.client.cooldownRemaining()+999)/1000)) : unit.error)
+                long cooling=routeAllows(unit)?rateLimitRemaining(unit):0;
+                message = cooling>0 ? t("rc4.cooldown", PollPolicy.secondsRemaining(cooling))
+                    : remaining > 0 ? t("info.external", (remaining + 999)/1000)
+                    : failed ? unit.error
                     : pending ? pendingLabel(unit)
                     : android.os.SystemClock.elapsedRealtime() < unit.externalNoticeUntil ? t("info.external_notice") : "";
                 details = message;
+                if (cooling>0 && remaining>0) details += "\n\n" + t("info.external", (remaining+999)/1000);
                 if (failed && !message.equals(unit.error)) details += "\n\n" + unit.error;
                 format();
             }
@@ -2840,11 +2856,11 @@ public final class MainActivity extends Activity {
         feedback.render();
         ui.postDelayed(new Runnable() {
             private boolean wasLocked = externalRemaining(unit) > 0;
-            private boolean wasThrottled = unit.client.throttled();
+            private boolean wasThrottled = rateLimitRemaining(unit)>0;
             @Override public void run() {
                 if (destroyed || !foreground || !unit.id.equals(page) || !slot.isAttachedToWindow()) return;
                 boolean locked = externalRemaining(unit) > 0;
-                boolean throttled = unit.client.throttled();
+                boolean throttled = rateLimitRemaining(unit)>0;
                 if ((wasLocked && !locked) || (wasThrottled && !throttled)) {
                     wasLocked = locked;
                     wasThrottled = throttled;
@@ -4537,7 +4553,10 @@ public final class MainActivity extends Activity {
     private long externalRemaining(Unit unit) {
         return Math.max(unit.client.foreignLockRemaining(), Math.max(0, unit.externalUntil - android.os.SystemClock.elapsedRealtime()));
     }
-    private boolean available(Unit unit) { return online(unit) && unit.frame.verifiedStatus && !unit.recovering && !unit.testing && !unit.client.throttled() && externalRemaining(unit) == 0; }
+    private long rateLimitRemaining(Unit unit) {
+        return Math.max(unit.client.cooldownRemaining(),PollPolicy.remaining(android.os.SystemClock.elapsedRealtime(),unit.rateLimitRetryAt));
+    }
+    private boolean available(Unit unit) { return online(unit) && unit.frame.verifiedStatus && !unit.recovering && !unit.testing && rateLimitRemaining(unit)==0 && unit.rateLimitRetryAt==0 && externalRemaining(unit) == 0; }
     private boolean online(Unit unit) {
         return unit.frame != null && unit.error == null && routeAllows(unit)
             && (LocalAircon.DEMO.equals(unit.address) || unit.routeConfirmed);
@@ -4560,7 +4579,7 @@ public final class MainActivity extends Activity {
     }
     private String connectionLabel(Unit unit) {
         if (!routeAllows(unit)) return t(unit.frame != null ? "unit.stale" : "common.offline");
-        if(unit.client.throttled()) return t("rc5.busy");
+        if(rateLimitRemaining(unit)>0 || unit.rateLimitRetryAt!=0) return t("rc5.busy");
         if (!unit.routeConfirmed && unit.frame != null) return t("unit.stale");
         if (unit.transientLoss) return t("info.reconnecting");
         if (unit.recovering) return t("unit.recovering");
