@@ -2348,7 +2348,6 @@ public final class MainActivity extends Activity {
             case "fan": return t("rc.fan");
             case "flow": return t("rc.flow");
             case "entrust": return t("direction.entrust");
-            case "economy": return "ECONOMY";
             case "silent": return "SILENT";
             case "sensor": return t("rc.tapo_sensor");
             case "log": return t("log.download");
@@ -2357,7 +2356,7 @@ public final class MainActivity extends Activity {
     }
 
     private boolean featurePanel(String id) {
-        return "entrust".equals(id)||"economy".equals(id)||"silent".equals(id);
+        return "entrust".equals(id)||"silent".equals(id);
     }
 
     private List<List<String>> detailGroups(List<String> order) {
@@ -2821,8 +2820,7 @@ public final class MainActivity extends Activity {
         panels.put("flow",compactFlow(unit,controls&&!unit.client.isDaikin()));
         List<LinearLayout> features=compactAirflow(unit,controls&&!unit.client.isDaikin());
         panels.put("entrust",features.get(0));
-        panels.put("economy",features.get(1));
-        panels.put("silent",features.get(2));
+        panels.put("silent",features.get(1));
 
         LinearLayout sensor = compactCard();
         add(sensor,new Rc2Artwork(this,"tapo",BLUE_LINK),22,22);
@@ -3080,7 +3078,6 @@ public final class MainActivity extends Activity {
             : unit.entrustMessage==null?airflowState(entrust):unit.entrustMessage;
         List<LinearLayout> features=new ArrayList<>();
         features.add(featureCard("cube",t("direction.entrust"),entrustStatus,entrust,controls,()->showEntrust(unit)));
-        features.add(featureCard("leaf","ECONOMY",t("rc.unsupported"),null,false,null));
         Boolean actual=online(unit)&&!unit.quietStatusStale?unit.frame.outdoorQuiet:null;
         Integer requested=unit.commands.desired(AirconFrame.Field.SILENT);
         String status=requested!=null?t(unit.verifyingCommand?"airflow.verifying":"airflow.requested",quietState(requested==1))

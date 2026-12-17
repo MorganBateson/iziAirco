@@ -45,13 +45,14 @@ for p in Path('assets/languages').glob('*.json'):
 assert 'REQUEST_INSTALL_PACKAGES' not in Path('AndroidManifest.xml').read_text()
 print('IZ-077 source absence checks passed')
 
-# IZ-022: only HIGH POWER is retired, not the separate IZ-023 ECONOMY panel.
+# IZ-022/023: both unverified placeholders are retired, genuine features remain.
 main=Path('src/nl/iziairco/MainActivity.java').read_text()
 assert 'HIGH POWER' not in main and '"high_power"' not in main
-assert 'features.add(featureCard("leaf","ECONOMY",t("rc.unsupported"),null,false,null));' in main
+assert 'ECONOMY' not in main and '"economy"' not in main
 assert 'panels.put("entrust",features.get(0));' in main
-assert 'panels.put("economy",features.get(1));' in main
-assert 'panels.put("silent",features.get(2));' in main
+assert 'panels.put("silent",features.get(1));' in main
 assert 'controls,()->showOutdoorQuiet(unit)' in main
 assert 'controls,()->showEntrust(unit)' in main
-print('IZ-022 UI absence PASS: HIGH POWER removed; ECONOMY, SILENT and 3D Auto preserved')
+features=main.split('private List<LinearLayout> compactAirflow(',1)[1].split('private LinearLayout featureCard(',1)[0]
+assert features.count('features.add(featureCard(')==2
+print('IZ-022/023 UI absence PASS: HIGH POWER and ECONOMY removed; SILENT and 3D Auto preserved')

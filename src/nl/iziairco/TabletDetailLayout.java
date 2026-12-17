@@ -10,7 +10,7 @@ final class TabletDetailLayout {
     enum Kind { FULL, TALL, COMPACT }
     static Kind kind(String id) {
         if ("temperature".equals(id) || "fan".equals(id)) return Kind.TALL;
-        if ("entrust".equals(id) || "economy".equals(id) || "silent".equals(id))
+        if ("entrust".equals(id) || "silent".equals(id))
             return Kind.COMPACT;
         return Kind.FULL;
     }
@@ -47,7 +47,7 @@ final class TabletDetailLayout {
     private boolean parse(String saved) {
         if(saved==null || saved.isEmpty()) return false;
         Set<String> seen=new HashSet<>();
-        boolean retiredHighPowerSeen=false;
+        Set<String> retiredSeen=new HashSet<>();
         for(String line:saved.split(";",-1)) {
             String[] cells=line.split(",",-1);
             if(cells.length<1 || cells.length>2) return false;
@@ -56,9 +56,8 @@ final class TabletDetailLayout {
                 String id=cells[i];
                 if(id.isEmpty()) { cells[i]=null;continue; }
                 // Migrate old compact cells without rebuilding the user's grid.
-                if("high_power".equals(id)) {
-                    if(retiredHighPowerSeen || cells.length!=2 || (type!=null && type!=Kind.COMPACT)) return false;
-                    retiredHighPowerSeen=true;
+                if(DetailPanelOrder.retired(id)) {
+                    if(!retiredSeen.add(id) || cells.length!=2 || (type!=null && type!=Kind.COMPACT)) return false;
                     type=Kind.COMPACT;
                     cells[i]=null;
                     continue;
