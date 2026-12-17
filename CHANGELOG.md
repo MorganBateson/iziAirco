@@ -1,3 +1,14 @@
+## 0.5.2 RC12 — unsigned release candidate (2026-12-17)
+
+- IZ-024: bounded recovery of pinned HTTPS command preflight; never replay a sent command.
+- IZ-046: shared HTTP 429 cooldown, fresh recovery reads and suppression of confirmed redundant ordinary settings.
+- IZ-047: bounded discovery windows, live candidate progress, and lifecycle-safe resolution.
+- IZ-050: truthful current/stale status and command feedback, fixed detail status line, clearer diagnostic privacy disclosure.
+- IZ-021: conservative observed runtime across local midnight and isolation of physical-device usage.
+- IZ-070: refined frosted-glass welcome panel with a subtle aligned light ribbon.
+- IZ-083: restore the approved light blue-gray indoor-unit casing.
+- Preserve the RC10 removal of the updater/installer, existing package, permissions and local-network security model. Version code 43; device acceptance, signing, Play Protect and publication pending.
+
 ## 0.5.2 RC9 — experimental candidate (2026-12-10)
 
 - Experimental local Daikin BRP069 A/B support; single real manufacturer per installation, bounded discovery and add-all, one-time sanitized diagnostic inventory, verified power/mode/setpoint/fan requests. Unsupported functions remain disabled. Hardware acceptance pending.
