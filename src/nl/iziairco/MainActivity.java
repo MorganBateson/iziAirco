@@ -954,6 +954,23 @@ public final class MainActivity extends Activity {
                         ui.postDelayed(() -> { if (!destroyed && foreground && units.get(unit.id) == unit) refresh(unit); }, 10000);
                     }
                 }
+                if (!LocalAircon.DEMO.equals(unit.address)) {
+                    String origin = batch == null ? "STATUS_REFRESH" : "USER_COMMAND";
+                    if (result != null)
+                        unit.diagnostics.state(Diagnostics.StateStage.APPLIED, result, origin,
+                            problem == null ? "RESULT_APPLIED" : "LAST_KNOWN_APPLIED",
+                            null, online(unit), unit.commands.isPending());
+                    else if (batch != null && problem != null) {
+                        org.json.JSONObject event = Diagnostics.event("UI_STATE_RETAINED", "WARN");
+                        Diagnostics.put(event, "phase", "NO_RESULT_TO_APPLY");
+                        Diagnostics.put(event, "requestOrigin", origin);
+                        Diagnostics.put(event, "current", online(unit));
+                        if (problem instanceof LocalAircon.LinkFailure)
+                            Diagnostics.put(event, "rejectionKey", ((LocalAircon.LinkFailure) problem).key);
+                        Diagnostics.put(event, "writeAttempted", feedback.attempted());
+                        unit.diagnostics.structured(event, false);
+                    }
+                }
                 if (externalRemaining(unit) > 0) { clearPending(unit); updateUnit(unit); }
                 if (batch == null && !lost && !readTimeout) unit.reachabilityFailures = 0;
                 sendPending(unit);
@@ -1040,6 +1057,14 @@ public final class MainActivity extends Activity {
                 refresh(selected);
             }
         }
+    }
+
+    // This proves view construction, not a physical screen refresh or every visible
+    // value: pending intents may overlay the confirmed frame.
+    private void diagnosticViewBuilt(Unit unit, Diagnostics.StateStage stage) {
+        if (LocalAircon.DEMO.equals(unit.address)) return;
+        unit.diagnostics.state(stage, unit.frame, "UI", "VIEW_BUILT",
+            null, online(unit), unit.commands.isPending());
     }
 
     private void updateUnit(Unit unit) {
@@ -1174,8 +1199,11 @@ public final class MainActivity extends Activity {
         if (!SETTINGS.equals(page) && !DONATIONS.equals(page)) showRouteBanner();
         if (SETTINGS.equals(page)) settings();
         else if (DONATIONS.equals(page)) donations();
-        else if (units.containsKey(page)) detail(units.get(page));
-        else overview();
+        else if (units.containsKey(page)) {
+            Unit selected = units.get(page);
+            detail(selected);
+            diagnosticViewBuilt(selected, Diagnostics.StateStage.DETAIL_BUILT);
+        } else overview();
         redrawPending = false;
     }
 
@@ -1230,6 +1258,7 @@ public final class MainActivity extends Activity {
         if (selected != null) {
             showRouteBanner();
             detail(selected);
+            diagnosticViewBuilt(selected, Diagnostics.StateStage.DETAIL_BUILT);
         } else {
             add(content,label(t("unit.empty_hint"),17,false,BLUE_LINK),-1,-2);
         }
@@ -1882,6 +1911,7 @@ public final class MainActivity extends Activity {
         weight(card,link);
         if (wideLayout && unit.id.equals(page)) card.setBackground(surface(17,0xFFE5F3FF,0xFFD1E6FC,0xFFBBD8F8,BLUE));
         card.setTag(link);
+        diagnosticViewBuilt(unit, Diagnostics.StateStage.OVERVIEW_BUILT);
         return card;
     }
 

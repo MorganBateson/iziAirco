@@ -132,7 +132,11 @@ final class LocalAircon {
     }
 
     AirconFrame read() throws Exception {
-        if(daikin!=null)return daikin.read();
+        if(daikin!=null) {
+            AirconFrame frame = daikin.read();
+            observed(frame, "STATUS_READ");
+            return frame;
+        }
         if (demo) return demoFrame;
         try {
             return run(() -> {
@@ -222,11 +226,24 @@ final class LocalAircon {
         if (commandPreflight != null) commandPreflight.checkCurrent();
     }
 
+    private void observed(AirconFrame frame, String phase) {
+        diagnostics.state(Diagnostics.StateStage.RECEIVED, frame, requestOrigin, phase, commandId, true, false);
+    }
+
     private AirconFrame readStatus() throws Exception {
+        return readStatus(commandId == null ? "STATUS_READ" : "VERIFY_READ");
+    }
+
+    private AirconFrame readStatus(String phase) throws Exception {
         if (deviceId == null) identify();
         JSONObject contents = request("getAirconStat", new JSONObject().put("airconId", deviceId), false);
         AirconFrame frame = decode(contents);
-        if (!frame.verifiedStatus) throw new LinkFailure("unit.invalid_state");
+        if (!frame.verifiedStatus) {
+            if ("PREFLIGHT".equals(phase))
+                diagnostics.rejectedGuard(requestOrigin, commandId, "unit.invalid_state", "INVALID_STATUS", frame);
+            throw new LinkFailure("unit.invalid_state");
+        }
+        observed(frame, phase);
         if (frame.reducedStatus) reducedSeen = true;
         diagnostics.statusTiming(scheme, lastStatusMillis);
         observeWriteLock(contents);
@@ -303,10 +320,21 @@ final class LocalAircon {
 
     AirconFrame apply(java.util.Map<AirconFrame.Field, Integer> settings, Runnable verifying,
                       java.util.function.BooleanSupplier intentCurrent, ConnectionFeedback.Command feedback) throws Exception {
-        if(daikin!=null)return daikin.apply(settings,verifying,feedback);
+        if(daikin!=null) {
+            try {
+                AirconFrame frame = daikin.apply(settings,verifying,feedback);
+                observed(frame, "VERIFY_READ");
+                return frame;
+            } catch (Unconfirmed failure) {
+                observed(failure.lastStatus, "VERIFY_READ");
+                throw failure;
+            }
+        }
         Integer setpoint=settings.get(AirconFrame.Field.TEMPERATURE);
-        if (settings.containsKey(AirconFrame.Field.TEMPERATURE) && (setpoint==null || !TemperatureLimits.valid(setpoint)))
+        if (settings.containsKey(AirconFrame.Field.TEMPERATURE) && (setpoint==null || !TemperatureLimits.valid(setpoint))) {
+            diagnostics.rejectedGuard(requestOrigin, commandId, "unit.invalid_state", "INVALID_SETPOINT", null);
             throw new LinkFailure("unit.invalid_state");
+        }
         if (demo) { demoFrame = AirconFrame.demo(demoFrame, settings); diagnostics.record("DEMO · simulated command " + settings); return demoFrame; }
         diagnostics.record("WF-RAC · Command requested · " + settings);
         try {
@@ -322,7 +350,7 @@ final class LocalAircon {
                     return frame;
                 } catch (Exception failure) {
                     commandEvent(failure instanceof Unconfirmed ? "UNCERTAIN"
-                        : failure instanceof DeviceError ? "REFUSED" : lostEndpoint(failure) ? "CONNECTION_LOST" : "FAILED", "WARN");
+                        : failure instanceof DeviceError ? "REFUSED" : lostEndpoint(failure) ? "CONNECTION_LOST" : "FAILED", "WARN", failure);
                     throw failure;
                 } finally {
                     commandPreflight = null;
@@ -342,16 +370,29 @@ final class LocalAircon {
     }
 
     private void commandEvent(String outcome, String severity) {
+        commandEvent(outcome, severity, null);
+    }
+
+    private void commandEvent(String outcome, String severity, Exception failure) {
         JSONObject event = Diagnostics.event("COMMAND_VERIFICATION", severity);
         Diagnostics.put(event, "commandId", commandId);
         Diagnostics.put(event, "outcome", outcome);
+        Diagnostics.put(event, "requestOrigin", requestOrigin);
+        if (failure instanceof LinkFailure) Diagnostics.put(event, "rejectionKey", ((LinkFailure) failure).key);
+        if (failure instanceof DeviceError) Diagnostics.put(event, "protocolResponseCode", ((DeviceError) failure).code);
+        Diagnostics.put(event, "writeAttempted", commandFeedback != null && commandFeedback.attempted());
         diagnostics.structured(event, false);
+    }
+
+    private LinkFailure rejectedPreflight(String key, String reason, AirconFrame frame) {
+        diagnostics.rejectedGuard(requestOrigin, commandId, key, reason, frame);
+        return new LinkFailure(key);
     }
 
     private AirconFrame sendCommand(java.util.Map<AirconFrame.Field, Integer> settings, Runnable verifying,
                                     java.util.function.BooleanSupplier intentCurrent) throws Exception {
         AirconFrame current = null;
-        if (deviceId == null) current = readStatus();
+        if (deviceId == null) current = readStatus("PREFLIGHT");
         else if (!("https".equals(scheme) && connection().pin != null
                 && SystemClock.elapsedRealtime() - identityCheckedAt < 120000)) checkIdentity();
         if (current == null) {
@@ -362,17 +403,17 @@ final class LocalAircon {
                 && "https".equals(scheme) && expected.pin != null && expected.identified()
                 && deviceId != null && SystemClock.elapsedRealtime() - identityCheckedAt < 120000
                 && !settings.containsKey(AirconFrame.Field.SILENT));
-            current = commandPreflight.read(this::readStatus, error -> error instanceof EndpointTimeout,
+            current = commandPreflight.read(() -> readStatus("PREFLIGHT"), error -> error instanceof EndpointTimeout,
                 () -> diagnostics.record("WF-RAC · Command preflight connection timeout · retrying status once"));
             if (commandPreflight.recovered()) diagnostics.record("WF-RAC · Command preflight recovered");
         }
         if (!current.verifiedStatus || (!settings.containsKey(AirconFrame.Field.POWER) && !current.on))
-            throw new LinkFailure("unit.invalid_state");
+            throw rejectedPreflight("unit.invalid_state", current.verifiedStatus ? "POWER_OFF" : "INVALID_STATUS", current);
         if (settings.containsKey(AirconFrame.Field.FAN) && current.mode == AirconFrame.DRY)
-            throw new LinkFailure("unit.invalid_state");
+            throw rejectedPreflight("unit.invalid_state", "FAN_IN_DRY_MODE", current);
         if (settings.containsKey(AirconFrame.Field.SILENT)) {
             if (settings.size() != 1 || reducedSeen || current.reducedStatus || !entrustCanStart(current))
-                throw new LinkFailure("unit.invalid_state");
+                throw rejectedPreflight("unit.invalid_state", "SILENT_CONTEXT_UNSUPPORTED", current);
             return setQuiet(current, settings.get(AirconFrame.Field.SILENT), verifying);
         }
         if (current.alreadyMatchesOrdinary(settings)) {
@@ -381,7 +422,11 @@ final class LocalAircon {
         }
         Integer entrust = settings.get(AirconFrame.Field.ENTRUST);
         if (entrust != null) {
-            checkEntrust(current, entrust);
+            try { checkEntrust(current, entrust); }
+            catch (LinkFailure failure) {
+                diagnostics.rejectedGuard(requestOrigin, commandId, failure.key, "ENTRUST_CONTEXT_UNSUPPORTED", current);
+                throw failure;
+            }
             // Fresh ordinary read already confirms the requested state. Do not register,
             // acquire a write lease or issue a redundant ENTRUST command.
             if (settings.size() == 1 && current.matchesEntrust(entrust)) {
@@ -389,7 +434,11 @@ final class LocalAircon {
                 return current;
             }
         }
-        checkWriteLock();
+        try { checkWriteLock(); }
+        catch (WriteLocked failure) {
+            diagnostics.rejectedGuard(requestOrigin, commandId, "unit.write_locked", "REPORTED_WRITE_LEASE", current);
+            throw failure;
+        }
         if (settings.size() > 1 && !v2) throw new SeparateCommands();
         if ((!v2 || negotiatedFormat != null) && !registered) registerWithFallback();
         if (settings.size() > 1 && !v2) throw new SeparateCommands();
@@ -475,6 +524,7 @@ final class LocalAircon {
         observeWriteLock(response);
         try {
             AirconFrame answer = decode(response);
+            observed(answer, query ? "SERVICE_VERIFY_REPLY" : "SERVICE_WRITE_REPLY");
             diagnostics.record("WF-RAC · SILENT " + (query ? "query" : "write") + " response · " + answer.serviceDiagnostic + " · quiet=" + answer.outdoorQuiet + " · tail outside CRC=" + answer.quietTailOutsideCrc);
             return answer;
         } catch (Exception error) {
@@ -546,7 +596,7 @@ final class LocalAircon {
         Integer horizontal = settings.get(AirconFrame.Field.HORIZONTAL);
         if (horizontal != null) requestedHorizontal = horizontal;
         AirconFrame observed = null;
-        try { observed = decode(contents); }
+        try { observed = decode(contents); observed(observed, "COMMAND_REPLY"); }
         catch (Exception invalidFrame) {
             diagnostics.record("WF-RAC · Command reply had no usable status frame");
         }

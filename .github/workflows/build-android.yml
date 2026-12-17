@@ -4,6 +4,7 @@ on:
     branches:
       - feature/0.5.2-RC11
       - feature/0.5.2-RC12
+      - feature/0.5.3
 permissions:
   contents: read
 jobs:

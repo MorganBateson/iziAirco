@@ -59,6 +59,77 @@ public final class DiagnosticsSmoke {
         String complete=Diagnostics.forExportReport("IZI_EVENT "+sensitive,false);
         JSONObject parsed=new JSONObject(complete.substring("IZI_EVENT ".length()));
         if(parsed.has("password")||complete.contains("abc123")||complete.contains("192.168.1.2"))throw new AssertionError("complete report");
-        System.out.println("PASS: RSSI boundaries, bands, stable JSON framing, SSID removal and legacy migration, malformed events and clear snapshot");
+        stateDeltas();
+        System.out.println("PASS: RSSI boundaries, bands, JSON framing, privacy, clear snapshot, verified state deltas, guard outcome and retention");
+    }
+
+    private static void check(boolean ok, String label) {
+        if (!ok) throw new AssertionError(label);
+    }
+
+    private static JSONObject last(Diagnostics log) throws Exception {
+        String[] lines = log.snapshot().split("\\n");
+        return new JSONObject(lines[lines.length-1].substring("IZI_EVENT ".length()));
+    }
+
+    private static void stateDeltas() throws Exception {
+        Diagnostics log = new Diagnostics("test", "", value -> {});
+        AirconFrame on = AirconFrame.demo(null, java.util.Collections.emptyMap());
+        AirconFrame warmer = AirconFrame.demo(on, java.util.Collections.singletonMap(AirconFrame.Field.TEMPERATURE, 24));
+        AirconFrame off = AirconFrame.demo(warmer, java.util.Collections.singletonMap(AirconFrame.Field.POWER, 0));
+        check(on.verifiedStatus && warmer.verifiedStatus && off.verifiedStatus, "valid fixtures");
+        log.state(Diagnostics.StateStage.RECEIVED, on, "STATUS_REFRESH", "STATUS_READ", null, true, false);
+        check(last(log).getBoolean("initial"), "first baseline");
+        String initial = log.snapshot();
+        for (int i=0;i<100;i++)
+            log.state(Diagnostics.StateStage.RECEIVED, on, "STATUS_REFRESH", "STATUS_READ", null, true, false);
+        check(initial.equals(log.snapshot()), "unchanged polls are quiet");
+        log.state(Diagnostics.StateStage.RECEIVED, warmer, "STATUS_REFRESH", "STATUS_READ", null, true, false);
+        JSONObject changes = last(log).getJSONObject("changes");
+        check(changes.length()==1 && changes.getJSONObject("setpointC").getDouble("old")==22
+            && changes.getJSONObject("setpointC").getDouble("new")==24, "setpoint-only delta");
+        log.state(Diagnostics.StateStage.RECEIVED, off, "USER_COMMAND", "PREFLIGHT", "test-command", true, false);
+        JSONObject observed = last(log);
+        check(observed.getJSONObject("changes").getJSONObject("power").getBoolean("old")
+            && !observed.getJSONObject("changes").getJSONObject("power").getBoolean("new")
+            && observed.getString("phase").equals("PREFLIGHT"), "preflight off observation");
+        log.request(true,false,false,5);
+        log.rejectedGuard("USER_COMMAND","test-command","unit.invalid_state","POWER_OFF",off);
+        JSONObject guard = last(log);
+        check(guard.getString("eventType").equals("COMMAND_GUARD_REJECTED")
+            && guard.getString("outcome").equals("NOT_SENT")
+            && guard.getString("commandId").equals("test-command")
+            && guard.getBoolean("verifiedObservation")
+            && !guard.getJSONObject("observed").getBoolean("power")
+            && guard.getString("rejectionKey").equals("unit.invalid_state")
+            && guard.has("observationAgeMs")
+            && log.summary().contains("Requests: 1 · successful: 1 · failed: 0"), "successful read separate from rejected command");
+        log.state(Diagnostics.StateStage.APPLIED, off, "USER_COMMAND", "LAST_KNOWN_APPLIED", null, false, false);
+        check(!last(log).getJSONObject("changes").getJSONObject("current").getBoolean("new"), "stale frame not labeled current");
+        log.state(Diagnostics.StateStage.DETAIL_BUILT, off, "UI", "VIEW_BUILT", null, false, true);
+        check(last(log).getJSONObject("changes").getJSONObject("pendingIntent").getBoolean("new"), "optimistic view marker");
+        log.state(Diagnostics.StateStage.OVERVIEW_BUILT, off, "UI", "VIEW_BUILT", null, false, false);
+        check(last(log).getString("stage").equals("OVERVIEW_BUILT"), "independent view stages");
+        byte[] broken = new byte[46]; broken[39]=1;
+        AirconFrame invalid = new AirconFrame(broken);
+        check(!invalid.verifiedStatus, "invalid fixture");
+        String before = log.snapshot();
+        log.state(Diagnostics.StateStage.RECEIVED, invalid, "STATUS_REFRESH", "STATUS_READ", null, true, false);
+        check(before.equals(log.snapshot()), "unverified changes omitted");
+        AirconFrame daikin = new AirconFrame(true, AirconFrame.HEAT, Double.NaN, -1,
+            20, 10, null, false, false);
+        log.state(Diagnostics.StateStage.RECEIVED, daikin, "STATUS_REFRESH", "STATUS_READ", null, true, false);
+        JSONObject daikinDelta=last(log).getJSONObject("changes");
+        check(daikinDelta.getJSONObject("setpointC").isNull("new") && daikinDelta.getJSONObject("fan").isNull("new"),
+            "unsupported values remain unknown");
+        String export = Diagnostics.forExport(log.snapshot(),false,"Device_01");
+        check(export.contains("STATE_DELTA") && export.contains("COMMAND_GUARD_REJECTED")
+            && !export.contains("serviceDiagnostic") && !export.contains("airconStat"), "state deltas contain no wire payload");
+        for (int i=0;i<600;i++)
+            log.state(Diagnostics.StateStage.RECEIVED, i%2==0?on:off, "STATUS_REFRESH", "STATUS_READ", null, true, false);
+        check(log.snapshot().split("\\n").length==480, "bounded ring");
+        log.clear();
+        log.state(Diagnostics.StateStage.RECEIVED, off, "STATUS_REFRESH", "STATUS_READ", null, true, false);
+        check(log.snapshot().split("\\n").length==1 && last(log).getBoolean("initial"), "clear restarts diagnostic baseline");
     }
 }
