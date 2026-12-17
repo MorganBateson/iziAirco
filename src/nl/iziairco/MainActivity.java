@@ -186,6 +186,7 @@ public final class MainActivity extends Activity {
         boolean routeConfirmed;
         final java.util.EnumMap<AirconFrame.Field,Integer> ownChanges = new java.util.EnumMap<>(AirconFrame.Field.class);
         boolean verifyingCommand;
+        ConnectionFeedback.Command commandFeedback;
         String entrustMessage;
         boolean recovering;
         int reachabilityFailures, recoveryAttempts;
@@ -807,6 +808,8 @@ public final class MainActivity extends Activity {
         }
         unit.busy = true;
         unit.writing = batch != null;
+        ConnectionFeedback.Command feedback = batch == null ? null : new ConnectionFeedback.Command();
+        unit.commandFeedback = feedback;
         if (batch != null) {
             long now = android.os.SystemClock.elapsedRealtime();
             if (now - unit.lastOwnCommand > 120000) unit.ownChanges.clear();
@@ -827,7 +830,7 @@ public final class MainActivity extends Activity {
                         unit.verifyingCommand = true;
                         updateUnit(unit);
                     }
-                }), batch::retryCurrent);
+                }), batch::retryCurrent, feedback);
             } catch (Exception problem) {
                 if (problem instanceof LocalAircon.Unconfirmed) next = ((LocalAircon.Unconfirmed) problem).lastStatus;
                 failure = problem;
@@ -859,17 +862,26 @@ public final class MainActivity extends Activity {
                 AirconFrame previous = unit.frame;
                 boolean quietWasStale = unit.quietStatusStale;
                 boolean lost = LocalAircon.lostEndpoint(problem);
-                boolean readTimeout = batch == null && problem instanceof java.net.SocketTimeoutException;
+                boolean readTimeout = problem instanceof java.net.SocketTimeoutException;
                 boolean differentDevice = problem instanceof LocalAircon.LinkFailure
                     && "unit.changed_device".equals(((LocalAircon.LinkFailure) problem).key);
                 if (batch != null) {
                     unit.commands.complete(batch);
-                    showCommandOutcome(unit, batch, problem, result);
+                    showCommandOutcome(unit, batch, problem, result, feedback);
                 }
-                if (problem != null && result == null) unit.usage.breakObservation();
-                if (problem == null || result != null) unit.error = null;
-                else if (batch == null || lost) unit.error = controlError(problem);
-                if (result != null) {
+                if (problem != null) {
+                    unit.usage.breakObservation();
+                    unit.routeConfirmed = false;
+                    unit.error = batch != null && feedback.attempted()
+                        && !(problem instanceof LocalAircon.DeviceError || problem instanceof LocalAircon.LinkFailure
+                            || problem instanceof LocalAircon.RateLimited || problem instanceof LocalAircon.WriteLocked
+                            || LocalAircon.lostEndpoint(problem))
+                        ? t("command.uncertain") : controlError(problem);
+                    // An unconfirmed reply can carry a last observation, never a new current status.
+                    if (result != null) unit.frame = result;
+                    unit.transientLoss = false;
+                } else unit.error = null;
+                if (result != null && problem == null) {
                     boolean alreadyConfirmed = unit.routeConfirmed;
                     unit.routeConfirmed = true;
                     unit.reachabilityFailures = unit.recoveryAttempts = 0;
@@ -929,7 +941,7 @@ public final class MainActivity extends Activity {
                     unit.routeConfirmed = false;
                     unit.retryAfter = android.os.SystemClock.elapsedRealtime() + 120000;
                     recoverAddress(unit);
-                } else if (batch == null && (lost || readTimeout)) {
+                } else if (cooling==0 && (lost || readTimeout)) {
                     if (++unit.reachabilityFailures >= 2) { unit.transientLoss = false; if (lost) recoverAddress(unit); }
                     else {
                         unit.transientLoss = true;
@@ -957,15 +969,21 @@ public final class MainActivity extends Activity {
         return matched;
     }
 
-    private void showCommandOutcome(Unit unit, CommandBuffer.Batch batch, Exception problem, AirconFrame result) {
+    private void showCommandOutcome(Unit unit, CommandBuffer.Batch batch, Exception problem, AirconFrame result,
+                                    ConnectionFeedback.Command feedback) {
         boolean entrust = batch.settings.containsKey(AirconFrame.Field.ENTRUST);
         if (batch.settings.keySet().stream().allMatch(unit.commands::hasNewer)) return;
-        String message = problem == null ? null : controlError(problem);
+        ConnectionFeedback.Outcome outcome = feedback.outcome(problem != null);
+        String message = outcome == ConnectionFeedback.Outcome.NONE ? null
+            : t(outcome == ConnectionFeedback.Outcome.NOT_SENT ? "command.not_sent" : "command.uncertain");
+        if (message != null && (problem instanceof LocalAircon.DeviceError || problem instanceof LocalAircon.LinkFailure
+                || problem instanceof LocalAircon.RateLimited || problem instanceof LocalAircon.WriteLocked
+                || LocalAircon.lostEndpoint(problem))) message += "\n" + controlError(problem);
+        unit.commandError = message;
         if (entrust) {
             unit.entrustMessage = message == null && result != null
                 ? t("airflow.confirmed", airflowState(result.entrust)) : message;
         } else {
-            unit.commandError = message;
             if (batch.settings.containsKey(AirconFrame.Field.SILENT) && message != null) {
                 if (result == null && !(problem instanceof LocalAircon.DeviceError)) unit.quietStatusStale = true;
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show();
@@ -997,7 +1015,8 @@ public final class MainActivity extends Activity {
 
     private String pendingLabel(Unit unit) {
         if (unit.verifyingCommand) return t("command.verifying");
-        if (unit.writing) return t("unit.sending");
+        if (unit.writing) return t(unit.commandFeedback != null && unit.commandFeedback.attempted()
+            ? "unit.sending" : "command.waiting_status");
         return t(unit.client.throttled() ? "command.cooldown" : !online(unit) ? "command.waiting_status" : "command.queued");
     }
 
@@ -1440,6 +1459,8 @@ public final class MainActivity extends Activity {
             + (unit.client.isDaikin()?"Daikin: ":"WF-RAC: ") + (unit.client.profile().isEmpty() ? "—" : unit.client.profile())
             + (unit.client.isDaikin()?"\nPairing inventory:\n"+java.util.Objects.toString(store.get(unit.id,"daikin.inventory"),"—"):"")
             + "\nCurrent status: " + (online(unit) ? "current" : unit.frame == null ? "unknown" : "stale")
+            + " · Connection: " + connectionState(unit).name()
+            + "\nMeasurement window below; event history can include earlier sessions."
             + "\nNetwork snapshot: " + unit.diagnostics.networkContext(unit.address)
             + "\n" + unit.diagnostics.summary() + "\n\n"
             + (lines.isEmpty() ? t("log.empty") : lines) + "\n";
@@ -2555,8 +2576,12 @@ public final class MainActivity extends Activity {
         light.setBackground(shape(connected ? 0xFF18B838 : 0xFF8DA8BF, 8, 0));
         add(row,light,9,9);
         add(row,new View(this),5,1);
-        weight(row,label(demo?t("demo.simulated"):connected?t(detail?"rc.online":"rc.wifi"):connectionLabel(unit),
-            12,false,NAVY));
+        String description = demo?t("demo.simulated"):connected?t(detail?"rc.online":"rc.wifi"):connectionLabel(unit);
+        TextView status=label(description,12,false,NAVY);
+        status.setSingleLine(true);
+        status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        status.setContentDescription(description);
+        weight(row,status);
         return row;
     }
 
@@ -2774,7 +2799,6 @@ public final class MainActivity extends Activity {
         DetailPanelOrder state=panelOrder(unit);
         add(content,new DetailCards(unit,state,panels,detailColumns()?tabletLayout(unit,state):null),-1,-2);
         if(!state.hidden().isEmpty()) menuCard(content,"plus",t("panel.add"),null,()->chooseHiddenPanel(unit));
-        if(unit.commandError!=null) menuCard(content,"info",t("unit.details"),unit.commandError,()->showCommandError(unit));
     }
 
     // One fixed text line, including when empty. Formatting never changes command state.
@@ -2796,7 +2820,7 @@ public final class MainActivity extends Activity {
             boolean reconnectAvailable() {
                 return !destroyed && foreground && units.get(unit.id) == unit
                     && routeAllows(unit) && !online(unit) && unit.error != null
-                    && rateLimitRemaining(unit)==0;
+                    && rateLimitRemaining(unit)==0 && unit.rateLimitRetryAt==0;
             }
 
             void format() {
@@ -2824,14 +2848,21 @@ public final class MainActivity extends Activity {
                 boolean pending = unit.commands.isPending() || unit.writing;
                 failed = routeAllows(unit) && !online(unit) && unit.error != null;
                 long cooling=routeAllows(unit)?rateLimitRemaining(unit):0;
+                boolean stale = ConnectionFeedback.lastKnown(connectionState(unit), unit.frame != null);
+                String connection = !online(unit) ? connectionLabel(unit) : "";
                 message = cooling>0 ? t("rc4.cooldown", PollPolicy.secondsRemaining(cooling))
                     : remaining > 0 ? t("info.external", (remaining + 999)/1000)
-                    : failed ? unit.error
+                    : unit.commandError != null ? unit.commandError.split("\\n", 2)[0]
+                    : !connection.isEmpty() ? connection
                     : pending ? pendingLabel(unit)
                     : android.os.SystemClock.elapsedRealtime() < unit.externalNoticeUntil ? t("info.external_notice") : "";
                 details = message;
                 if (cooling>0 && remaining>0) details += "\n\n" + t("info.external", (remaining+999)/1000);
-                if (failed && !message.equals(unit.error)) details += "\n\n" + unit.error;
+                if (unit.commandError != null && !details.equals(unit.commandError))
+                    details = message.equals(unit.commandError.split("\\n",2)[0]) ? unit.commandError : details + "\n\n" + unit.commandError;
+                if (!connection.isEmpty() && !message.equals(connection)) details += "\n\n" + connection;
+                if (stale) details += "\n\n" + t("unit.stale");
+                if (failed && !details.contains(unit.error)) details += "\n\n" + unit.error;
                 format();
             }
 
@@ -4635,11 +4666,6 @@ public final class MainActivity extends Activity {
         return control;
     }
 
-    private void showCommandError(Unit unit) {
-        dialogBuilder().setTitle(unitName(unit))
-            .setMessage(unit.commandError).setPositiveButton(t("common.close"), null).show();
-    }
-
     private boolean operatingControls(Unit unit) {
         return available(unit) && unit.frame.verifiedStatus && unit.frame.on && power(unit)
             && unit.commands.desired(AirconFrame.Field.POWER) == null;
@@ -4651,10 +4677,13 @@ public final class MainActivity extends Activity {
         return Math.max(unit.client.cooldownRemaining(),PollPolicy.remaining(android.os.SystemClock.elapsedRealtime(),unit.rateLimitRetryAt));
     }
     private boolean available(Unit unit) { return online(unit) && unit.frame.verifiedStatus && !unit.recovering && !unit.testing && rateLimitRemaining(unit)==0 && unit.rateLimitRetryAt==0 && externalRemaining(unit) == 0; }
-    private boolean online(Unit unit) {
-        return unit.frame != null && unit.error == null && routeAllows(unit)
+    private ConnectionFeedback.State connectionState(Unit unit) {
+        boolean current = unit.frame != null && unit.frame.verifiedStatus && unit.error == null
             && (LocalAircon.DEMO.equals(unit.address) || unit.routeConfirmed);
+        return ConnectionFeedback.state(routeAllows(unit), rateLimitRemaining(unit)>0 || unit.rateLimitRetryAt!=0,
+            unit.transientLoss || unit.recovering, current, unit.frame!=null, unit.busy, unit.error!=null);
     }
+    private boolean online(Unit unit) { return ConnectionFeedback.current(connectionState(unit)); }
     private boolean power(Unit unit) { return desiredOr(unit, AirconFrame.Field.POWER, unit.frame != null && unit.frame.on ? 1 : 0) == 1; }
     private int mode(Unit unit) { return desiredOr(unit, AirconFrame.Field.MODE, unit.frame == null ? -1 : unit.frame.mode); }
     private int fan(Unit unit) { return desiredOr(unit, AirconFrame.Field.FAN, unit.frame == null ? -1 : unit.frame.fan); }
@@ -4672,14 +4701,18 @@ public final class MainActivity extends Activity {
         return unit.frame.daikin?unit.frame.outdoorC:Temperatures.outdoor(unit.frame.outdoor);
     }
     private String connectionLabel(Unit unit) {
-        if (!routeAllows(unit)) return t(unit.frame != null ? "unit.stale" : "common.offline");
-        if(rateLimitRemaining(unit)>0 || unit.rateLimitRetryAt!=0) return t("rc5.busy");
-        if (!unit.routeConfirmed && unit.frame != null) return t("unit.stale");
-        if (unit.transientLoss) return t("info.reconnecting");
-        if (unit.recovering) return t("unit.recovering");
-        if (unit.frame != null && unit.error != null) return t("unit.stale");
-        if (unit.busy || unit.error == null) return t("common.connecting");
-        return OVERVIEW.equals(page) ? t("common.offline") : unit.error;
+        ConnectionFeedback.State state = connectionState(unit);
+        String label;
+        switch (state) {
+            case CURRENT: return t("rc.online");
+            case RATE_LIMITED: label = t("unit.rate_limited_short"); break;
+            case RECONNECTING: label = t(unit.recovering ? "unit.recovering" : "info.reconnecting"); break;
+            case CONNECTING: label = t("common.connecting"); break;
+            case OFFLINE: label = t("common.offline"); break;
+            default: return t("unit.stale_short");
+        }
+        // Prefix the stale marker so a narrow badge cannot hide it behind a long connection label.
+        return ConnectionFeedback.lastKnown(state, unit.frame!=null) ? t("unit.stale_short") + " · " + label : label;
     }
     private String modeLabel(int mode) {
         switch (mode) {

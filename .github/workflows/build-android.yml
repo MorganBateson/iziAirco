@@ -78,6 +78,27 @@ jobs:
           mkdir -p "$RUNNER_TEMP/status-line-tests"
           javac -d "$RUNNER_TEMP/status-line-tests" src/nl/iziairco/StatusLine.java tests/StatusLineSmoke.java
           java -cp "$RUNNER_TEMP/status-line-tests" nl.iziairco.StatusLineSmoke
+      - name: Connection feedback regression
+        run: |
+          mkdir -p "$RUNNER_TEMP/connection-feedback-tests"
+          javac -d "$RUNNER_TEMP/connection-feedback-tests" src/nl/iziairco/ConnectionFeedback.java tests/ConnectionFeedbackSmoke.java
+          java -cp "$RUNNER_TEMP/connection-feedback-tests" nl.iziairco.ConnectionFeedbackSmoke
+          python3 - <<'PY'
+          import json, pathlib
+          for lang in ('en','nl','de','ja'):
+              data=json.loads(pathlib.Path(f'assets/languages/{lang}.json').read_text())['strings']
+              for key in ('unit.stale_short','unit.rate_limited_short','command.not_sent','command.uncertain'):
+                  assert data[key].strip(), (lang,key)
+              assert all(x in data['log.privacy_note'] for x in ('dBm','MHz','Mbps','SSID','BSSID')), lang
+          main=pathlib.Path('src/nl/iziairco/MainActivity.java').read_text()
+          assert 'identify.setChecked(false)' in main
+          assert 'notice.setLines(1)' in main and 'StatusLine.fit(message' in main
+          assert 'if(unit.commandError!=null) menuCard' not in main
+          assert 'feedback.attempted()' in main
+          assert 'getSSID(' not in pathlib.Path('src/nl/iziairco/NetworkDiagnostics.java').read_text()
+          assert 'getBSSID(' not in pathlib.Path('src/nl/iziairco/NetworkDiagnostics.java').read_text()
+          print('PASS: four locales, privacy default, fixed status slot and no SSID/BSSID collection')
+          PY
       - name: Daily runtime regression
         run: |
           mkdir -p "$RUNNER_TEMP/usage-tests"

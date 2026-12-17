@@ -37,6 +37,10 @@ final class DaikinClient {
         if(cooldown()>0)throw new LocalAircon.RateLimited(cooldown());
     }
     private Map<String,String> request(String path,Map<String,String> params,long deadline)throws Exception{
+        return request(path,params,deadline,null);
+    }
+    private Map<String,String> request(String path,Map<String,String> params,long deadline,
+                                       ConnectionFeedback.Command feedback)throws Exception{
         check(deadline);
         StringBuilder url=new StringBuilder("http://").append(address).append('/').append(path);
         if(params!=null)for(Map.Entry<String,String> e:params.entrySet()){
@@ -50,6 +54,7 @@ final class DaikinClient {
             c.setConnectTimeout(Math.min(2000,remaining));c.setReadTimeout(remaining);
             c.setInstanceFollowRedirects(false);c.setUseCaches(false);
             c.setRequestMethod("GET"); c.setRequestProperty("Connection","close");
+            if(feedback!=null)feedback.writeAttempted();
             int status=c.getResponseCode();
             if(status==429){blockedUntil=SystemClock.elapsedRealtime()+30000;throw new LocalAircon.RateLimited(30000);}
             if(status!=200){log.record("Daikin · HTTP probe status · "+status);throw new IOException("Daikin HTTP "+status);}
@@ -111,11 +116,15 @@ final class DaikinClient {
         return DaikinProtocol.status(c,s);
     }
     synchronized AirconFrame apply(Map<AirconFrame.Field,Integer> changes,Runnable verifying)throws Exception{
+        return apply(changes,verifying,new ConnectionFeedback.Command());
+    }
+    synchronized AirconFrame apply(Map<AirconFrame.Field,Integer> changes,Runnable verifying,
+                                   ConnectionFeedback.Command feedback)throws Exception{
         long deadline=SystemClock.elapsedRealtime()+12000;
         identify(request(DaikinProtocol.BASIC,null,deadline));
         Map<String,String> current=request(DaikinProtocol.CONTROL,null,deadline);
         Map<String,String> params=DaikinProtocol.command(current,changes);
-        request("aircon/set_control_info",params,deadline); // exactly one write; never replay an uncertain write
+        request("aircon/set_control_info",params,deadline,feedback); // exactly one write; never replay an uncertain write
         verifying.run();
         AirconFrame after=read();
         for(Map.Entry<AirconFrame.Field,Integer> e:changes.entrySet()){

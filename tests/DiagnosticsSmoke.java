@@ -30,10 +30,15 @@ public final class DiagnosticsSmoke {
                 || !hidden.contains("wifiRssiDbm") || !hidden.contains("Device_01")) {
             throw new AssertionError("export privacy");
         }
-        JSONObject signal = new JSONObject().put("wifiRssiDbm",-78).put("wifiSsid","private-network");
+        JSONObject signal = new JSONObject().put("wifiRssiDbm",-78).put("wifiSsid","private-network")
+            .put("wifiBssid","AA:BB:CC:DD:EE:FF").put("wifiFrequencyMHz",2412).put("wifiLinkSpeedMbps",144)
+            .put("wifiTxLinkSpeedMbps",72).put("wifiRxLinkSpeedMbps",144);
         String signalExport=Diagnostics.forExportReport("IZI_EVENT "+signal,false);
         JSONObject signalParsed=new JSONObject(signalExport.substring("IZI_EVENT ".length()));
-        if(signalParsed.optInt("wifiRssiDbm")!=-78||signalParsed.has("wifiSsid"))throw new AssertionError("RSSI is not SSID");
+        if(signalParsed.optInt("wifiRssiDbm")!=-78||signalParsed.has("wifiSsid")||signalParsed.has("wifiBssid")
+            ||signalParsed.optInt("wifiFrequencyMHz")!=2412||signalParsed.optInt("wifiLinkSpeedMbps")!=144
+            ||signalParsed.optInt("wifiTxLinkSpeedMbps")!=72||signalParsed.optInt("wifiRxLinkSpeedMbps")!=144)
+            throw new AssertionError("Wi-Fi signal/link metrics are not network identifiers");
         String old = "IZI_EVENT " + event.toString();
         String[] migrated = {null};
         Diagnostics legacy = new Diagnostics("test", old, value -> migrated[0] = value);

@@ -296,7 +296,14 @@ final class LocalAircon {
 
     AirconFrame apply(java.util.Map<AirconFrame.Field, Integer> settings, Runnable verifying,
                       java.util.function.BooleanSupplier intentCurrent) throws Exception {
-        if(daikin!=null)return daikin.apply(settings,verifying);
+        return apply(settings, verifying, intentCurrent, new ConnectionFeedback.Command());
+    }
+
+    private ConnectionFeedback.Command commandFeedback;
+
+    AirconFrame apply(java.util.Map<AirconFrame.Field, Integer> settings, Runnable verifying,
+                      java.util.function.BooleanSupplier intentCurrent, ConnectionFeedback.Command feedback) throws Exception {
+        if(daikin!=null)return daikin.apply(settings,verifying,feedback);
         Integer setpoint=settings.get(AirconFrame.Field.TEMPERATURE);
         if (settings.containsKey(AirconFrame.Field.TEMPERATURE) && (setpoint==null || !TemperatureLimits.valid(setpoint)))
             throw new LinkFailure("unit.invalid_state");
@@ -305,6 +312,7 @@ final class LocalAircon {
         try {
             AirconFrame result = run(() -> {
                 commandId = java.util.UUID.randomUUID().toString();
+                commandFeedback = feedback;
                 try {
                     AirconFrame frame = sendCommand(settings, () -> {
                         commandEvent("VERIFYING", "INFO");
@@ -318,6 +326,7 @@ final class LocalAircon {
                     throw failure;
                 } finally {
                     commandPreflight = null;
+                    commandFeedback = null;
                     commandId = null;
                 }
             });
@@ -713,6 +722,8 @@ final class LocalAircon {
             checkRequestAllowed();
             try (OutputStream out = connection.getOutputStream()) {
                 checkRequestAllowed();
+                // Mark before bytes are written: a failed/partial write is uncertain.
+                if (write && commandFeedback != null) commandFeedback.writeAttempted();
                 out.write(data);
             }
             sent = true;
