@@ -44,3 +44,14 @@ for p in Path('assets/languages').glob('*.json'):
     assert not any(k.startswith('update.') for k in json.loads(p.read_text())['strings']), p
 assert 'REQUEST_INSTALL_PACKAGES' not in Path('AndroidManifest.xml').read_text()
 print('IZ-077 source absence checks passed')
+
+# IZ-022: only HIGH POWER is retired, not the separate IZ-023 ECONOMY panel.
+main=Path('src/nl/iziairco/MainActivity.java').read_text()
+assert 'HIGH POWER' not in main and '"high_power"' not in main
+assert 'features.add(featureCard("leaf","ECONOMY",t("rc.unsupported"),null,false,null));' in main
+assert 'panels.put("entrust",features.get(0));' in main
+assert 'panels.put("economy",features.get(1));' in main
+assert 'panels.put("silent",features.get(2));' in main
+assert 'controls,()->showOutdoorQuiet(unit)' in main
+assert 'controls,()->showEntrust(unit)' in main
+print('IZ-022 UI absence PASS: HIGH POWER removed; ECONOMY, SILENT and 3D Auto preserved')

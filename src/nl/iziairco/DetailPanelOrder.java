@@ -10,7 +10,7 @@ import java.util.Map;
 /** Stable panel identifiers and saved zero-based ranks; independent of Android views. */
 final class DetailPanelOrder {
     static final List<String> DEFAULT = Collections.unmodifiableList(Arrays.asList(
-        "readings", "modes", "temperature", "fan", "flow", "entrust", "high_power",
+        "readings", "modes", "temperature", "fan", "flow", "entrust",
         "economy", "silent", "sensor", "log"));
     private final List<String> visible = new ArrayList<>();
     private final Map<String,Integer> hidden = new LinkedHashMap<>();
@@ -19,13 +19,18 @@ final class DetailPanelOrder {
         if (saved != null) {
             String[] parts = saved.split(";", -1);
             if (parts.length == 2) {
+                // Older saved layouts had one more panel. Retain the former last
+                // hidden rank while excluding the retired ID from both lists.
+                boolean legacyHighPower = Arrays.asList(parts[0].split(",")).contains("high_power")
+                    || Arrays.stream(parts[1].split(",")).anyMatch(item -> item.startsWith("high_power:"));
                 for (String id : parts[0].split(",")) if (DEFAULT.contains(id) && !visible.contains(id)) visible.add(id);
                 for (String item : parts[1].split(",")) {
                     String[] pair = item.split(":", -1);
                     if (pair.length != 2 || !DEFAULT.contains(pair[0]) || visible.contains(pair[0])) continue;
                     try {
                         int rank = Integer.parseInt(pair[1]);
-                        if (rank >= 0 && rank < DEFAULT.size()) hidden.put(pair[0],rank);
+                        if (rank >= 0 && (rank < DEFAULT.size() || (legacyHighPower && rank == DEFAULT.size())))
+                            hidden.put(pair[0],Math.min(rank,DEFAULT.size()-1));
                     } catch (NumberFormatException ignored) {}
                 }
             }
