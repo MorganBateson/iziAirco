@@ -120,9 +120,19 @@ final class DaikinClient {
     }
     synchronized AirconFrame apply(Map<AirconFrame.Field,Integer> changes,Runnable verifying,
                                    ConnectionFeedback.Command feedback)throws Exception{
+        return apply(changes,verifying,feedback,null);
+    }
+    synchronized AirconFrame apply(Map<AirconFrame.Field,Integer> changes,Runnable verifying,
+                                   ConnectionFeedback.Command feedback,ExternalPriority.Context external)throws Exception{
         long deadline=SystemClock.elapsedRealtime()+12000;
         identify(request(DaikinProtocol.BASIC,null,deadline));
         Map<String,String> current=request(DaikinProtocol.CONTROL,null,deadline);
+        if (external != null) {
+            AirconFrame verified = null;
+            try { verified = DaikinProtocol.status(current,Collections.emptyMap()); }
+            catch (IOException unavailable) { /* No external inference from undecodable status. */ }
+            if (verified != null) external.check(verified);
+        }
         Map<String,String> params=DaikinProtocol.command(current,changes);
         request("aircon/set_control_info",params,deadline,feedback); // exactly one write; never replay an uncertain write
         verifying.run();

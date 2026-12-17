@@ -320,11 +320,22 @@ final class LocalAircon {
 
     AirconFrame apply(java.util.Map<AirconFrame.Field, Integer> settings, Runnable verifying,
                       java.util.function.BooleanSupplier intentCurrent, ConnectionFeedback.Command feedback) throws Exception {
+        return apply(settings, verifying, intentCurrent, feedback, null);
+    }
+
+    AirconFrame apply(java.util.Map<AirconFrame.Field, Integer> settings, Runnable verifying,
+                      java.util.function.BooleanSupplier intentCurrent, ConnectionFeedback.Command feedback,
+                      ExternalPriority.Context external) throws Exception {
         if(daikin!=null) {
             try {
-                AirconFrame frame = daikin.apply(settings,verifying,feedback);
+                AirconFrame frame = daikin.apply(settings,verifying,feedback,external);
                 observed(frame, "VERIFY_READ");
                 return frame;
+            } catch (ExternalPriority.Preempted preempted) {
+                observed(preempted.observation, "PREFLIGHT");
+                diagnostics.rejectedGuard(requestOrigin, null, "info.external_notice",
+                    "EXTERNAL_CHANGE", preempted.observation);
+                throw preempted;
             } catch (Unconfirmed failure) {
                 observed(failure.lastStatus, "VERIFY_READ");
                 throw failure;
@@ -345,11 +356,12 @@ final class LocalAircon {
                     AirconFrame frame = sendCommand(settings, () -> {
                         commandEvent("VERIFYING", "INFO");
                         verifying.run();
-                    }, intentCurrent);
+                    }, intentCurrent, external);
                     commandEvent("CONFIRMED", "INFO");
                     return frame;
                 } catch (Exception failure) {
-                    commandEvent(failure instanceof Unconfirmed ? "UNCERTAIN"
+                    commandEvent(failure instanceof ExternalPriority.Preempted ? "EXTERNAL_PREEMPTED"
+                        : failure instanceof Unconfirmed ? "UNCERTAIN"
                         : failure instanceof DeviceError ? "REFUSED" : lostEndpoint(failure) ? "CONNECTION_LOST" : "FAILED", "WARN", failure);
                     throw failure;
                 } finally {
@@ -390,7 +402,7 @@ final class LocalAircon {
     }
 
     private AirconFrame sendCommand(java.util.Map<AirconFrame.Field, Integer> settings, Runnable verifying,
-                                    java.util.function.BooleanSupplier intentCurrent) throws Exception {
+                                    java.util.function.BooleanSupplier intentCurrent, ExternalPriority.Context external) throws Exception {
         AirconFrame current = null;
         if (deviceId == null) current = readStatus("PREFLIGHT");
         else if (!("https".equals(scheme) && connection().pin != null
@@ -406,6 +418,16 @@ final class LocalAircon {
             current = commandPreflight.read(() -> readStatus("PREFLIGHT"), error -> error instanceof EndpointTimeout,
                 () -> diagnostics.record("WF-RAC · Command preflight connection timeout · retrying status once"));
             if (commandPreflight.recovered()) diagnostics.record("WF-RAC · Command preflight recovered");
+        }
+        // Use the already-existing verified preflight observation, before any registration,
+        // lock-taking service operation or ordinary write. No extra read or replay.
+        if (external != null) {
+            try { external.check(current); }
+            catch (ExternalPriority.Preempted preempted) {
+                diagnostics.rejectedGuard(requestOrigin, commandId, "info.external_notice",
+                    "EXTERNAL_CHANGE", current);
+                throw preempted;
+            }
         }
         if (!current.verifiedStatus || (!settings.containsKey(AirconFrame.Field.POWER) && !current.on))
             throw rejectedPreflight("unit.invalid_state", current.verifiedStatus ? "POWER_OFF" : "INVALID_STATUS", current);

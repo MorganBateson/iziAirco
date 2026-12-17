@@ -173,6 +173,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/preflight-tests"
           javac -d "$RUNNER_TEMP/preflight-tests" src/nl/iziairco/{AirconFrame,CommandBuffer,CommandPreflight}.java tests/CommandPreflightSmoke.java
           java -cp "$RUNNER_TEMP/preflight-tests" nl.iziairco.CommandPreflightSmoke
+          javac -d "$RUNNER_TEMP/preflight-tests" src/nl/iziairco/{AirconFrame,CommandBuffer,ConnectionFeedback,ExternalPriority}.java tests/ExternalPrioritySmoke.java
+          java -cp "$RUNNER_TEMP/preflight-tests" nl.iziairco.ExternalPrioritySmoke
       - name: RC5 update integrity and TLS pin policy tests
         run: |
           set -euo pipefail

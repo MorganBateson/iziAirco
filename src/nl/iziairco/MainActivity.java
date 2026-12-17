@@ -172,6 +172,9 @@ public final class MainActivity extends Activity {
                 if(limited) unit.usage.breakObservation();
                 if((limited || unit.cooldownShown) && (wideLayout || OVERVIEW.equals(page) || unit.id.equals(page))) updateUnit(unit);
                 unit.cooldownShown=limited;
+                boolean externallyLocked=externalRemaining(unit)>0;
+                if (externallyLocked != unit.externalLockShown) updateUnit(unit);
+                unit.externalLockShown=externallyLocked;
             }
             if(foreground) ui.postDelayed(this,5000L);
         }
@@ -207,7 +210,7 @@ public final class MainActivity extends Activity {
         String airflowProfile;
         long lastStatusAt, nextPollAt, lastUserInputAt, externalUntil, retryAfter, lastOwnCommand, externalNoticeUntil;
         Integer lastFault;
-        boolean transientLoss, cooldownShown;
+        boolean transientLoss, cooldownShown, externalLockShown;
         long rateLimitRetryAt;
         final UsageToday usage = new UsageToday();
     }
@@ -463,9 +466,10 @@ public final class MainActivity extends Activity {
     private void configure(Unit unit, String address, AirconStore.Connection connection) {
         unit.address = address;
         unit.retryAfter = unit.externalUntil = unit.rateLimitRetryAt = 0;
-        unit.transientLoss = unit.cooldownShown = false;
+        unit.transientLoss = unit.cooldownShown = unit.externalLockShown = false;
         unit.usage.breakObservation();
         unit.frame = null;
+        unit.ownChanges.clear();
         unit.lastStatusAt = 0;
         unit.nextPollAt=0;
         unit.busy = false;
@@ -556,6 +560,7 @@ public final class MainActivity extends Activity {
             unit.busy = unit.writing = unit.recovering = unit.verifyingCommand = unit.transientLoss = false;
             unit.routeConfirmed = false;
             unit.lastStatusAt = unit.nextPollAt = unit.retryAfter = unit.nextRecovery = unit.externalNoticeUntil = unit.externalUntil = 0;
+            unit.ownChanges.clear();
             unit.reachabilityFailures = unit.recoveryAttempts = 0;
             unit.error = unit.commandError = unit.entrustMessage = null;
             unit.usage.breakObservation();
@@ -812,12 +817,11 @@ public final class MainActivity extends Activity {
         unit.writing = batch != null;
         ConnectionFeedback.Command feedback = batch == null ? null : new ConnectionFeedback.Command();
         unit.commandFeedback = feedback;
-        if (batch != null) {
-            long now = android.os.SystemClock.elapsedRealtime();
-            if (now - unit.lastOwnCommand > 120000) unit.ownChanges.clear();
-            unit.lastOwnCommand = now;
-            unit.ownChanges.putAll(batch.settings);
-        }
+        long dispatchTime = android.os.SystemClock.elapsedRealtime();
+        if (dispatchTime - unit.lastOwnCommand > 120000) unit.ownChanges.clear();
+        // Only previously attempted, still unconfirmed targets can explain a fresh
+        // preflight change. The new, unsent batch is never an explanation.
+        ExternalPriority.Context external = new ExternalPriority.Context(unit.frame, unit.ownChanges);
         if (unit.writing) {
             if(unit.lastUserInputAt>0) unit.diagnostics.record("WF-RAC · Latest input to dispatch · "
                 +Math.max(0,android.os.SystemClock.elapsedRealtime()-unit.lastUserInputAt)+" ms");
@@ -832,14 +836,19 @@ public final class MainActivity extends Activity {
                         unit.verifyingCommand = true;
                         updateUnit(unit);
                     }
-                }), batch::retryCurrent, feedback);
+                }), batch::retryCurrent, feedback, external);
             } catch (Exception problem) {
-                if (problem instanceof LocalAircon.Unconfirmed) next = ((LocalAircon.Unconfirmed) problem).lastStatus;
+                if (problem instanceof ExternalPriority.Preempted) next = ((ExternalPriority.Preempted) problem).observation;
+                else if (problem instanceof LocalAircon.Unconfirmed) next = ((LocalAircon.Unconfirmed) problem).lastStatus;
                 failure = problem;
             }
             AirconFrame result = next;
             AirconStore.Connection connection = client.connection();
-            Exception problem = failure;
+            Exception reported = failure;
+            boolean preempted = reported instanceof ExternalPriority.Preempted;
+            // A preempted command sent nothing; its verified external observation is
+            // current, unlike a generic rejected guard or uncertain command (IZ-050).
+            Exception problem = preempted ? null : reported;
             ui.post(() -> {
                 if (destroyed || units.get(unit.id) != unit || unit.client != client) return;
                 if (!LocalAircon.DEMO.equals(unit.address) && !routeCurrent(before, generation, unit.address)) {
@@ -867,10 +876,33 @@ public final class MainActivity extends Activity {
                 boolean readTimeout = problem instanceof java.net.SocketTimeoutException;
                 boolean differentDevice = problem instanceof LocalAircon.LinkFailure
                     && "unit.changed_device".equals(((LocalAircon.LinkFailure) problem).key);
-                if (batch != null) {
-                    unit.commands.complete(batch);
-                    showCommandOutcome(unit, batch, problem, result, feedback);
+                java.util.EnumMap<AirconFrame.Field,Integer> attempted = new java.util.EnumMap<>(AirconFrame.Field.class);
+                attempted.putAll(external.priorWrites);
+                if (batch != null && feedback.attempted()) attempted.putAll(batch.settings);
+                java.util.EnumSet<AirconFrame.Field> externalFields = preempted
+                    ? ((ExternalPriority.Preempted) reported).fields
+                    : ExternalPriority.unexplained(external.baseline, result, attempted);
+                boolean externalChange = !LocalAircon.DEMO.equals(unit.address) && !externalFields.isEmpty();
+                if (batch != null) unit.commands.complete(batch);
+                if (externalChange) {
+                    // This unit is serialised by busy; no queued work can run until
+                    // this result is handled. Clear the stale intents before redraw/sendPending.
+                    clearPending(unit);
+                    unit.ownChanges.clear();
+                    unit.entrustMessage = null;
+                    unit.externalNoticeUntil = android.os.SystemClock.elapsedRealtime() + 8000;
+                    unit.diagnostics.record("WF-RAC · Settings changed externally (inferred) · " + externalFields
+                        + " · stale pending intents discarded");
+                    ui.postDelayed(() -> { if (!destroyed && units.get(unit.id) == unit) updateUnit(unit); }, 8100);
+                } else {
+                    if (batch != null && feedback.attempted() && problem != null) {
+                        unit.lastOwnCommand = android.os.SystemClock.elapsedRealtime();
+                        unit.ownChanges.putAll(batch.settings);
+                    }
+                    unit.ownChanges.entrySet().removeIf(entry ->
+                        ExternalPriority.matches(result, entry.getKey(), entry.getValue()));
                 }
+                if (batch != null) showCommandOutcome(unit, batch, reported, result, feedback);
                 if (problem != null) {
                     unit.usage.breakObservation();
                     unit.routeConfirmed = false;
@@ -884,7 +916,6 @@ public final class MainActivity extends Activity {
                     unit.transientLoss = false;
                 } else unit.error = null;
                 if (result != null && problem == null) {
-                    boolean alreadyConfirmed = unit.routeConfirmed;
                     unit.routeConfirmed = true;
                     unit.reachabilityFailures = unit.recoveryAttempts = 0;
                     unit.retryAfter = 0;
@@ -899,18 +930,6 @@ public final class MainActivity extends Activity {
                             for (Unit linked : units.values()) readSensor(linked);
                         }
                     }
-                    long now = android.os.SystemClock.elapsedRealtime();
-                    if (batch != null) unit.lastOwnCommand = now;
-                    boolean attributed = correlateOwnChange(unit, previous, result, now);
-                    if (batch == null && alreadyConfirmed && previous != null && previous.verifiedStatus && result.verifiedStatus
-                        && !attributed && !unit.commands.isPending() && previousError == null && now - unit.lastOwnCommand > 30000
-                        && !LocalAircon.DEMO.equals(unit.address)
-                        && (previous.on != result.on || previous.mode != result.mode || previous.setpoint != result.setpoint
-                          || previous.fan != result.fan || previous.vertical != result.vertical || previous.horizontal != result.horizontal)) {
-                        unit.externalNoticeUntil = now + 8000;
-                        unit.diagnostics.record("WF-RAC · Settings changed externally (inferred)");
-                        ui.postDelayed(() -> { if (!destroyed && units.get(unit.id) == unit) updateUnit(unit); }, 8100);
-                    }
                     unit.frame = result;
                     if (!result.on) unit.commands.discardSettings();
                     rememberAirflow(unit, result);
@@ -922,7 +941,7 @@ public final class MainActivity extends Activity {
                     }
                     unit.lastStatusAt = android.os.SystemClock.elapsedRealtime();
                     unit.nextPollAt=PollPolicy.deadline(unit.lastStatusAt,pollInterval(unit));
-                    if (batch != null && problem == null && batch.settings.containsKey(AirconFrame.Field.HORIZONTAL)) {
+                    if (batch != null && !preempted && problem == null && batch.settings.containsKey(AirconFrame.Field.HORIZONTAL)) {
                         unit.horizontal = batch.settings.get(AirconFrame.Field.HORIZONTAL);
                     }
                 }
@@ -958,7 +977,7 @@ public final class MainActivity extends Activity {
                     String origin = batch == null ? "STATUS_REFRESH" : "USER_COMMAND";
                     if (result != null)
                         unit.diagnostics.state(Diagnostics.StateStage.APPLIED, result, origin,
-                            problem == null ? "RESULT_APPLIED" : "LAST_KNOWN_APPLIED",
+                            preempted ? "EXTERNAL_PREEMPTION_APPLIED" : problem == null ? "RESULT_APPLIED" : "LAST_KNOWN_APPLIED",
                             null, online(unit), unit.commands.isPending());
                     else if (batch != null && problem != null) {
                         org.json.JSONObject event = Diagnostics.event("UI_STATE_RETAINED", "WARN");
@@ -974,19 +993,10 @@ public final class MainActivity extends Activity {
                 if (externalRemaining(unit) > 0) { clearPending(unit); updateUnit(unit); }
                 if (batch == null && !lost && !readTimeout) unit.reachabilityFailures = 0;
                 sendPending(unit);
-                if (batch != null || previousConfirmed!=unit.routeConfirmed || !java.util.Objects.equals(previousError, unit.error)
+                if (externalChange || batch != null || previousConfirmed!=unit.routeConfirmed || !java.util.Objects.equals(previousError, unit.error)
                         || (result != null && (!result.sameDisplay(previous) || quietWasStale != unit.quietStatusStale))) updateUnit(unit);
             });
         });
-    }
-
-    private boolean correlateOwnChange(Unit unit, AirconFrame previous, AirconFrame latest, long now) {
-        if (now - unit.lastOwnCommand > 120000) unit.ownChanges.clear();
-        if (previous == null || !latest.verifiedStatus) return false;
-        boolean matched = unit.ownChanges.entrySet().removeIf(entry ->
-            unit.client.matches(latest, entry.getKey(), entry.getValue()));
-        if (matched) unit.diagnostics.record("WF-RAC · Status matched a recent local request");
-        return matched;
     }
 
     private void showCommandOutcome(Unit unit, CommandBuffer.Batch batch, Exception problem, AirconFrame result,
@@ -1903,7 +1913,12 @@ public final class MainActivity extends Activity {
             position.gravity=Gravity.END;
             words.addView(badge,position);
         }
-        if(unit.writing || unit.commands.isPending()) add(words,label(pendingLabel(unit),12,false,BLUE_LINK),-1,-2);
+        if (externalRemaining(unit)>0 || android.os.SystemClock.elapsedRealtime()<unit.externalNoticeUntil) {
+            TextView status=label(t("info.external_notice"),12,false,BLUE_LINK);
+            status.setMaxLines(1);
+            status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            add(words,status,-1,-2);
+        } else if(unit.writing || unit.commands.isPending()) add(words,label(pendingLabel(unit),12,false,BLUE_LINK),-1,-2);
         LinearLayout link=row();
         weight(link,words);
         add(link,new Rc2Artwork(this,"chevron",NAVY),19,21);
@@ -2885,10 +2900,10 @@ public final class MainActivity extends Activity {
                 String connection = !online(unit) ? connectionLabel(unit) : "";
                 message = cooling>0 ? t("rc4.cooldown", PollPolicy.secondsRemaining(cooling))
                     : remaining > 0 ? t("info.external", (remaining + 999)/1000)
+                    : android.os.SystemClock.elapsedRealtime() < unit.externalNoticeUntil ? t("info.external_notice")
                     : unit.commandError != null ? unit.commandError.split("\\n", 2)[0]
                     : !connection.isEmpty() ? connection
-                    : pending ? pendingLabel(unit)
-                    : android.os.SystemClock.elapsedRealtime() < unit.externalNoticeUntil ? t("info.external_notice") : "";
+                    : pending ? pendingLabel(unit) : "";
                 details = message;
                 if (cooling>0 && remaining>0) details += "\n\n" + t("info.external", (remaining+999)/1000);
                 if (unit.commandError != null && !details.equals(unit.commandError))
