@@ -821,7 +821,7 @@ public final class MainActivity extends Activity {
                         unit.verifyingCommand = true;
                         updateUnit(unit);
                     }
-                }));
+                }), batch::retryCurrent);
             } catch (Exception problem) {
                 if (problem instanceof LocalAircon.Unconfirmed) next = ((LocalAircon.Unconfirmed) problem).lastStatus;
                 failure = problem;

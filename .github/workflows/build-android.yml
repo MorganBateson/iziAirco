@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/0.5.2-RC11
+      - feature/0.5.2-RC12
 permissions:
   contents: read
 jobs:
@@ -104,6 +105,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/rc4-tests"
           javac -d "$RUNNER_TEMP/rc4-tests" src/nl/iziairco/{AirconFrame,CommandBuffer,PollPolicy,VpnRoutePolicy,LifecyclePolicy}.java tests/Rc4Smoke.java
           java -cp "$RUNNER_TEMP/rc4-tests" nl.iziairco.Rc4Smoke
+      - name: Bounded HTTPS command preflight recovery regression
+        run: |
+          mkdir -p "$RUNNER_TEMP/preflight-tests"
+          javac -d "$RUNNER_TEMP/preflight-tests" src/nl/iziairco/{AirconFrame,CommandBuffer,CommandPreflight}.java tests/CommandPreflightSmoke.java
+          java -cp "$RUNNER_TEMP/preflight-tests" nl.iziairco.CommandPreflightSmoke
       - name: RC5 update integrity and TLS pin policy tests
         run: |
           set -euo pipefail
@@ -218,6 +224,7 @@ jobs:
           printf 'source_commit=%s\nworkflow_run=%s\nversionName=0.5.2 RC11\nversionCode=42\nrelease_date=2026-12-15\nunsigned=true\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > out/BUILD-INFO.txt
           cat out/BUILD-INFO.txt
       - name: Upload verified unsigned RC11 handoff
+        if: github.ref == 'refs/heads/feature/0.5.2-RC11'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: iziAirco-0.5.2-RC11-unsigned

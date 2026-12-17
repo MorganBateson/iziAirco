@@ -12,6 +12,10 @@ final class CommandBuffer {
     static final class Batch {
         final long generation;
         final Map<AirconFrame.Field, Integer> settings;
+        // UI thread invalidates a recovery token; workers only read this volatile flag.
+        private volatile boolean retryCurrent = true;
+        boolean retryCurrent() { return retryCurrent; }
+        private void invalidateRetry() { retryCurrent = false; }
 
         Batch(long generation, LinkedHashMap<AirconFrame.Field, Integer> settings) {
             this.generation = generation;
@@ -34,6 +38,7 @@ final class CommandBuffer {
     }
 
     boolean request(AirconFrame.Field field, int value, Integer confirmed, long now) {
+        if (inFlight != null) inFlight.invalidateRetry();
         deadline = now + ((field == AirconFrame.Field.POWER || field == AirconFrame.Field.FAN) && pending.isEmpty() ? 500 : DEBOUNCE_MS);
         pending.remove(field);
         if (field == AirconFrame.Field.VERTICAL || field == AirconFrame.Field.HORIZONTAL) {
@@ -81,6 +86,7 @@ final class CommandBuffer {
 
     boolean complete(Batch batch) {
         if (batch == null || inFlight != batch) return false;
+        batch.invalidateRetry();
         inFlight = null;
         return true;
     }
@@ -101,6 +107,7 @@ final class CommandBuffer {
     }
 
     void clear() {
+        if (inFlight != null) inFlight.invalidateRetry();
         pending.clear();
         inFlight = null;
         deadline = 0;

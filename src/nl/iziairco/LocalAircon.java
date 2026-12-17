@@ -71,6 +71,8 @@ final class LocalAircon {
     private int requestedHorizontal = -1;
     private long requestTimestamp;
     private String commandId;
+    // Guard is active only after recovering a command's read-only status preflight.
+    private CommandPreflight commandPreflight;
     private long identityCheckedAt;
     private javax.net.ssl.SSLSocketFactory pinnedTlsFactory;
     private long lastStatusMillis;
@@ -217,6 +219,7 @@ final class LocalAircon {
         if (!routeAllowed.getAsBoolean()) throw new java.net.NoRouteToHostException();
         long remaining = blockedUntil() - SystemClock.elapsedRealtime();
         if (remaining > 0) throw new RateLimited(remaining);
+        if (commandPreflight != null) commandPreflight.checkCurrent();
     }
 
     private AirconFrame readStatus() throws Exception {
@@ -288,6 +291,11 @@ final class LocalAircon {
     }
 
     AirconFrame apply(java.util.Map<AirconFrame.Field, Integer> settings, Runnable verifying) throws Exception {
+        return apply(settings, verifying, () -> false);
+    }
+
+    AirconFrame apply(java.util.Map<AirconFrame.Field, Integer> settings, Runnable verifying,
+                      java.util.function.BooleanSupplier intentCurrent) throws Exception {
         if(daikin!=null)return daikin.apply(settings,verifying);
         Integer setpoint=settings.get(AirconFrame.Field.TEMPERATURE);
         if (settings.containsKey(AirconFrame.Field.TEMPERATURE) && (setpoint==null || !TemperatureLimits.valid(setpoint)))
@@ -301,7 +309,7 @@ final class LocalAircon {
                     AirconFrame frame = sendCommand(settings, () -> {
                         commandEvent("VERIFYING", "INFO");
                         verifying.run();
-                    });
+                    }, intentCurrent);
                     commandEvent("CONFIRMED", "INFO");
                     return frame;
                 } catch (Exception failure) {
@@ -309,6 +317,7 @@ final class LocalAircon {
                         : failure instanceof DeviceError ? "REFUSED" : lostEndpoint(failure) ? "CONNECTION_LOST" : "FAILED", "WARN");
                     throw failure;
                 } finally {
+                    commandPreflight = null;
                     commandId = null;
                 }
             });
@@ -330,12 +339,24 @@ final class LocalAircon {
         diagnostics.structured(event, false);
     }
 
-    private AirconFrame sendCommand(java.util.Map<AirconFrame.Field, Integer> settings, Runnable verifying) throws Exception {
+    private AirconFrame sendCommand(java.util.Map<AirconFrame.Field, Integer> settings, Runnable verifying,
+                                    java.util.function.BooleanSupplier intentCurrent) throws Exception {
         AirconFrame current = null;
         if (deviceId == null) current = readStatus();
         else if (!("https".equals(scheme) && connection().pin != null
                 && SystemClock.elapsedRealtime() - identityCheckedAt < 120000)) checkIdentity();
-        if (current == null) current = readStatus();
+        if (current == null) {
+            // Retry only before any ordinary command write, with a previously saved TLS pin
+            // and a still-fresh verified identity. The SILENT service exchange stays unchanged.
+            commandPreflight = new CommandPreflight(() -> intentCurrent.getAsBoolean()
+                && !cancelled && !Thread.currentThread().isInterrupted() && routeAllowed.getAsBoolean()
+                && "https".equals(scheme) && expected.pin != null && expected.identified()
+                && deviceId != null && SystemClock.elapsedRealtime() - identityCheckedAt < 120000
+                && !settings.containsKey(AirconFrame.Field.SILENT));
+            current = commandPreflight.read(this::readStatus, error -> error instanceof EndpointTimeout,
+                () -> diagnostics.record("WF-RAC · Command preflight connection timeout · retrying status once"));
+            if (commandPreflight.recovered()) diagnostics.record("WF-RAC · Command preflight recovered");
+        }
         if (!current.verifiedStatus || (!settings.containsKey(AirconFrame.Field.POWER) && !current.on))
             throw new LinkFailure("unit.invalid_state");
         if (settings.containsKey(AirconFrame.Field.FAN) && current.mode == AirconFrame.DRY)
@@ -690,6 +711,9 @@ final class LocalAircon {
                 out.write(data);
             }
             sent = true;
+            // Once a write has been sent, finish its existing response/readback path even
+            // if a newer user input arrives; never replay an uncertain write.
+            if (write && commandPreflight != null) commandPreflight.writeSent();
             if (write) diagnostics.record("WF-RAC · Command sent · " + context);
             status = connection.getResponseCode();
             headersMillis = SystemClock.elapsedRealtime() - started;
