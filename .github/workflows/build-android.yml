@@ -99,6 +99,8 @@ jobs:
           assert 'getBSSID(' not in pathlib.Path('src/nl/iziairco/NetworkDiagnostics.java').read_text()
           print('PASS: four locales, privacy default, fixed status slot and no SSID/BSSID collection')
           PY
+      - name: Indoor-unit artwork paint regression
+        run: python3 tests/ArtworkPaintSmoke.py
       - name: Startup glass visual geometry regression
         run: |
           mkdir -p "$RUNNER_TEMP/splash-glass-tests"

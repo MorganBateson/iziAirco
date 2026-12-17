@@ -140,6 +140,8 @@ final class Rc2Artwork extends View {
             p.setColor(0x10245788);
             c.drawRoundRect(6-i*.65f,11+i*.5f,138+i*.65f,46+i*.8f,9,9,p);
         }
+        // Shadow paint retains alpha 0x10; the casing shader needs full opacity.
+        p.setAlpha(255);
         p.setShader(new LinearGradient(0,4,0,43,new int[]{0xFFFFFFFF,0xFFE6F0FC,0xFFBCD2E9},null,Shader.TileMode.CLAMP));
         c.drawRoundRect(6,5,138,45,8,8,p);p.setShader(null);
         p.setColor(0xFFB0C7E0);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);
