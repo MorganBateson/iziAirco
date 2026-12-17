@@ -74,17 +74,15 @@ public final class MainActivity extends Activity {
     private final ExecutorService recoveryIo = Executors.newSingleThreadExecutor();
     private final LinkedHashMap<String, Unit> units = new LinkedHashMap<>();
     private final LinkedHashMap<String,String> discovered = new LinkedHashMap<>();
-    private final HashMap<String,NsdServiceInfo> activeServices = new HashMap<>();
-    private final ArrayDeque<NsdServiceInfo> resolveQueue = new ArrayDeque<>();
     private NsdManager nsd;
     private NsdManager.DiscoveryListener discovery;
-    private boolean resolving;
+    private MhiDiscoverySession<NsdServiceInfo> nsdSession;
+    private final MhiDiscoverySession.ResolveGate<NsdServiceInfo> resolveGate=new MhiDiscoverySession.ResolveGate<>();
     private boolean pairing;
     private BulkAdd activeBulk;
     private String deferredBulkSummary;
     private volatile long discoveryEpoch;
-    private boolean explicitSearch, discoveryStarted, discoveryFailed, daikinScan;
-    private final HashMap<String,Integer> resolveAttempts=new HashMap<>();
+    private boolean explicitSearch, daikinScan;
     private final java.util.Set<String> daikinHosts=new java.util.HashSet<>();
     private final LinkedHashMap<String,String> brandHosts=new LinkedHashMap<>();
     private long brandHostsGeneration=-1;
@@ -3744,15 +3742,16 @@ public final class MainActivity extends Activity {
         java.util.function.BooleanSupplier valid=()->!finished[0]&&brandDialog==scan&&scan.isShowing()
             &&epoch==discoveryEpoch&&generation==routeGeneration&&communicationAllowed()
             &&route!=null&&route.wifi(this)&&sameLan(route);
-        Runnable noBrand=()->{
+        java.util.function.Consumer<Boolean> endBrand=incomplete->{
             if(finished[0]||!scan.isShowing())return;
             finished[0]=true;
-            if(probe[0]!=null)probe[0].cancel();
+            if(probe[0]!=null){probe[0].cancel();probe[0]=null;}
             if(discoveryEpoch==epoch)stopDiscovery();
             radar.setVisibility(View.INVISIBLE);
-            message.setText(t("unit.brand_none"));
+            message.setText(t(incomplete?"unit.brand_incomplete":"unit.brand_none"));
             scan.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
         };
+        Runnable noBrand=()->endBrand.accept(true);
         java.util.function.Consumer<String> found=brand->{
             if(!valid.getAsBoolean()||!"NONE".equals(activeBrand())){noBrand.run();return;}
             LinkedHashMap<String,String> eligible=new LinkedHashMap<>();
@@ -3771,7 +3770,10 @@ public final class MainActivity extends Activity {
             daikinScan=true;discoveryDiagnostics.record("Daikin · UDP discovery started");
             io.execute(()->{
                 java.util.Map<String,String> results=java.util.Collections.emptyMap();Exception failure=null;
-                try{results=DaikinDiscovery.search(route,()->foreground&&!destroyed&&epoch==discoveryEpoch&&generation==routeGeneration,discoveryDiagnostics::record);}
+                try{results=DaikinDiscovery.search(route,()->foreground&&!destroyed&&epoch==discoveryEpoch&&generation==routeGeneration,
+                    discoveryDiagnostics::record,hosts->ui.post(()->{
+                        if(valid.getAsBoolean())message.setText(t("unit.brand_search_daikin")+"\n"+t("unit.scan_candidates",new java.util.LinkedHashSet<>(hosts).size()));
+                    }));}
                 catch(Exception e){failure=e;}
                 java.util.Map<String,String> detected=results;Exception failed=failure;
                 ui.post(()->{
@@ -3783,7 +3785,7 @@ public final class MainActivity extends Activity {
                         discovered.put("Daikin "+n++,host);daikinHosts.add(host);
                     }
                     discoveryDiagnostics.record("Daikin · Discovery complete · "+discovered.size());
-                    if(discovered.isEmpty()){noBrand.run();return;}
+                    if(discovered.isEmpty()){endBrand.accept(false);return;}
                     java.util.Iterator<String> candidates=new java.util.LinkedHashSet<>(discovered.values()).iterator();
                     long verificationDeadline=android.os.SystemClock.elapsedRealtime()+6500L;
                     Runnable verify=new Runnable(){
@@ -3817,51 +3819,75 @@ public final class MainActivity extends Activity {
                 });
             });
         };
-        message.setText(t("unit.brand_search_mhi"));
+        message.setText(t("unit.brand_search_mhi")+"\n"+t("unit.scan_candidates",0));
         startDiscovery();
         NsdManager.DiscoveryListener origin=discovery;
-        long deadline=android.os.SystemClock.elapsedRealtime()+3000L;
-        long hardDeadline=deadline+5000L;
+        MhiDiscoverySession<NsdServiceInfo> session=nsdSession;
+        long deadline=android.os.SystemClock.elapsedRealtime()+MhiDiscoverySession.WINDOW_MS;
+        long hardDeadline=deadline+MhiDiscoverySession.VERIFY_MS;
         java.util.Set<String> attempted=new java.util.HashSet<>();
+        boolean[] mhiVerified={false}, windowClosed={false};
+        MhiDiscoverySession.Outcome[] outcome={MhiDiscoverySession.Outcome.INCOMPLETE};
         Runnable mhi=new Runnable(){
             @Override public void run(){
                 if(!valid.getAsBoolean()){noBrand.run();return;}
-                if(probe[0]!=null)return;
+                long now=android.os.SystemClock.elapsedRealtime();
+                if(!windowClosed[0]){
+                    String live=t("unit.brand_search_mhi")+"\n"+
+                        t("unit.scan_candidates",new java.util.LinkedHashSet<>(discovered.values()).size());
+                    if(!live.contentEquals(message.getText()))message.setText(live);
+                    if(now>=deadline||origin==null||discovery!=origin){
+                        windowClosed[0]=true;
+                        if(session!=null&&discovery==origin)outcome[0]=session.outcome();
+                        stopNsd();
+                        discoveryDiagnostics.record("WF-RAC · Brand discovery "+outcome[0]+" · "+discovered.size());
+                    }
+                }
+                if(probe[0]!=null){
+                    // Continue observing advertisements during a read-only verification.
+                    if(!windowClosed[0])ui.postDelayed(this,150L);
+                    return;
+                }
+                if(mhiVerified[0]){
+                    if(windowClosed[0])found.accept("MHI");
+                    else ui.postDelayed(this,150L);
+                    return;
+                }
+                if(now>=hardDeadline){noBrand.run();return;}
                 String candidate=null;
                 for(String host:discovered.values())if(!attempted.contains(host)&&routeCurrent(route,generation,host)){candidate=host;break;}
                 if(candidate!=null){
                     String host=candidate;attempted.add(host);
+                    long probeDeadline=Math.min(hardDeadline,now+MhiDiscoverySession.VERIFY_MS);
                     ConnectionCheck check=new ConnectionCheck(host,operator,new AirconStore.Connection(null,null,null),
-                        discoveryDiagnostics,boundRoute(route,generation),false,()->foreground&&!destroyed&&epoch==discoveryEpoch&&generation==routeGeneration&&routeCurrent(route,generation,host));
+                        discoveryDiagnostics,boundRoute(route,generation),false,()->foreground&&!destroyed&&epoch==discoveryEpoch
+                            &&generation==routeGeneration&&android.os.SystemClock.elapsedRealtime()<probeDeadline&&routeCurrent(route,generation,host));
                     probe[0]=check;
                     io.execute(()->{
                         ConnectionCheck.Verified result=null;
                         try{result=check.connectPairing("MHI",false,false);}catch(Exception ignored){}
                         ConnectionCheck.Verified verified=result;
                         ui.post(()->{
-                            if(!valid.getAsBoolean()||probe[0]!=check){noBrand.run();return;}
+                            if(probe[0]!=check)return;
+                            if(!valid.getAsBoolean()){noBrand.run();return;}
                             probe[0]=null;
                             if(verified!=null&&verified.client.connection().identified()&&verified.frame.verifiedStatus
-                                &&routeCurrent(route,generation,host)){
-                                stopNsd();found.accept("MHI");return;
-                            }
-                            discoveryDiagnostics.record("WF-RAC · Brand verification inconclusive");
-                            if(android.os.SystemClock.elapsedRealtime()<hardDeadline)run();else noBrand.run();
+                                &&routeCurrent(route,generation,host)&&android.os.SystemClock.elapsedRealtime()<probeDeadline){
+                                mhiVerified[0]=true;
+                            }else discoveryDiagnostics.record("WF-RAC · Brand verification inconclusive");
+                            ui.removeCallbacks(this);
+                            run();
                         });
                     });
-                    ui.postDelayed(()->{if(probe[0]==check){check.cancel();noBrand.run();}},12000L);
+                    ui.postDelayed(()->{
+                        if(probe[0]==check){check.cancel();probe[0]=null;discoveryDiagnostics.record("WF-RAC · Brand verification deadline");noBrand.run();}
+                    },Math.max(1L,probeDeadline-now));
+                    if(!windowClosed[0])ui.postDelayed(this,150L);
                     return;
                 }
-                long now=android.os.SystemClock.elapsedRealtime();
-                if(now<deadline){ui.postDelayed(this,150L);return;}
-                boolean complete=origin!=null&&discovery==origin&&discoveryStarted&&!discoveryFailed&&!resolving&&resolveQueue.isEmpty()
-                    &&activeServices.isEmpty()&&discovered.isEmpty();
-                if(!complete&&now<hardDeadline&&origin!=null&&discovery==origin&&!discoveryFailed&&attempted.isEmpty()){
-                    ui.postDelayed(this,150L);return;
-                }
-                stopNsd();
-                discoveryDiagnostics.record("WF-RAC · Discovery "+(complete?"complete":"incomplete")+" · "+discovered.size());
-                if(complete)daikin.run();else noBrand.run();
+                if(!windowClosed[0]){ui.postDelayed(this,150L);return;}
+                if(MhiDiscoverySession.allowDaikin(valid.getAsBoolean(),windowClosed[0],mhiVerified[0],outcome[0])&&attempted.isEmpty())daikin.run();
+                else noBrand.run();
             }
         };
         ui.post(mhi);
@@ -3965,6 +3991,7 @@ public final class MainActivity extends Activity {
             if (unit != null) unit.testing = false;
             stopRecoveryDiscovery();
             if (activeCheck[0] != null) activeCheck[0].cancel();
+            if(unit==null){brandHosts.clear();brandHostsGeneration=-1;}
             if (unit == null && !savedNew[0]) discoveryDiagnostics.appendTrace(probeLog.snapshot());
             if (unit != null) updateUnit(unit);
         });
@@ -4176,55 +4203,98 @@ public final class MainActivity extends Activity {
     private void searchAircons(AlertDialog parent,EditText address,EditText name,Unit current,boolean prefer) {
         LanScope route=localRoute;
         if(route==null||!route.wifi(this)||!communicationAllowed()||explicitSearch)return;
-        stopDiscovery(); discovered.clear(); daikinHosts.clear();
+        stopDiscovery(); discovered.clear(); daikinHosts.clear();brandHosts.clear();brandHostsGeneration=-1;
         explicitSearch=true;
         long epoch=discoveryEpoch, generation=routeGeneration;
         String brand=current==null?activeBrand():store.connection(current.id).brand;
         if("NONE".equals(brand)){stopDiscovery();return;}
+        LinearLayout form=column();
+        form.setPadding(dp(20),dp(10),dp(20),dp(10));
+        form.setGravity(Gravity.CENTER_HORIZONTAL);
         ProgressBar progress=new ProgressBar(this);
-        AlertDialog scan=dialogBuilder().setTitle(t("unit.scan")).setView(progress)
-            .setNegativeButton(t("common.cancel"),(d,w)->stopDiscovery()).create();
-        scan.setOnCancelListener(d->stopDiscovery());
+        add(form,progress,48,48);
+        TextView count=label(t("unit.scan_candidates",0),15,true,NAVY);
+        count.setGravity(Gravity.CENTER);
+        count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        add(form,count,-1,-2);
+        ScrollView listScroll=new ScrollView(this);
+        TextView candidates=label("",14,false,NAVY);
+        candidates.setPadding(dp(4),dp(4),dp(4),dp(4));
+        listScroll.addView(candidates);
+        add(form,listScroll,-1,120);
+        AlertDialog scan=dialogBuilder().setTitle(t("unit.scan")).setView(form)
+            .setNegativeButton(t("common.cancel"),null).create();
+        boolean[] finishing={false};
+        java.util.List<String> udpLive=new ArrayList<>();
+        java.util.function.BooleanSupplier valid=()->!destroyed&&parent.isShowing()&&scan.isShowing()
+            &&epoch==discoveryEpoch&&generation==routeGeneration&&communicationAllowed()&&sameLan(route);
+        scan.setOnDismissListener(d->{if(!finishing[0]&&epoch==discoveryEpoch)stopDiscovery();});
         scan.show();
+        Runnable render=()->{
+            if(!valid.getAsBoolean())return;
+            java.util.LinkedHashSet<String> hosts=new java.util.LinkedHashSet<>();
+            java.util.Collection<String> visible="DAIKIN".equals(brand)?udpLive:discovered.values();
+            for(String host:visible)if(route.contains(host)&&matchingUnit(current,host,null)==null)hosts.add(host);
+            String next=t("unit.scan_candidates",hosts.size());
+            if(!next.contentEquals(count.getText()))count.setText(next);
+            String lines=String.join("\n",hosts);
+            if(!lines.contentEquals(candidates.getText()))candidates.setText(lines);
+        };
+        Runnable dismiss=()->{
+            if(epoch==discoveryEpoch)stopDiscovery();
+            if(scan.isShowing())scan.dismiss();
+        };
         Runnable finish=()->{
-            if(destroyed||!parent.isShowing()||!scan.isShowing()||epoch!=discoveryEpoch||generation!=routeGeneration){
-                if(scan.isShowing())scan.dismiss();return;
-            }
-            explicitSearch=false;scan.dismiss();
+            if(!valid.getAsBoolean()){dismiss.run();return;}
+            explicitSearch=false;finishing[0]=true;scan.dismiss();
             showDiscovered(parent,address,name,current,prefer,route);
         };
-        Runnable daikin=()->{
+        ui.post(new Runnable(){
+            @Override public void run(){
+                if(finishing[0]||!scan.isShowing())return;
+                if(!valid.getAsBoolean()){dismiss.run();return;}
+                render.run();ui.postDelayed(this,250L);
+            }
+        });
+        if("DAIKIN".equals(brand)){
             daikinScan=true;
             discoveryDiagnostics.record("Daikin · UDP discovery started");
             io.execute(()->{
                 java.util.Map<String,String> results=java.util.Collections.emptyMap();Exception failure=null;
-                try{results=DaikinDiscovery.search(route,()->!destroyed&&foreground&&epoch==discoveryEpoch&&generation==routeGeneration,discoveryDiagnostics::record);}
+                try{results=DaikinDiscovery.search(route,()->!destroyed&&foreground&&epoch==discoveryEpoch&&generation==routeGeneration,
+                    discoveryDiagnostics::record,hosts->ui.post(()->{
+                        if(valid.getAsBoolean()){udpLive.clear();udpLive.addAll(hosts);render.run();}
+                    }));}
                 catch(Exception e){failure=e;}
                 java.util.Map<String,String> found=results;Exception failed=failure;
                 ui.post(()->{
-                    if(epoch!=discoveryEpoch||generation!=routeGeneration||!scan.isShowing()){if(scan.isShowing())scan.dismiss();return;}
+                    if(!valid.getAsBoolean()){dismiss.run();return;}
                     daikinScan=false;
-                    if(failed!=null){discoveryDiagnostics.record("Daikin · Discovery failed · "+failed.getClass().getSimpleName());stopDiscovery();scan.dismiss();Toast.makeText(this,t("unit.scan_failed"),Toast.LENGTH_LONG).show();return;}
+                    if(failed!=null){discoveryDiagnostics.record("Daikin · Discovery failed · "+failed.getClass().getSimpleName());dismiss.run();Toast.makeText(this,t("unit.scan_failed"),Toast.LENGTH_LONG).show();return;}
                     int n=1;
-                    for(String host:found.values()){discovered.put("Daikin "+n++,host);daikinHosts.add(host);}
-                    discoveryDiagnostics.record("Daikin · Discovery complete · "+found.size());
+                    for(String host:found.values())if(routeCurrent(route,generation,host)){discovered.put("Daikin "+n++,host);daikinHosts.add(host);}
+                    discoveryDiagnostics.record("Daikin · Discovery complete · "+discovered.size());
                     finish.run();
                 });
             });
-        };
-        if("DAIKIN".equals(brand)){daikin.run();return;}
+            return;
+        }
         startDiscovery();
         NsdManager.DiscoveryListener origin=discovery;
+        MhiDiscoverySession<NsdServiceInfo> session=nsdSession;
         ui.postDelayed(()->{
-            if(epoch!=discoveryEpoch||generation!=routeGeneration||!scan.isShowing()){if(scan.isShowing())scan.dismiss();return;}
-            boolean complete=origin!=null&&discovery==origin&&discoveryStarted&&!discoveryFailed&&!resolving&&resolveQueue.isEmpty()
-                &&(activeServices.isEmpty()||!discovered.isEmpty());
-            boolean empty=discovered.isEmpty();
+            if(!valid.getAsBoolean()){dismiss.run();return;}
+            MhiDiscoverySession.Outcome outcome=origin!=null&&discovery==origin&&session!=null
+                ?session.outcome():MhiDiscoverySession.Outcome.INCOMPLETE;
+            boolean empty=discovered.values().stream().noneMatch(host->route.contains(host)&&matchingUnit(current,host,null)==null);
             stopNsd();
-            discoveryDiagnostics.record("WF-RAC · Discovery "+(complete?"complete":"incomplete")+" · "+discovered.size());
-            if(!complete&&empty){stopDiscovery();scan.dismiss();Toast.makeText(this,t("unit.scan_failed"),Toast.LENGTH_LONG).show();return;}
+            discoveryDiagnostics.record("WF-RAC · Search "+outcome+" · "+discovered.size());
+            if(outcome==MhiDiscoverySession.Outcome.INCOMPLETE){
+                if(empty){dismiss.run();Toast.makeText(this,t("unit.scan_failed"),Toast.LENGTH_LONG).show();return;}
+                Toast.makeText(this,t("unit.scan_partial"),Toast.LENGTH_LONG).show();
+            }
             finish.run();
-        },8000L);
+        },MhiDiscoverySession.WINDOW_MS);
     }
 
     private void showDiscovered(AlertDialog parent,EditText address,EditText name,Unit current,boolean prefer,LanScope route) {
@@ -4395,34 +4465,43 @@ public final class MainActivity extends Activity {
     private void startDiscovery() {
         if (!communicationAllowed() || nsd == null || discovery != null || localRoute == null || localRoute.vpnExcludedRoute()||"DAIKIN".equals(activeBrand())) return;
         if(!explicitSearch&&units.values().stream().noneMatch(u->u.recovering))return;
-        discoveryStarted=discoveryFailed=false;resolveAttempts.clear();
-        discovered.clear();
-        activeServices.clear();
-        resolveQueue.clear();
+        LanScope route=localRoute;
+        long generation=routeGeneration;
+        MhiDiscoverySession<NsdServiceInfo> session=new MhiDiscoverySession<>(discovered);
+        nsdSession=session;
         discovery = new NsdManager.DiscoveryListener() {
-            @Override public void onDiscoveryStarted(String type) {ui.post(()->{if(discovery==this)discoveryStarted=true;});}
-            @Override public void onDiscoveryStopped(String type) {}
-            @Override public void onStartDiscoveryFailed(String type, int error) {
-                ui.post(() -> { if (discovery == this) {discoveryFailed=true;stopNsd();discoveryDiagnostics.record("WF-RAC · Discovery start failed · "+error);} });
+            @Override public void onDiscoveryStarted(String type) {
+                ui.post(()->{if(discovery==this){session.started();discoveryDiagnostics.record("WF-RAC · NSD started");}});
             }
-            @Override public void onStopDiscoveryFailed(String type, int error) {}
+            @Override public void onDiscoveryStopped(String type) {
+                ui.post(()->{
+                    discoveryDiagnostics.record("WF-RAC · NSD stopped");
+                    if(discovery==this){session.failed();stopNsd();}
+                });
+            }
+            @Override public void onStartDiscoveryFailed(String type, int error) {
+                ui.post(() -> {
+                    if(discovery==this){session.failed();discoveryDiagnostics.record("WF-RAC · NSD start failed · "+error);stopNsd();}
+                });
+            }
+            @Override public void onStopDiscoveryFailed(String type, int error) {
+                ui.post(()->discoveryDiagnostics.record("WF-RAC · NSD stop failed · "+error));
+            }
             @Override public void onServiceFound(NsdServiceInfo service) {
                 ui.post(() -> {
-                    if (!communicationAllowed() || discovery != this || activeServices.containsKey(service.getServiceName())) return;
-                    activeServices.put(service.getServiceName(), service);
-                    resolveQueue.add(service);
-                    resolveAttempts.put(service.getServiceName(),0);
-                    resolveNext();
+                    if(!communicationAllowed()||discovery!=this||generation!=routeGeneration||!sameLan(route))return;
+                    if(session.found(service.getServiceName(),service))resolveNext();
                 });
             }
             @Override public void onServiceLost(NsdServiceInfo service) {
                 ui.post(() -> {
-                    if (discovery != this) return;
-                    activeServices.remove(service.getServiceName());
-                    String lostName = service.getServiceName();
-                    ui.postDelayed(() -> {
-                        if (discovery == this && !activeServices.containsKey(lostName)) discovered.remove(lostName);
-                    }, 10000);
+                    if(discovery!=this||generation!=routeGeneration)return;
+                    String name=service.getServiceName();
+                    long token=session.lost(name);
+                    if(token!=0)ui.postDelayed(()->{
+                        if(discovery==this&&generation==routeGeneration)session.expire(name,token);
+                    },MhiDiscoverySession.RETAIN_MS);
+                    resolveNext();
                 });
             }
         };
@@ -4435,45 +4514,57 @@ public final class MainActivity extends Activity {
             }
             nsd.discoverServices("_beaver._tcp.", NsdManager.PROTOCOL_DNS_SD, discovery);
         } catch (IllegalArgumentException | IllegalStateException | SecurityException error) {
-            discoveryFailed=true;stopNsd();discoveryDiagnostics.record("WF-RAC · Discovery exception · "+error.getClass().getSimpleName());
+            session.failed();discoveryDiagnostics.record("WF-RAC · NSD exception · "+error.getClass().getSimpleName());stopNsd();
         }
     }
 
     private void resolveNext() {
-        if (!communicationAllowed() || resolving || discovery == null || resolveQueue.isEmpty()) return;
-        NsdServiceInfo service = resolveQueue.remove();
-        if (activeServices.get(service.getServiceName()) != service) {
+        MhiDiscoverySession<NsdServiceInfo> session=nsdSession;
+        NsdManager.DiscoveryListener origin=discovery;
+        if(!communicationAllowed()||origin==null||session==null||resolveGate.busy()||localRoute==null||!sameLan(localRoute))return;
+        MhiDiscoverySession.Ticket<NsdServiceInfo> ticket=session.next();
+        if(ticket==null||!resolveGate.acquire(ticket))return;
+        LanScope route=localRoute;
+        long generation=routeGeneration;
+        // A stopped NSD listener may still have an Android resolve callback in flight.
+        // Wait for that callback, but do not let an absent callback wedge future searches.
+        ui.postDelayed(()->{
+            if(!resolveGate.release(ticket))return;
+            if(discovery==origin&&nsdSession==session){
+                session.finish(ticket,null,false);
+                discoveryDiagnostics.record("WF-RAC · NSD resolve deadline");
+            }
             resolveNext();
-            return;
-        }
-        resolving = true;
-        NsdManager.DiscoveryListener origin = discovery;
+        },MhiDiscoverySession.WINDOW_MS);
         try {
-            nsd.resolveService(service, new NsdManager.ResolveListener() {
-                @Override public void onResolveFailed(NsdServiceInfo info, int error) { finish(null); }
-                @Override public void onServiceResolved(NsdServiceInfo info) { finish(info); }
-                private void finish(NsdServiceInfo info) {
-                    ui.post(() -> {
-                        if(discovery!=origin)return;
-                        resolving = false;
-                        if(info==null&&activeServices.get(service.getServiceName())==service){
-                            int tries=resolveAttempts.getOrDefault(service.getServiceName(),0)+1;resolveAttempts.put(service.getServiceName(),tries);
-                            if(tries<3)resolveQueue.add(service);else discoveryFailed=true;
+            nsd.resolveService(ticket.service,new NsdManager.ResolveListener(){
+                @Override public void onResolveFailed(NsdServiceInfo info,int error){finish(null,error);}
+                @Override public void onServiceResolved(NsdServiceInfo info){finish(info,-1);}
+                private void finish(NsdServiceInfo info,int error){
+                    ui.post(()->{
+                        if(!resolveGate.release(ticket))return;
+                        if(discovery!=origin||nsdSession!=session||generation!=routeGeneration||!communicationAllowed()||!sameLan(route)){
+                            resolveNext();return;
                         }
-                        if (discovery == origin && info != null && info.getPort() == 51443
-                                && activeServices.get(service.getServiceName()) == service) {
-                            InetAddress host = info.getHost();
-                            if (host != null && localRoute != null && localRoute.contains(host.getHostAddress())) {
-                                discovered.put(info.getServiceName(), host.getHostAddress());
-                            }
+                        String host=null;
+                        if(info!=null&&info.getPort()==51443){
+                            InetAddress address=info.getHost();
+                            if(address!=null&&routeCurrent(route,generation,address.getHostAddress()))host=address.getHostAddress();
                         }
-                        resolveNext();
+                        if(!session.finish(ticket,host,info==null))return;
+                        if(info==null)discoveryDiagnostics.record("WF-RAC · NSD resolve failed · "+error);
+                        else if(host==null)discoveryDiagnostics.record("WF-RAC · NSD candidate rejected");
+                        // Retry bounded failures after a short pause; stale session callbacks cannot launch a new resolution.
+                        if(info==null)ui.postDelayed(()->{if(discovery==origin&&nsdSession==session)resolveNext();},250L);
+                        else resolveNext();
                     });
                 }
             });
         } catch (IllegalArgumentException | IllegalStateException | SecurityException error) {
-            resolving = false;discoveryFailed=true;
-            resolveNext();
+            resolveGate.release(ticket);
+            session.finish(ticket,null,false);
+            discoveryDiagnostics.record("WF-RAC · NSD resolve exception · "+error.getClass().getSimpleName());
+            ui.post(()->{if(discovery==origin&&nsdSession==session)resolveNext();});
         }
     }
 
@@ -4481,6 +4572,9 @@ public final class MainActivity extends Activity {
         discoveryEpoch++;explicitSearch=false;daikinScan=false;stopNsd();
     }
     private void stopNsd() {
+        MhiDiscoverySession<NsdServiceInfo> session=nsdSession;
+        nsdSession=null;
+        if(session!=null){discoveryDiagnostics.record(session.summary());session.close();}
         if (multicast != null) {
             if (multicast.isHeld()) multicast.release();
             multicast = null;
@@ -4488,10 +4582,10 @@ public final class MainActivity extends Activity {
         if (discovery == null) return;
         NsdManager.DiscoveryListener previous = discovery;
         discovery = null;
-        resolving=false;
-        resolveQueue.clear();
         try { nsd.stopServiceDiscovery(previous); }
-        catch (IllegalArgumentException | IllegalStateException ignored) {}
+        catch (IllegalArgumentException | IllegalStateException | SecurityException error) {
+            discoveryDiagnostics.record("WF-RAC · NSD stop exception · "+error.getClass().getSimpleName());
+        }
     }
 
     private Switch accentSwitch(boolean checked) {

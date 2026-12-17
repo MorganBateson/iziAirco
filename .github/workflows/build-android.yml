@@ -134,6 +134,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/daikin-tests"
           javac -d "$RUNNER_TEMP/daikin-tests" src/nl/iziairco/{AirconFrame,DaikinProtocol}.java tests/DaikinSmoke.java
           java -cp "$RUNNER_TEMP/daikin-tests" nl.iziairco.DaikinSmoke
+      - name: Bounded MHI discovery lifecycle regression
+        run: |
+          mkdir -p "$RUNNER_TEMP/mhi-discovery-tests"
+          javac -d "$RUNNER_TEMP/mhi-discovery-tests" src/nl/iziairco/MhiDiscoverySession.java tests/MhiDiscoverySmoke.java
+          java -cp "$RUNNER_TEMP/mhi-discovery-tests" nl.iziairco.MhiDiscoverySmoke
       - name: Daikin discovery diagnostic regression
         run: |
           mkdir -p "$RUNNER_TEMP/discovery-tests"

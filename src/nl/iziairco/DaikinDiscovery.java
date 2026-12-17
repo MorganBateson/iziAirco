@@ -9,7 +9,8 @@ import android.os.SystemClock;
 
 /** Explicit bounded local LAN UDP discovery. No subnet port scan. */
 final class DaikinDiscovery {
-    static Map<String,String> search(LanScope route,BooleanSupplier allowed,Consumer<String> log)throws Exception{
+    static Map<String,String> search(LanScope route,BooleanSupplier allowed,Consumer<String> log,
+                                     Consumer<List<String>> progress)throws Exception{
         long start=SystemClock.elapsedRealtime();
         DaikinDiscoveryStats stats=new DaikinDiscoveryStats();
         String outcome="route_unavailable";
@@ -30,6 +31,7 @@ final class DaikinDiscovery {
                 long retryAt=SystemClock.elapsedRealtime()+1200;
                 boolean retried=false;
                 byte[] data=new byte[4096];
+                List<String> visible=Collections.emptyList();
                 for(InetAddress dest:destinations){
                     if(!allowed.getAsBoolean())throw new java.io.InterruptedIOException();
                     stats.attempted++;
@@ -54,6 +56,13 @@ final class DaikinDiscovery {
                     String host=response.getAddress().getHostAddress();
                     stats.accept(host,route.contains(host),response.getLength()>=data.length,
                         new String(data,0,response.getLength(),StandardCharsets.UTF_8));
+                    // Live preview is never a pairing or verification decision. Publish only changed,
+                    // eligible addresses; a later conflicting identity removes its candidate again.
+                    List<String> snapshot=new ArrayList<>(stats.results().values());
+                    if(!snapshot.equals(visible)){
+                        visible=snapshot;
+                        if(allowed.getAsBoolean())progress.accept(Collections.unmodifiableList(snapshot));
+                    }
                 }
                 if(!allowed.getAsBoolean())throw new java.io.InterruptedIOException();
                 if(stats.sent==0){outcome="send_failed";throw new java.io.IOException("UDP send failed");}
