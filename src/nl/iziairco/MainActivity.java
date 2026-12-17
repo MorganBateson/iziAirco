@@ -3336,11 +3336,15 @@ public final class MainActivity extends Activity {
             for (int group = 0; group < 2; group++) {
                 float centre = group == 0 ? 13 : 30;
                 for (int ray = -1; ray <= 1; ray++) {
-                    int active = position == 6 ? (group == 0 ? -1 : 1)
+                    // Original iziAirco ray art: fixed positions 2 and 4 have mixed vane angles.
+                    int active = position == 2 ? (group == 0 ? -1 : 0)
+                        : position == 4 ? (group == 0 ? 0 : 1)
+                        : position == 6 ? (group == 0 ? -1 : 1)
                         : position == 7 ? (group == 0 ? 1 : -1) : Integer.compare(position, 3);
                     boolean selected = position == 0 || (position > 0 && active == ray);
                     paint.setColor(selected ? BLUE_LINK : DETAIL_TRACK);
-                    float strength = (position == 1 || position == 5) && selected ? 9 : 6;
+                    // Position 1 uses the previous position-2 geometry; leave position 5 unchanged.
+                    float strength = position == 5 && selected ? 9 : 6;
                     float x = centre + ray * 2.7f;
                     canvas.drawLine(x, 12, x + ray * strength, 20, paint);
                 }

@@ -48,6 +48,21 @@ public final class FrameSmoke {
         if(new AirconFrame(bad).matchesEntrust(0)) throw new AssertionError("bad CRC entrust");
         AirconFrame swing=AirconFrame.demo(autoOff,java.util.Collections.singletonMap(AirconFrame.Field.HORIZONTAL,0));
         if(swing.entrust!=null||swing.matchesEntrust(0)) throw new AssertionError("ambiguous swing remains unknown");
-        System.out.println("Frame smoke tests passed");
+        // All horizontal logical IDs, including zero/Swing: synthetic receive
+        // and both existing command encodings, not a physical module round-trip.
+        for(int position=0;position<=7;position++) {
+            java.util.Map<AirconFrame.Field,Integer> setting=java.util.Collections.singletonMap(AirconFrame.Field.HORIZONTAL,position);
+            AirconFrame observed=AirconFrame.demo(autoOff,setting);
+            if(!observed.verifiedStatus || observed.horizontal!=position || observed.vertical!=autoOff.vertical)
+                throw new AssertionError("horizontal receive "+position);
+            byte[] single=AirconFrame.encode(AirconFrame.Field.HORIZONTAL,position);
+            byte[] full=autoOff.encodeFull(setting,autoOff.horizontal);
+            int angle=Math.max(0,position-1), flags=position==0?3:2;
+            if((single[11]&31)!=(16|angle)||(single[12]&3)!=flags
+                ||(full[11]&31)!=(16|angle)||(full[12]&3)!=flags
+                ||(full[36]&31)!=angle||(full[37]&3)!=(position==0?1:0))
+                throw new AssertionError("horizontal encoding "+position);
+        }
+        System.out.println("Frame smoke tests passed (including horizontal positions 0–7 synthetic receive and command encoding)");
     }
 }

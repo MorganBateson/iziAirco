@@ -52,3 +52,40 @@ for snippet in (
 assert 'new Rc2Artwork(this,"unit",NAVY),-1,wideLayout?40:45' in main
 assert 'new Rc2Artwork(this,power(unit)?"air":"unit",BLUE)' in main
 print("ArtworkPaintSmoke PASS: six shadows, alpha 16 -> 255, opaque light casing gradient, outline/outlet/indicator, on/off airflow and unchanged overview/detail call sites")
+
+# IZ-084: source-derived geometry, not an Android screenshot. Each explicit
+# mixed pair must be used by the same selected-ray code path, in logical order.
+horizontal = main.split("private void drawHorizontal(Canvas canvas) {", 1)[1].split("private LinearLayout detailPanel()", 1)[0]
+mapping = re.search(r"int active = (.*?);", horizontal, re.S).group(1)
+pairs = {int(pos): (int(left), int(right)) for pos, left, right in re.findall(
+    r"position == (\d+) \? \(group == 0 \? (-?\d+) : (-?\d+)\)", mapping)}
+assert mapping.endswith("Integer.compare(position, 3)")
+assert pairs == {2: (-1, 0), 4: (0, 1), 6: (-1, 1), 7: (1, -1)}
+expected = [(-1, -1), (-1, 0), (0, 0), (0, 1), (1, 1), (-1, 1), (1, -1)]
+assert "position == 0 || (position > 0 && active == ray)" in horizontal
+assert "float strength = position == 5 && selected ? 9 : 6;" in horizontal
+assert "float centre = group == 0 ? 13 : 30;" in horizontal
+assert "float x = centre + ray * 2.7f;" in horizontal
+assert "canvas.drawLine(x, 12, x + ray * strength, 20, paint);" in horizontal
+assert "paint.setStrokeWidth(2.1f);" in horizontal
+for position in range(8):
+    fallback = (position > 3) - (position < 3)
+    active = pairs.get(position, (fallback, fallback))
+    if position:
+        assert active == expected[position - 1]
+    for group, centre in enumerate((13, 30)):
+        for ray in (-1, 0, 1):
+            selected = position == 0 or position > 0 and active[group] == ray
+            length = 9 if position == 5 and selected else 6
+            x = centre + ray * 2.7
+            end = x + ray * length
+            assert min(x, end) - 1.05 >= 0 and max(x, end) + 1.05 <= 43
+assert len(set(expected)) == 7
+assert "sweep.quadTo(21.5f, 30, 38, 23);" in horizontal
+assert 'value == 0 ? t("direction.swing")' in main
+assert 'value < 0 || value > total ? t("rc3.unknown")' in main
+assert "unit.client.knowsHorizontalPosition(unit.frame) ? unit.frame.horizontal : unit.horizontal" in main
+client = Path("src/nl/iziairco/LocalAircon.java").read_text()
+assert "frame.horizontal > 0 || (frame.horizontal == 0 && horizontalReadbackSeen)" in client
+assert "new DirectionIcon(count, value), 43, 30" in main
+print("Horizontal vane artwork PASS: seven ordered distinct pairs, source-derived 43x30 ray bounds, unchanged Swing graphic and conservative status guard")
