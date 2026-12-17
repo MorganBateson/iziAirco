@@ -3,7 +3,7 @@ package nl.iziairco;
 import java.util.Arrays;
 
 final class AirconFrame {
-    static final int COOL = 8, HEAT = 16, DRY = 4;
+    static final int COOL = 8, HEAT = 16, DRY = 4, FAN_ONLY = 12;
     private static final int[] FAN_CODES = {7, 0, 1, 2, 6};
     enum Field { POWER, MODE, TEMPERATURE, FAN, VERTICAL, HORIZONTAL, ENTRUST, SILENT }
 
@@ -144,6 +144,20 @@ final class AirconFrame {
         return new AirconFrame(b);
     }
 
+    // Group 1 is the only owner-observed WF-RAC model group with Fan-only via Smart M-Air.
+    // An actual verified on/complete Fan-only observation is required per local client.
+    private boolean fanOnlyModelEvidence() {
+        return !daikin && verifiedStatus && !reducedStatus && model == 1;
+    }
+
+    boolean fanOnlySeenAfter(boolean previouslySeen) {
+        return fanOnlyModelEvidence() && (previouslySeen || (on && mode == FAN_ONLY));
+    }
+
+    boolean canWriteFanOnly(boolean observed) {
+        return fanOnlyModelEvidence() && on && observed;
+    }
+
     // A confirmed complete receive frame can prove a normal requested state is already true.
     // Exclude directions (which can cancel 3D Auto), ENTRUST and SILENT service commands.
     boolean alreadyMatchesOrdinary(java.util.Map<Field,Integer> settings) {
@@ -235,7 +249,7 @@ final class AirconFrame {
             ? settings.get(Field.TEMPERATURE) * 2 : (int) (setpoint * 2);
         boolean nextPower = settings.getOrDefault(Field.POWER, on ? 1 : 0) == 1;
         if (nextFan < 0 || nextTemperature == 0
-                || (nextMode != 0 && nextMode != COOL && nextMode != HEAT && nextMode != DRY && nextMode != 12)) {
+                || (nextMode != 0 && nextMode != COOL && nextMode != HEAT && nextMode != DRY && nextMode != FAN_ONLY)) {
             throw new IllegalStateException("De module gaf geen bruikbare instellingen voor de opdracht.");
         }
 
@@ -302,7 +316,7 @@ final class AirconFrame {
         boolean valid;
         switch (field) {
             case POWER: valid = value == 0 || value == 1; break;
-            case MODE: valid = value == COOL || value == HEAT || value == DRY; break;
+            case MODE: valid = value == COOL || value == HEAT || value == DRY || value == FAN_ONLY; break;
             case TEMPERATURE: valid = value >= 18 && value <= 30; break;
             case FAN: valid = value >= 0 && value <= 4; break;
             case VERTICAL: valid = value >= 0 && value <= 4; break;

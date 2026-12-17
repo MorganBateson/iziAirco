@@ -48,6 +48,9 @@ final class LocalAircon {
     private final boolean demo;
     private final DaikinClient daikin;
     boolean isDaikin(){return daikin!=null;}
+    boolean supportsFanOnly(AirconFrame frame) {
+        return isDaikin() || (!demo && frame != null && frame.canWriteFanOnly(fanOnlyReadbackSeen));
+    }
     String inventory(){return daikin==null?"":daikin.inventory();}
     AirconFrame pairDaikin(boolean collect)throws Exception {if(daikin==null)throw new IOException("Not Daikin");return daikin.pair(collect);}
     private AirconFrame demoFrame;
@@ -68,6 +71,7 @@ final class LocalAircon {
     private int accountCount = -1;
     private volatile boolean cancelled;
     private volatile boolean horizontalReadbackSeen;
+    private volatile boolean fanOnlyReadbackSeen;
     private int requestedHorizontal = -1;
     private long requestTimestamp;
     private String commandId;
@@ -265,6 +269,7 @@ final class LocalAircon {
             diagnostics.record("Module: " + firmwareSummary);
         }
         if (frame.horizontal > 0) horizontalReadbackSeen = true;
+        fanOnlyReadbackSeen = frame.fanOnlySeenAfter(fanOnlyReadbackSeen);
         accountCount = contents.optInt("numOfAccount", -1);
         boolean detectedV2 = ("WCBN4612L".equals(model) && wireless >= 54)
             || (frame.model == 3 ? wireless >= 40 : (mcu >= 140 && mcu <= 199) || (mcu >= 220 && mcu <= 299));
@@ -452,6 +457,8 @@ final class LocalAircon {
         }
         if (!current.verifiedStatus || (!settings.containsKey(AirconFrame.Field.POWER) && !current.on))
             throw rejectedPreflight("unit.invalid_state", current.verifiedStatus ? "POWER_OFF" : "INVALID_STATUS", current);
+        if (Integer.valueOf(AirconFrame.FAN_ONLY).equals(settings.get(AirconFrame.Field.MODE)) && !supportsFanOnly(current))
+            throw rejectedPreflight("unit.invalid_state", "FAN_ONLY_SUPPORT_UNVERIFIED", current);
         if (settings.containsKey(AirconFrame.Field.FAN) && current.mode == AirconFrame.DRY)
             throw rejectedPreflight("unit.invalid_state", "FAN_IN_DRY_MODE", current);
         if (settings.containsKey(AirconFrame.Field.SILENT)) {

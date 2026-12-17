@@ -20,6 +20,15 @@ public final class FrameSmoke {
         c=AirconFrame.crc16(rx,rx.length);b[48]=(byte)c;b[49]=(byte)(c>>>8);
         return b;
     }
+    static AirconFrame modeFrame(int model,int mode,boolean on,boolean reduced,boolean invalid) {
+        byte[] raw=frame(reduced,0);
+        raw[21]=(byte)(0x80|model);
+        raw[23]=(byte)(mode|(on?1:0));
+        int crc=AirconFrame.crc16(java.util.Arrays.copyOfRange(raw,21,40),19);
+        raw[40]=(byte)crc;raw[41]=(byte)(crc>>>8);
+        if(invalid)raw[41]^=1;
+        return new AirconFrame(raw);
+    }
     public static void main(String[] args) {
         AirconFrame q=new AirconFrame(quietFrame(true,32,0));
         if(!Boolean.TRUE.equals(q.outdoorQuiet)||!q.quietTailOutsideCrc) throw new AssertionError("shifted silent on");
@@ -63,6 +72,34 @@ public final class FrameSmoke {
                 ||(full[36]&31)!=angle||(full[37]&3)!=(position==0?1:0))
                 throw new AssertionError("horizontal encoding "+position);
         }
+        // IZ-085: independent receive fixture, capability isolation and explicit protocol encoding.
+        AirconFrame fanOnly=modeFrame(1,0x0C,true,false,false);
+        AirconFrame heat=modeFrame(1,0x10,true,false,false);
+        if(!fanOnly.verifiedStatus || fanOnly.mode!=AirconFrame.FAN_ONLY || fanOnly.fan!=heat.fan)
+            throw new AssertionError("Fan-only mode is not fan speed");
+        boolean seen=fanOnly.fanOnlySeenAfter(false);
+        if(!seen || !heat.fanOnlySeenAfter(seen) || heat.fanOnlySeenAfter(false)
+                || !heat.canWriteFanOnly(seen) || heat.canWriteFanOnly(false))
+            throw new AssertionError("per-client observed mode gate");
+        for(AirconFrame unsupported : new AirconFrame[]{modeFrame(2,0x0C,true,false,false),
+                modeFrame(1,0x0C,true,true,false),modeFrame(1,0x0C,true,false,true)}) {
+            if(unsupported.fanOnlySeenAfter(false) || unsupported.fanOnlySeenAfter(true)
+                    || unsupported.canWriteFanOnly(true)) throw new AssertionError("unsupported Fan-only");
+        }
+        AirconFrame offFan=modeFrame(1,0x0C,false,false,false);
+        if(offFan.fanOnlySeenAfter(false) || offFan.canWriteFanOnly(true))
+            throw new AssertionError("off unit cannot establish or use Fan-only capability");
+        AirconFrame unknown=modeFrame(1,0x14,true,false,false);
+        if(unknown.mode==AirconFrame.FAN_ONLY || unknown.fanOnlySeenAfter(false))
+            throw new AssertionError("unknown mode not Fan-only");
+        byte[] fanCommand=AirconFrame.encode(AirconFrame.Field.MODE,AirconFrame.FAN_ONLY);
+        byte[] fanFull=heat.encodeFull(AirconFrame.Field.MODE,AirconFrame.FAN_ONLY);
+        if((fanCommand[2]&0x3C)!=0x2C || (fanFull[2]&0x3C)!=0x2C || (fanFull[27]&0x3C)!=0x0C)
+            throw new AssertionError("Fan-only set-bit and receive code");
+        byte[] heatCommand=fanOnly.encodeFull(AirconFrame.Field.MODE,AirconFrame.HEAT);
+        if((heatCommand[2]&0x3C)!=0x30 || (heatCommand[27]&0x3C)!=0x10)
+            throw new AssertionError("return to heat");
+        System.out.println("Fan-only mode PASS: verified 0x0C, group-1 observation gate, unsupported/invalid/reduced/off isolation, single/full write and return to heat");
         System.out.println("Frame smoke tests passed (including horizontal positions 0–7 synthetic receive and command encoding)");
     }
 }
