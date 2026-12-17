@@ -315,9 +315,10 @@ public final class MainActivity extends Activity {
         welcomeActive = true;
         applyEdgeToEdgeBars();
         FrameLayout screen = new FrameLayout(this);
-        screen.addView(new SplashArtwork(this), new FrameLayout.LayoutParams(-1,-1));
+        SplashArtwork artwork = new SplashArtwork(this);
+        screen.addView(artwork, new FrameLayout.LayoutParams(-1,-1));
         FrameLayout glass = new FrameLayout(this);
-        glass.setBackground(surface(32,0xAEEBFAFF,0x91D0E8FF,0xA9E3F3FF,0xEFFFFFFF));
+        glass.setBackground(artwork.glassBackground(glass,dp(32)));
         glass.setElevation(dp(2));
         glass.setOutlineAmbientShadowColor(0xFF529BDA);
         glass.setOutlineSpotShadowColor(0xFF438CCB);

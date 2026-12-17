@@ -99,6 +99,32 @@ jobs:
           assert 'getBSSID(' not in pathlib.Path('src/nl/iziairco/NetworkDiagnostics.java').read_text()
           print('PASS: four locales, privacy default, fixed status slot and no SSID/BSSID collection')
           PY
+      - name: Startup glass visual geometry regression
+        run: |
+          mkdir -p "$RUNNER_TEMP/splash-glass-tests"
+          javac -d "$RUNNER_TEMP/splash-glass-tests" src/nl/iziairco/SplashGlassStyle.java tests/SplashGlassSmoke.java
+          java -cp "$RUNNER_TEMP/splash-glass-tests" nl.iziairco.SplashGlassSmoke
+          python3 - <<'PY'
+          from pathlib import Path
+          main=Path('src/nl/iziairco/MainActivity.java').read_text()
+          welcome=main.split('private void showWelcome() {',1)[1].split('private Unit loadUnit',1)[0]
+          for snippet in ('glass.setBackground(artwork.glassBackground(glass,dp(32)))',
+                          'glass.setPadding(dp(20),dp(38),dp(20),dp(38))',
+                          'dp(Math.min(360,Math.max(180,availableWidthDp()-48)))',
+                          '28,true,Color.BLACK','StartupGreeting.key(java.time.LocalTime.now().getHour())',
+                          'glass.setAlpha(0f)','areAnimatorsEnabled()','setDuration(1000L)',
+                          '},500L)','},4500L)','glass.animate().cancel()', 'installSafeInsets(screen)'):
+              assert snippet in welcome, snippet
+          art=Path('src/nl/iziairco/SplashArtwork.java').read_text()
+          for snippet in ('0xff124589,0xff427fc5,0xffc7e7fa','layer(canvas,w,h,.77f,.95f,.67f',
+                          'layer(canvas,w,h,.90f,.71f,.91f','layer(canvas,w,h,.96f,.83f,.96f',
+                          'SplashArtwork.this.getLeft()-panel.getLeft()',
+                          'SplashArtwork.this.getTop()-panel.getTop()',
+                          'drawScene(canvas,SplashArtwork.this.getWidth(),SplashArtwork.this.getHeight(),true)'):
+              assert snippet in art, snippet
+          assert 'Bitmap' not in art and 'RenderEffect' not in art
+          print('PASS: unchanged greeting/timing/insets/waves, same-scene drawable and no bitmap capture')
+          PY
       - name: Daily runtime regression
         run: |
           mkdir -p "$RUNNER_TEMP/usage-tests"
