@@ -318,8 +318,11 @@ jobs:
           (cd out && sha256sum -c SHA256SUMS.txt)
           printf 'source_commit=%s\nworkflow_run=%s\nversionName=0.5.3\nversionCode=44\nrelease_date=2026-12-18\nunsigned=true\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > out/BUILD-INFO.txt
           cat out/BUILD-INFO.txt
+      # Owner decision 2026-12-18 (IZ-045): full compile and tests run on every push, but the
+      # unsigned APK is uploaded only after an explicit owner build GO, by setting the repository
+      # variable IZIAIRCO_DELIVERY_UPLOAD to 'true'. Unset means skipped.
       - name: Upload verified unsigned 0.5.3 handoff
-        if: github.ref == 'refs/heads/feature/0.5.3'
+        if: github.ref == 'refs/heads/feature/0.5.3' && vars.IZIAIRCO_DELIVERY_UPLOAD == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: iziAirco-0.5.3-unsigned
