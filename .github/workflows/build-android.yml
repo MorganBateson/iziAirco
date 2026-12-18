@@ -331,19 +331,19 @@ jobs:
           import pathlib, re, xml.etree.ElementTree as ET
           manifest = ET.parse("AndroidManifest.xml").getroot()
           release = ET.parse("res/values/release.xml").getroot()
-          assert manifest.get("{http://schemas.android.com/apk/res/android}versionCode") == "44"
+          assert manifest.get("{http://schemas.android.com/apk/res/android}versionCode") == "45"
           assert release.findtext("string[@name='app_version']") == "0.5.3"
           assert release.findtext("string[@name='release_date']") == "2026-12-18"
           badging = pathlib.Path("out/badging.txt").read_text()
           package = next(line for line in badging.splitlines() if line.startswith("package:"))
-          assert "versionCode='44'" in package and "versionName='0.5.3'" in package
+          assert "versionCode='45'" in package and "versionName='0.5.3'" in package
           resources = pathlib.Path("out/resources.txt").read_text()
           match = re.search(r"(?m)^\s*resource\s+\S+\s+(?:\S+:)?string/release_date\b[^\n]*\n([\s\S]*?)(?=^\s*resource\s+|\Z)", resources)
           assert match and "2026-12-18" in match.group(1), "Packaged release date mismatch"
           print("0.5.3 delivery metadata PASS: code44, 0.5.3, 2026-12-18")
           PY
           (cd out && sha256sum -c SHA256SUMS.txt)
-          printf 'source_commit=%s\nworkflow_run=%s\nversionName=0.5.3\nversionCode=44\nrelease_date=2026-12-18\nunsigned=true\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > out/BUILD-INFO.txt
+          printf 'source_commit=%s\nworkflow_run=%s\nversionName=0.5.3\nversionCode=45\nrelease_date=2026-12-18\nunsigned=true\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > out/BUILD-INFO.txt
           cat out/BUILD-INFO.txt
       # Owner decision 2026-12-18 (IZ-045): full compile and tests run on every push, but the
       # unsigned APK is uploaded only after an explicit owner build GO, by setting the repository

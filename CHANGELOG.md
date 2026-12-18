@@ -1,3 +1,14 @@
+## 0.5.3 — unsigned release candidate, code 45 (2026-12-18)
+
+- IZ-045 (#17): activity-based polling intervals per module and randomised, Retry-After-respecting HTTP 429 backoff.
+- IZ-046 (#18): passive status-identity diagnostic; existing identity checks unchanged.
+- IZ-024 (#3): an invalid HTTP 200 status body is handled as a transient read failure with one read-only retry; no command replay.
+- IZ-085 (#66): Fan-only is an ordinary operating mode like Cool, Heat and Dry; write and readback verification unchanged (supersedes the code 44 Fan-only gate).
+- IZ-075 (#55): Dutch mode label "Ventileren".
+- IZ-012 (#2): an interrupted SILENT request is shown as requested but unconfirmed after reopening.
+- IZ-053 (#24): Add searches once and pairs every new verified unit sequentially (Airco 1, 2, 3 …) with explicit per-device TLS trust, followed by a manual-add question; zero results offer log, demo and manual entry.
+- Version code 45. Existing package, permissions and local-network security unchanged. Owner signing, hardware acceptance, Play Protect verification and publication pending.
+
 ## 0.5.3 — unsigned release candidate (2026-12-18)
 
 - IZ-086: bounded change-only verified status and command-guard diagnostics.
