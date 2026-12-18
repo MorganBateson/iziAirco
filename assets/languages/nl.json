@@ -139,7 +139,7 @@
     "mode.heat": "Verwarmen",
     "mode.dry": "Ontvochtigen",
     "mode.auto": "Automatisch",
-    "mode.fan": "Ventilator",
+    "mode.fan": "Ventileren",
     "mode.unknown": "Modus onbekend",
     "temperature.title": "Temperatuur",
     "temperature.down": "Temperatuur omlaag",
