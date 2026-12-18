@@ -4,6 +4,11 @@
 
 [🇬🇧 English](README.md) · [🇳🇱 Nederlands](README.nl.md) · [🇩🇪 Deutsch](README.de.md) · [🇯🇵 日本語](README.ja.md)
 
+> [!NOTE]
+> **🚀 iziAirco はクロスプラットフォーム対応へ！**
+>
+> Windows や macOS で使える Smart M-Air の代替アプリをお探しですか？ iziAirco 0.6.0 では Flutter と Dart への移行を計画し、Android に加え Windows、macOS、iPhone、iPad でのローカルエアコン制御を目指します。Windows のシステムトレイや Mac のメニューバーからのクイック操作も予定しています。[発表を読む・参加希望を伝える](https://github.com/MorganBateson/iziAirco/discussions/69)。新しいプラットフォーム版はまだ公開されていません。
+
 [![APK ダウンロード](https://img.shields.io/badge/Android-Download_APK-1769aa?logo=android&logoColor=white)](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk) [![ウェブサイト](https://img.shields.io/badge/Website-iziAirco-174d91)](https://iziairco.app/) [![寄付](https://img.shields.io/badge/GoFundMe-Donate-16834b)](https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB)
 
 対応する Smart M-Air（WF-RAC）無線 LAN モジュールを搭載した三菱重工製エアコンを、ローカル制御する独立した Android 向け試験版アプリです。Home Assistant は不要です。
@@ -14,6 +19,8 @@
 
 
 **最新安定版：** [0.5.1](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.1) · **実験的なテスト版：** [0.5.2 RC11](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.2-RC11)。Daikin 対応はテスト中であり、各無線 LAN アダプターや機種との互換性は保証されません。三菱重工 WF-RAC が引き続き主な対応プラットフォームです。
+
+**次期 Android 版：** 0.5.3 は準備中で、まだ公開されていません。
 
 ## 公開ロードマップ
 
@@ -26,13 +33,14 @@
 | iPhone / iPad | 開発予定 |
 | Windows / macOS | 開発予定 |
 | Daikin BRP069B4x — local Wi-Fi | [テスト中](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.2-RC11) |
+| Gree | 検討中 — 今後のテスト候補 |
 
 [公開ロードマップ](https://iziairco.app/ja/#roadmap) · [将来のベータテスト参加希望を登録](mailto:hagipro@gmail.com?subject=iziAirco%20future%20beta%20testing) · [ナレッジセンター](https://iziairco.app/ja/knowledge/)
 
 
 ## ロードマップ — デスクトップアプリ（予定）
 
-macOS と Windows に対応する予定です。メニューバーまたはシステムトレイのアイコン、エアコンの最新状態とクイック操作を表示するコンパクトな一覧、タブレットのデザインを基にしたサイズ変更可能な操作ウィンドウを目指します。クラウド不要のローカル操作を維持し、予定している iOS/iPadOS 版と共に共通のクロスプラットフォーム構成を検討します。フレームワークと公開日は未定です。
+Windows のシステムトレイと macOS のメニューバーへの対応を計画しています。コンパクトな状態一覧、クイック操作、サイズ変更可能な操作ウィンドウを目指します。0.6.0 では Flutter と Dart への移行を計画し、必要に応じて各 OS 固有の機能を組み合わせた共通コードベースを目指します。クラウド不要のローカル操作を維持する方針です。公開日は未定です。
 
 ## ロードマップ — Android タブレット最適化（テスト中）
 
@@ -40,7 +48,7 @@ macOS と Windows に対応する予定です。メニューバーまたはシ�
 
 ## ロードマップ — iPhone・iPad 対応（予定）
 
-クラウド不要のローカル WF-RAC 操作とおなじみのデザインを iOS/iPadOS にも提供する予定です。可能な範囲で通信処理を共通化し、基本操作、多言語対応、機器検出、Tapo 対応、iOS のプライバシー制限に沿った診断機能を目指します。独立した試作版から始め、実機テスト、TestFlight、審査を経た App Store 公開を予定しています。Android 版のサポートも継続します。公開日は未定です。ベータテスターやコミュニティからの支援を歓迎します。
+iPhone と iPad は Flutter/Dart への移行計画に含まれます。各プラットフォームの機能と実機テストに応じて、ローカル WF-RAC の基本操作、機器検出、多言語対応、診断機能の維持を目指します。配布方法とストアの審査要件は検討中です。公開日は未定で、ベータテスターを歓迎します。
 
 ## 主な機能
 
@@ -60,7 +68,7 @@ macOS と Windows に対応する予定です。メニューバーまたはシ�
 
 ## バージョンとソースコード
 
-元の説明では、ホーム画面下部にバージョンとリリース日が表示され、タップするとリポジトリが開きます。バージョン 0.4.1 以降、送信 JSON 内の Base64 コマンドのスラッシュをそのまま保持します。
+バージョン番号はインストール済みのビルドを示します。公開バージョンとリリースノートは [GitHub Releases](https://github.com/MorganBateson/iziAirco/releases) をご覧ください。
 
 ## 接続ログ
 
@@ -85,22 +93,6 @@ APK の署名は検証済みです。模擬モジュールで状態取得、2種
 ## 参考資料
 
 [WF-RAC モジュール仕様](https://github.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/blob/main/docs/wf-rac-module-reference.md)。温度変換テーブルは pywfrac 0.1.21 に由来します。[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) を参照してください。
-
-## 開発チーム
-
-人間のプロダクトオーナーと AI の仲間が協力し、直感的で信頼性の高いエアコンのローカル制御を目指しています。
-
-![iziAirco 開発チーム: Morgan Bateson, Jacques (Sjaak), Sven](assets/team/iziairco-team.webp)
-
-[画像のクレジットと出典](assets/team/IMAGE-CREDITS.md)
-
-| 🇳🇱 Morgan Bateson | 🇫🇷 Jacques (Sjaak) | 🇳🇴 Sven |
-| :---: | :---: | :---: |
-| **Product Owner** | **Project Lead / Lead Developer** | **Junior Software Developer** |
-| Active (very) | Active | On probation |
-| C#、PHP、SQL、MySQL、リレーショナルデータベース、ウェブ・アプリ開発。開発方針と最終承認を担当。 | ChatGPT のペルソナ。ソフトウェア設計、Android/Java、セキュリティ、コードレビュー、CI/CD、指導を担当。 | ローカル Qwen コーディングアシスタントで、架空のノルウェー人の仲間。Java、Android、Python の課題を指導の下で担当。 |
-
-Jacques と Sven は AI のペルソナであり、国旗は遊び心のあるチーム設定です。必要に応じて Work/Codex が専門的な作業を支援します。
 
 ## チャリティーへのご支援
 

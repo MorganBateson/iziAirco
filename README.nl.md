@@ -4,6 +4,11 @@
 
 [🇬🇧 English](README.md) · [🇳🇱 Nederlands](README.nl.md) · [🇩🇪 Deutsch](README.de.md) · [🇯🇵 日本語](README.ja.md)
 
+> [!NOTE]
+> **🚀 iziAirco wordt platformonafhankelijk!**
+>
+> Zoek je een Smart M-Air-alternatief voor Windows of macOS? Met iziAirco 0.6.0 plannen we een migratie naar Flutter en Dart, voor lokale aircobediening op Windows, macOS, iPhone en iPad naast Android. Snelbediening via het Windows-systeemvak en de Mac-menubalk staat op de planning. [Lees de aankondiging en meld je interesse](https://github.com/MorganBateson/iziAirco/discussions/69). De nieuwe platformversies zijn nog niet beschikbaar.
+
 [![Download APK](https://img.shields.io/badge/Android-Download_APK-1769aa?logo=android&logoColor=white)](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk) [![Website](https://img.shields.io/badge/Website-iziAirco-174d91)](https://iziairco.app/) [![Doneren](https://img.shields.io/badge/GoFundMe-Donate-16834b)](https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB)
 
 **[Download de nieuwste Android-APK](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)**
@@ -17,6 +22,8 @@ Hulp met vertalingen is welkom. Zie de [vertaalhandleiding](TRANSLATING.md).
 
 **Laatste stabiele release:** [0.5.1](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.1) · **Experimentele testversie:** [0.5.2 RC11](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.2-RC11). Daikin-ondersteuning is in testfase; compatibiliteit met afzonderlijke wifi-adapters en modellen is niet gegarandeerd. Mitsubishi Heavy Industries WF-RAC blijft het primaire ondersteunde platform.
 
+**Volgende Android-release:** 0.5.3 is in voorbereiding en nog niet gepubliceerd.
+
 ## Publieke roadmap
 
 | | |
@@ -28,13 +35,14 @@ Hulp met vertalingen is welkom. Zie de [vertaalhandleiding](TRANSLATING.md).
 | iPhone / iPad | Gepland |
 | Windows / macOS | Gepland |
 | Daikin BRP069B4x — local Wi-Fi | [In testfase](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.2-RC11) |
+| Gree | In onderzoek — toekomstige tests |
 
 [Publieke roadmap](https://iziairco.app/nl/#roadmap) · [Meld interesse in toekomstige bètatests](mailto:hagipro@gmail.com?subject=iziAirco%20future%20beta%20testing) · [Kennisbank](https://iziairco.app/nl/knowledge/)
 
 
 ## Roadmap — desktopapps (gepland)
 
-Desktopintegratie voor macOS en Windows is gepland: een menubalk- of systeemvakicoon, een compact actueel airco-overzicht met snelbediening en een schaalbaar volledig bedieningsvenster gebaseerd op het tabletontwerp. Lokale bediening zonder cloud blijft het uitgangspunt. Samen met de geplande iOS/iPadOS-app onderzoeken we een gedeelde multiplatformarchitectuur; framework en releasedatum zijn nog niet vastgesteld.
+Integratie met het Windows-systeemvak en de macOS-menubalk staat op de planning, met een compact actueel overzicht, snelbediening en een schaalbaar volledig bedieningsvenster. De geplande migratie naar Flutter en Dart in 0.6.0 biedt een gedeelde multiplatformcodebasis met platformspecifieke integratie waar nodig. Lokale bediening zonder cloud blijft het uitgangspunt. Er is nog geen releasedatum.
 
 ## Roadmap — Android-tabletoptimalisatie (in testfase)
 
@@ -42,7 +50,7 @@ De release candidates bevatten adaptieve tabletlayouts, met een airco-overzicht 
 
 ## Roadmap — iPhone en iPad (gepland)
 
-We gaan een iOS/iPadOS-versie ontwikkelen met dezelfde lokale WF-RAC-bediening zonder cloud en herkenbare huisstijl. Het doel is gedeelde protocollogica waar mogelijk, dezelfde kernfuncties en vertalingen, apparaatdetectie, Tapo-ondersteuning en diagnostiek binnen de privacybeperkingen van iOS. Eerst een afzonderlijk prototype, daarna praktijktesten, TestFlight en publicatie in de App Store onder voorbehoud van goedkeuring. Android blijft ondersteund. Er is nog geen releasedatum; bètatesters en steun vanuit de community zijn welkom.
+iPhone en iPad maken deel uit van de geplande Flutter/Dart-migratie. We streven naar behoud van lokale WF-RAC-kernbediening, apparaatdetectie, vertalingen en diagnostiek, afhankelijk van platformmogelijkheden en praktijktests. Distributie en eventuele storegoedkeuring worden nog onderzocht. Er is nog geen releasedatum; bètatesters zijn welkom.
 
 ## In gebruik nemen
 
@@ -56,9 +64,7 @@ De app gebruikt de lokale WF-RAC-interface. Oudere modules kunnen bij de eerste 
 
 ## Versie en broncode
 
-Onderaan het startscherm staan het versienummer en de releasedatum. Tik daarop om [MorganBateson/iziAirco](https://github.com/MorganBateson/iziAirco) te openen.
-
-Versie 0.4.1 laat de schuine strepen in Base64-opdrachten intact in de uitgaande JSON.
+Het versienummer geeft de geïnstalleerde build aan. Zie [GitHub Releases](https://github.com/MorganBateson/iziAirco/releases) voor gepubliceerde versies en release-informatie.
 
 ## Verbindingslog
 
@@ -81,22 +87,6 @@ De APK staat in `out/iziAirco.apk`. Het script maakt lokaal een testsleutel met 
 De APK-handtekening is gevalideerd. Met een gesimuleerde module zijn status, beide versies van het opdrachtformaat, inschakelen, uitschakelen, de drie modi, alle ventilatorstanden, de temperatuurgrenzen en een geweigerde opdracht getest.
 
 Het protocol is beschreven in de [WF-RAC-module-referentie](https://github.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/blob/main/docs/wf-rac-module-reference.md). De temperatuurconversietabellen komen uit pywfrac 0.1.21. De licentie staat in `THIRD-PARTY-NOTICES.txt`.
-
-## Maak kennis met het team
-
-Eén menselijke Product Owner, ondersteund door AI-collega's. Onze missie: intuïtieve, betrouwbare lokale aircobediening.
-
-![Maak kennis met het iziAirco-team: Morgan Bateson, Jacques (Sjaak), Sven](assets/team/iziairco-team.webp)
-
-[Beeldcredits en bronnen](assets/team/IMAGE-CREDITS.md)
-
-| 🇳🇱 Morgan Bateson | 🇫🇷 Jacques (Sjaak) | 🇳🇴 Sven |
-| :---: | :---: | :---: |
-| **Product Owner** | **Project Lead / Lead Developer** | **Junior Software Developer** |
-| Active (very) | Active | On probation |
-| C#, PHP, SQL, MySQL, relationele databases, web- en appontwikkeling. Bepaalt de koers en geeft de definitieve GO. | ChatGPT-persona. Softwarearchitectuur, Android/Java, beveiliging, code review, CI/CD en begeleiding. | Lokale Qwen-programmeerassistent en fictieve Noorse collega. Java, Android en Python; opdrachten onder begeleiding. |
-
-Jacques en Sven zijn AI-persona's; hun vlaggen horen bij de speelse teamidentiteit. Work/Codex ondersteunt specialistische taken waar nodig.
 
 ## Steun een goed doel
 

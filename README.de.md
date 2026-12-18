@@ -4,6 +4,11 @@
 
 [🇬🇧 English](README.md) · [🇳🇱 Nederlands](README.nl.md) · [🇩🇪 Deutsch](README.de.md) · [🇯🇵 日本語](README.ja.md)
 
+> [!NOTE]
+> **🚀 iziAirco wird plattformübergreifend!**
+>
+> Du suchst eine Smart M-Air-Alternative für Windows oder macOS? Mit iziAirco 0.6.0 planen wir den Wechsel zu Flutter und Dart: lokale Klimaanlagensteuerung für Windows, macOS, iPhone und iPad zusätzlich zu Android. Schnellsteuerung über den Windows-Infobereich und die Mac-Menüleiste ist geplant. [Ankündigung lesen und Interesse anmelden](https://github.com/MorganBateson/iziAirco/discussions/69). Die neuen Plattformversionen sind noch nicht verfügbar.
+
 [![APK herunterladen](https://img.shields.io/badge/Android-Download_APK-1769aa?logo=android&logoColor=white)](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk) [![Website](https://img.shields.io/badge/Website-iziAirco-174d91)](https://iziairco.app/) [![Spenden](https://img.shields.io/badge/GoFundMe-Donate-16834b)](https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB)
 
 Eine unabhängige native Android-Testversion zur lokalen Steuerung von Klimaanlagen von Mitsubishi Heavy Industries mit kompatiblen Smart M-Air (WF-RAC) WLAN-Modulen. Home Assistant ist nicht erforderlich.
@@ -14,6 +19,8 @@ Eine unabhängige native Android-Testversion zur lokalen Steuerung von Klimaanla
 
 
 **Letzte stabile Version:** [0.5.1](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.1) · **Experimentelle Testversion:** [0.5.2 RC11](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.2-RC11). Die Daikin-Unterstützung befindet sich in der Testphase; die Kompatibilität einzelner WLAN-Adapter und Modelle ist nicht garantiert. Mitsubishi Heavy Industries WF-RAC bleibt die primär unterstützte Plattform.
+
+**Nächste Android-Version:** 0.5.3 ist in Vorbereitung und noch nicht veröffentlicht.
 
 ## Öffentliche Roadmap
 
@@ -26,13 +33,14 @@ Eine unabhängige native Android-Testversion zur lokalen Steuerung von Klimaanla
 | iPhone / iPad | Geplant |
 | Windows / macOS | Geplant |
 | Daikin BRP069B4x — local Wi-Fi | [In der Testphase](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.2-RC11) |
+| Gree | Wird geprüft — zukünftige Tests |
 
 [Öffentliche Roadmap](https://iziairco.app/de/#roadmap) · [Interesse an zukünftigen Betatests anmelden](mailto:hagipro@gmail.com?subject=iziAirco%20future%20beta%20testing) · [Wissenscenter](https://iziairco.app/de/knowledge/)
 
 
 ## Roadmap — Desktop-Apps (geplant)
 
-Desktop-Integration für macOS und Windows ist geplant: Menüleisten- bzw. Infobereichssymbol, kompakte Live-Übersicht mit Schnellsteuerung und ein skalierbares Bedienfenster nach dem Tablet-Design. Lokale Steuerung ohne Cloud bleibt das Ziel. Gemeinsam mit der geplanten iOS/iPadOS-App wird eine plattformübergreifende Architektur geprüft; Framework und Veröffentlichungstermin stehen noch nicht fest.
+Die Integration in den Windows-Infobereich und die macOS-Menüleiste ist geplant: kompakte Live-Übersicht, Schnellsteuerung und skalierbares Bedienfenster. Der geplante Wechsel zu Flutter und Dart mit 0.6.0 soll eine gemeinsame Codebasis mit plattformspezifischer Integration ermöglichen. Lokale Steuerung ohne Cloud bleibt das Ziel. Ein Veröffentlichungstermin steht noch nicht fest.
 
 ## Roadmap — Android-Tablet-Optimierung (in der Testphase)
 
@@ -40,7 +48,7 @@ Die Release Candidates enthalten adaptive Tablet-Layouts mit Geräteliste und Be
 
 ## Roadmap — iPhone und iPad (geplant)
 
-Wir planen eine iOS/iPadOS-Version mit derselben lokalen WF-RAC-Steuerung ohne Cloud und vertrautem Design. Ziel sind eine möglichst gemeinsame Protokollimplementierung, Kernfunktionen, Übersetzungen, Gerätesuche, Tapo-Unterstützung und Diagnostik im Rahmen der iOS-Datenschutzbeschränkungen. Auf einen separaten Prototyp folgen Gerätetests, TestFlight und eine Veröffentlichung im App Store vorbehaltlich der Freigabe. Android bleibt unterstützt. Ein Veröffentlichungstermin steht noch nicht fest; Betatester und Unterstützung der Community sind willkommen.
+iPhone und iPad sind Teil der geplanten Flutter/Dart-Migration. Ziel sind weiterhin lokale WF-RAC-Kernfunktionen, Gerätesuche, Übersetzungen und Diagnostik, abhängig von Plattformfunktionen und Gerätetests. Vertriebswege und Store-Freigaben werden noch geprüft. Ein Veröffentlichungstermin steht noch nicht fest; Betatester sind willkommen.
 
 ## Funktionen
 
@@ -60,7 +68,7 @@ Die App verwendet die lokale WF-RAC-Schnittstelle. Ältere Module benötigen mö
 
 ## Version und Quellcode
 
-Laut ursprünglicher Dokumentation werden Version und Veröffentlichungsdatum unten auf dem Startbildschirm angezeigt; ein Antippen öffnet das Repository. Seit Version 0.4.1 bleiben Schrägstriche in Base64-Befehlen im ausgehenden JSON unverändert.
+Die Versionsnummer bezeichnet den installierten Build. Veröffentlichte Versionen und Versionshinweise finden sich unter [GitHub Releases](https://github.com/MorganBateson/iziAirco/releases).
 
 ## Verbindungsprotokoll
 
@@ -85,22 +93,6 @@ Die APK-Signatur wurde validiert. Mit einem simulierten Modul wurden Status, bei
 ## Referenzen
 
 [WF-RAC-Modulreferenz](https://github.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/blob/main/docs/wf-rac-module-reference.md). Temperaturumrechnungstabellen stammen aus pywfrac 0.1.21; siehe [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
-
-## Das Team
-
-Ein menschlicher Product Owner, unterstützt von KI-Kollegen. Unser Ziel: intuitive und zuverlässige lokale Klimasteuerung.
-
-![Das iziAirco-Team: Morgan Bateson, Jacques (Sjaak), Sven](assets/team/iziairco-team.webp)
-
-[Bildnachweise und Quellen](assets/team/IMAGE-CREDITS.md)
-
-| 🇳🇱 Morgan Bateson | 🇫🇷 Jacques (Sjaak) | 🇳🇴 Sven |
-| :---: | :---: | :---: |
-| **Product Owner** | **Project Lead / Lead Developer** | **Junior Software Developer** |
-| Active (very) | Active | On probation |
-| C#, PHP, SQL, MySQL, relationale Datenbanken, Web- und App-Entwicklung. Gibt die Richtung und die endgültige Freigabe vor. | ChatGPT-Persona. Softwarearchitektur, Android/Java, Sicherheit, Code-Review, CI/CD und Mentoring. | Lokaler Qwen-Programmierassistent und fiktiver norwegischer Kollege. Java, Android und Python; Aufgaben unter Anleitung. |
-
-Jacques und Sven sind KI-Personas; ihre Flaggen gehören zur spielerischen Teamidentität. Work/Codex unterstützt bei Bedarf spezielle Aufgaben.
 
 ## Einen guten Zweck unterstützen
 
