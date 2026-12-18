@@ -902,7 +902,16 @@ final class LocalAircon {
                 if (expectedLength >= 0 && receivedBytes != expectedLength)
                     throw new java.io.EOFException("Truncated response");
             }
-            JSONObject reply = new JSONObject(buffer.toString("UTF-8"));
+            String text = buffer.toString("UTF-8");
+            JSONObject reply;
+            try {
+                reply = new JSONObject(text);
+            } catch (org.json.JSONException invalid) {
+                // IZ-024: record only size and shape, never the body content.
+                diagnostics.record("WF-RAC · Invalid response body · " + context + " · HTTP " + status + " · "
+                    + receivedBytes + " bytes · " + ResponseShape.classify(text));
+                throw invalid;
+            }
             int result = reply.optInt("result", -1);
             responseCode = result;
             if (result < 0) throw new IOException("Missing response result");
@@ -954,6 +963,10 @@ final class LocalAircon {
                 throw new UncertainWrite(error);
             }
             if (!sent && error instanceof java.net.SocketTimeoutException) throw new EndpointTimeout(error);
+            // IZ-024: a read answered with HTTP 200 but an unusable body is not a lost connection.
+            if (("getAirconStat".equals(command) || "getDeviceInfo".equals(command))
+                    && status == 200 && (error instanceof org.json.JSONException
+                    || "Missing response result".equals(error.getMessage()))) throw new InvalidResponse(error);
             throw error;
         } finally {
             if (connection != null) connection.disconnect();
@@ -1063,6 +1076,12 @@ final class LocalAircon {
             super("HTTP 429");
             this.waitMillis = waitMillis;
         }
+    }
+
+    /** Read-only request: endpoint answered HTTP 200 with an unusable body. Never used for writes. */
+    static final class InvalidResponse extends IOException {
+        private static final long serialVersionUID = 1L;
+        InvalidResponse(Throwable cause) { super(cause); }
     }
 
     private static final class EndpointTimeout extends IOException {

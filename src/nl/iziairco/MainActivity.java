@@ -905,6 +905,7 @@ public final class MainActivity extends Activity {
                 boolean quietWasStale = unit.quietStatusStale;
                 boolean lost = LocalAircon.lostEndpoint(problem);
                 boolean readTimeout = problem instanceof java.net.SocketTimeoutException;
+                boolean invalidReply = problem instanceof LocalAircon.InvalidResponse;
                 boolean differentDevice = problem instanceof LocalAircon.LinkFailure
                     && "unit.changed_device".equals(((LocalAircon.LinkFailure) problem).key);
                 java.util.EnumMap<AirconFrame.Field,Integer> attempted = new java.util.EnumMap<>(AirconFrame.Field.class);
@@ -941,7 +942,8 @@ public final class MainActivity extends Activity {
                         && !(problem instanceof LocalAircon.DeviceError || problem instanceof LocalAircon.LinkFailure
                             || problem instanceof LocalAircon.RateLimited || problem instanceof LocalAircon.WriteLocked
                             || LocalAircon.lostEndpoint(problem))
-                        ? t("command.uncertain") : controlError(problem);
+                        ? t("command.uncertain")
+                        : batch != null && invalidReply ? t("command.invalid_reply") : controlError(problem);
                     // An unconfirmed reply can carry a last observation, never a new current status.
                     if (result != null) unit.frame = result;
                     unit.transientLoss = false;
@@ -994,12 +996,14 @@ public final class MainActivity extends Activity {
                     unit.routeConfirmed = false;
                     unit.retryAfter = android.os.SystemClock.elapsedRealtime() + 120000;
                     recoverAddress(unit);
-                } else if (cooling==0 && (lost || readTimeout)) {
+                } else if (cooling==0 && (lost || readTimeout || invalidReply)) {
+                    // IZ-024: one bounded read-only retry after 10 s; an invalid reply never triggers address recovery.
                     if (++unit.reachabilityFailures >= 2) { unit.transientLoss = false; if (lost) recoverAddress(unit); }
                     else {
                         unit.transientLoss = true;
                         unit.retryAfter = android.os.SystemClock.elapsedRealtime() + 10000;
-                        unit.error = t("info.reconnecting");
+                        unit.error = t(!invalidReply ? "info.reconnecting"
+                            : batch != null ? "command.invalid_reply" : "unit.invalid_response");
                         clearPending(unit);
                         ui.postDelayed(() -> { if (!destroyed && foreground && units.get(unit.id) == unit) refresh(unit); }, 10000);
                     }
@@ -1516,6 +1520,7 @@ public final class MainActivity extends Activity {
             return message;
         }
         if (error instanceof LocalAircon.RateLimited) return t("unit.rate_limited");
+        if (error instanceof LocalAircon.InvalidResponse) return t("unit.invalid_response");
         if (error instanceof LocalAircon.Unconfirmed) return t("command.unconfirmed");
         if (error instanceof LocalAircon.WriteLocked) return t("unit.write_locked", ((LocalAircon.WriteLocked) error).seconds);
         if (error instanceof LocalAircon.LinkFailure) return t(((LocalAircon.LinkFailure) error).key);
