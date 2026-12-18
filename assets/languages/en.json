@@ -318,7 +318,8 @@
     "unit.onboard_added_none": "No air conditioner was added.",
     "unit.onboard_manual": "Do you want to add another air conditioner manually?",
     "unit.onboard_manual_first": "Do you want to add an air conditioner manually?",
-    "unit.onboard_none": "No air conditioners were detected. Please send us your log! Do you want to add a demo air conditioner or add an air conditioner manually?"
+    "unit.onboard_none": "No air conditioners were detected. Please send us your log! Do you want to add a demo air conditioner or add an air conditioner manually?",
+    "unit.onboard_no_new": "No new air conditioners were found."
   },
   "order": 1
 }

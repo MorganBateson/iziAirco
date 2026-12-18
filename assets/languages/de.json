@@ -318,7 +318,8 @@
     "unit.onboard_added_none": "Es wurde keine Klimaanlage hinzugefügt.",
     "unit.onboard_manual": "Möchten Sie manuell eine weitere Klimaanlage hinzufügen?",
     "unit.onboard_manual_first": "Möchten Sie eine Klimaanlage manuell hinzufügen?",
-    "unit.onboard_none": "Es wurden keine Klimaanlagen erkannt. Bitte senden Sie uns Ihr Protokoll! Möchten Sie eine Demo-Klimaanlage oder manuell eine Klimaanlage hinzufügen?"
+    "unit.onboard_none": "Es wurden keine Klimaanlagen erkannt. Bitte senden Sie uns Ihr Protokoll! Möchten Sie eine Demo-Klimaanlage oder manuell eine Klimaanlage hinzufügen?",
+    "unit.onboard_no_new": "Es wurden keine neuen Klimaanlagen gefunden."
   },
   "order": 3
 }

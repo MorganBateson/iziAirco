@@ -318,7 +318,8 @@
     "unit.onboard_added_none": "Er is geen airco toegevoegd.",
     "unit.onboard_manual": "Wilt u handmatig nog een airco toevoegen?",
     "unit.onboard_manual_first": "Wilt u handmatig een airco toevoegen?",
-    "unit.onboard_none": "Er zijn geen airco’s gedetecteerd. Stuur aub uw log naar ons op! Wilt u een demo-airco toevoegen of handmatig een airco toevoegen?"
+    "unit.onboard_none": "Er zijn geen airco’s gedetecteerd. Stuur aub uw log naar ons op! Wilt u een demo-airco toevoegen of handmatig een airco toevoegen?",
+    "unit.onboard_no_new": "Er zijn geen nieuwe airco’s gevonden."
   },
   "order": 2
 }

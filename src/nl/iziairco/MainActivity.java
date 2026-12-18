@@ -3870,12 +3870,116 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** IZ-053: an empty physical installation starts a fresh explicit onboarding search; otherwise the existing form. */
+    /** IZ-053: an explicit Add searches once and auto-pairs eligible units; with paired units only new modules. */
     private void startAdd() {
-        if(units.values().stream().anyMatch(u->!LocalAircon.DEMO.equals(u.address))){setup(null);return;}
+        if(units.values().stream().anyMatch(u->!LocalAircon.DEMO.equals(u.address))){discoverNew();return;}
         if((brandDialog!=null&&brandDialog.isShowing())||activeBulk!=null)return;
         prefs.edit().remove(DETECTED_BRAND).apply();
         detectBrand();
+    }
+
+    /** IZ-053 (owner 2026-12-18): with physical units paired, one explicit search; only new modules are paired. */
+    private void discoverNew() {
+        LanScope route=localRoute;
+        String brand=activeBrand();
+        if(route==null||!route.wifi(this)||!communicationAllowed()||explicitSearch||"NONE".equals(brand)
+                ||(brandDialog!=null&&brandDialog.isShowing())||activeBulk!=null){setup(null);return;}
+        stopDiscovery();discovered.clear();daikinHosts.clear();brandHosts.clear();brandHostsGeneration=-1;
+        explicitSearch=true;
+        long epoch=discoveryEpoch,generation=routeGeneration;
+        boolean daikin="DAIKIN".equals(brand);
+        LinearLayout form=column();form.setGravity(Gravity.CENTER_HORIZONTAL);
+        form.setPadding(dp(20),dp(10),dp(20),dp(10));
+        add(form,new BrandRadar(),132,132);
+        TextView message=label(t("unit.scan_candidates",0),15,true,NAVY);
+        message.setGravity(Gravity.CENTER);message.setMinLines(2);
+        message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        add(form,message,-1,-2);
+        AlertDialog scan=dialogBuilder().setTitle(t("unit.add")).setView(form)
+            .setNegativeButton(t("common.cancel"),null).create();
+        brandDialog=scan;
+        boolean[] finished={false};
+        java.util.List<String> udpLive=new ArrayList<>();
+        scan.setOnDismissListener(d->{
+            if(brandDialog==scan)brandDialog=null;
+            if(!finished[0]&&discoveryEpoch==epoch)stopDiscovery();
+        });
+        java.util.function.BooleanSupplier valid=()->!destroyed&&!finished[0]&&brandDialog==scan&&scan.isShowing()
+            &&epoch==discoveryEpoch&&generation==routeGeneration&&communicationAllowed()&&sameLan(route)&&brand.equals(activeBrand());
+        // Only addresses not already used by a paired unit; module identity is checked again by BulkAdd.
+        java.util.function.Function<java.util.Collection<String>,ArrayList<String>> fresh=seen->{
+            java.util.LinkedHashSet<String> hosts=new java.util.LinkedHashSet<>();
+            for(String host:seen)if(route.contains(host)&&matchingUnit(null,host,null)==null)hosts.add(host);
+            return new ArrayList<>(hosts);
+        };
+        Runnable abandon=()->{if(scan.isShowing())scan.dismiss();};
+        java.util.function.Consumer<Boolean> done=complete->{
+            if(!valid.getAsBoolean()){abandon.run();return;}
+            ArrayList<String> hosts=new ArrayList<>();
+            for(String host:fresh.apply(discovered.values()))if(routeCurrent(route,generation,host))hosts.add(host);
+            finished[0]=true;
+            if(discoveryEpoch==epoch)stopDiscovery();
+            scan.dismiss();
+            discoveryDiagnostics.record("Onboarding · search for new units "+(complete?"complete":"incomplete")+" · new "+hosts.size());
+            if(hosts.isEmpty()){showNoNewAircons(complete);return;}
+            if(!complete)Toast.makeText(this,t("unit.scan_partial"),Toast.LENGTH_LONG).show();
+            ArrayList<String> brands=new ArrayList<>();
+            for(int i=0;i<hosts.size();i++)brands.add(brand);
+            activeBulk=new BulkAdd(hosts,brands,false,route,generation,true);
+            activeBulk.start();
+        };
+        scan.show();
+        ui.post(new Runnable(){
+            @Override public void run(){
+                if(finished[0]||!scan.isShowing())return;
+                if(!valid.getAsBoolean()){abandon.run();return;}
+                String next=t("unit.scan_candidates",fresh.apply(daikin?udpLive:discovered.values()).size());
+                if(!next.contentEquals(message.getText()))message.setText(next);
+                ui.postDelayed(this,250L);
+            }
+        });
+        if(daikin){
+            daikinScan=true;
+            discoveryDiagnostics.record("Daikin · UDP discovery started");
+            io.execute(()->{
+                java.util.Map<String,String> results=java.util.Collections.emptyMap();Exception failure=null;
+                try{results=DaikinDiscovery.search(route,()->!destroyed&&foreground&&epoch==discoveryEpoch&&generation==routeGeneration,
+                    discoveryDiagnostics::record,hosts->ui.post(()->{
+                        if(valid.getAsBoolean()){udpLive.clear();udpLive.addAll(hosts);}
+                    }));}
+                catch(Exception e){failure=e;}
+                java.util.Map<String,String> found=results;Exception failed=failure;
+                ui.post(()->{
+                    if(!valid.getAsBoolean()){abandon.run();return;}
+                    daikinScan=false;
+                    if(failed!=null){discoveryDiagnostics.record("Daikin · Discovery failed · "+failed.getClass().getSimpleName());done.accept(false);return;}
+                    int n=1;
+                    for(String host:found.values())if(routeCurrent(route,generation,host)){discovered.put("Daikin "+n++,host);daikinHosts.add(host);}
+                    discoveryDiagnostics.record("Daikin · Discovery complete · "+discovered.size());
+                    done.accept(true);
+                });
+            });
+            return;
+        }
+        startDiscovery();
+        NsdManager.DiscoveryListener origin=discovery;
+        MhiDiscoverySession<NsdServiceInfo> session=nsdSession;
+        ui.postDelayed(()->{
+            if(!valid.getAsBoolean()){abandon.run();return;}
+            MhiDiscoverySession.Outcome outcome=origin!=null&&discovery==origin&&session!=null
+                ?session.outcome():MhiDiscoverySession.Outcome.INCOMPLETE;
+            stopNsd();
+            discoveryDiagnostics.record("WF-RAC · Search "+outcome+" · "+discovered.size());
+            done.accept(outcome!=MhiDiscoverySession.Outcome.INCOMPLETE);
+        },MhiDiscoverySession.WINDOW_MS);
+    }
+
+    private void showNoNewAircons(boolean complete) {
+        if(destroyed)return;
+        String text=(complete?t("unit.onboard_no_new"):t("unit.scan_partial"))+"\n\n"+t("unit.onboard_manual_first");
+        dialogBuilder().setTitle(t("unit.add")).setMessage(text)
+            .setNegativeButton(t("common.no"),(d,w)->navigate(OVERVIEW))
+            .setPositiveButton(t("common.yes"),(d,w)->setup(null)).show();
     }
 
     private void showNoAircons() {
