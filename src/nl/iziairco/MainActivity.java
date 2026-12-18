@@ -125,6 +125,7 @@ public final class MainActivity extends Activity {
     private static final int DETAIL_TRACK = 0xFFBDCCE1;
     private static final int[] MODE_SELECTED = {0xFFB4CBEF, 0xFFFFC58D, 0xFFBFCDDF};
     private String page = OVERVIEW;
+    private long lastInteractionAt;
     private boolean touching;
     private long scrolledAt;
     private int restoreScrollY = -1;
@@ -159,6 +160,10 @@ public final class MainActivity extends Activity {
                 // The selected affected HTTPS module stays fresher; other devices poll less often.
                 // A per-installation jitter reduces synchronized requests without coordinating across phones.
                 long interval=pollInterval(unit);
+                // IZ-045: an unattended client lengthens only its own local 429 backoff for this unit.
+                if(!LocalAircon.DEMO.equals(unit.address))
+                    unit.client.idleObserver(PollPolicy.idle(now,lastInteractionAt)
+                        && !PollPolicy.recentCommand(now,unit.lastCommandAt));
                 long cooling=rateLimitRemaining(unit);
                 if(cooling>0) {
                     // Do not advance to another polling interval merely because a cooldown blocks a read.
@@ -194,7 +199,7 @@ public final class MainActivity extends Activity {
         String entrustMessage;
         boolean recovering;
         int reachabilityFailures, recoveryAttempts;
-        long nextRecovery;
+        long nextRecovery, lastCommandAt;
         android.net.Network recoveryLan;
         final CommandBuffer commands = new CommandBuffer();
         Runnable commandFlush;
@@ -384,6 +389,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         foreground = true;
+        lastInteractionAt = android.os.SystemClock.elapsedRealtime();
         if (deferredBulkSummary != null) {
             Toast.makeText(this, deferredBulkSummary, Toast.LENGTH_LONG).show();
             deferredBulkSummary = null;
@@ -589,7 +595,23 @@ public final class MainActivity extends Activity {
 
     private long pollInterval(Unit unit) {
         boolean sensitive=unit.client.profile().startsWith("WF-RAC-HTTPS · wifi 33 · MCU 222");
-        return PollPolicy.interval(sensitive,unit.id.equals(page),operator,unit.id);
+        long now=android.os.SystemClock.elapsedRealtime();
+        return PollPolicy.interval(sensitive,unit.id.equals(page),PollPolicy.recentCommand(now,unit.lastCommandAt),
+            PollPolicy.idle(now,lastInteractionAt),operator,unit.id);
+    }
+
+    // IZ-045: renewed activity after an idle period returns at once to the active cadence.
+    // Only the schedule is advanced; statusDue and existing cooldowns still decide whether a read is sent.
+    private void noteInteraction() {
+        long now=android.os.SystemClock.elapsedRealtime();
+        boolean wasIdle=PollPolicy.idle(now,lastInteractionAt);
+        lastInteractionAt=now;
+        if(!wasIdle) return;
+        for(Unit unit:units.values()) {
+            if(!LocalAircon.DEMO.equals(unit.address)) unit.client.idleObserver(false);
+            unit.nextPollAt=Math.min(unit.nextPollAt,now);
+        }
+        if(foreground) { ui.removeCallbacks(poll); ui.post(poll); }
     }
 
     private void refresh(Unit unit) {
@@ -794,6 +816,7 @@ public final class MainActivity extends Activity {
             return;
         }
         if (batch.settings.size() > 1) unit.diagnostics.record("WF-RAC · Commands combined · #" + batch.generation);
+        unit.lastCommandAt = android.os.SystemClock.elapsedRealtime();
         submit(unit, batch);
     }
 
@@ -1097,7 +1120,7 @@ public final class MainActivity extends Activity {
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
         int action = event.getActionMasked();
-        if (action == android.view.MotionEvent.ACTION_DOWN) touching = true;
+        if (action == android.view.MotionEvent.ACTION_DOWN) { touching = true; noteInteraction(); }
         try {
             return super.dispatchTouchEvent(event);
         } finally {

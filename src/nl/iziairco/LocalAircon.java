@@ -175,6 +175,10 @@ final class LocalAircon {
 
     boolean canCombine() { return v2; }
 
+    // IZ-045: set by the UI scheduler; only lengthens this client's own local 429 backoff.
+    private volatile boolean idleObserver;
+    void idleObserver(boolean value) { idleObserver = value; }
+
     long cooldownRemaining() { if(daikin!=null)return daikin.cooldown();return Math.max(0, blockedUntil() - SystemClock.elapsedRealtime()); }
 
     boolean throttled() {
@@ -843,7 +847,8 @@ final class LocalAircon {
                 String identity = deviceId != null ? deviceId : expected.device != null ? expected.device
                     : expected.mac != null ? expected.mac : address;
                 long delay = PollPolicy.rateLimitDelay(minimum, shared.refusals, operator,
-                    identity.replace(":", "").toLowerCase(Locale.ROOT));
+                    identity.replace(":", "").toLowerCase(Locale.ROOT), idleObserver,
+                    java.util.concurrent.ThreadLocalRandom.current().nextDouble(0d, 0.25d));
                 shared.refusals = Math.min(shared.refusals + 1, 5);
                 long now = SystemClock.elapsedRealtime();
                 shared.blockedUntil = PollPolicy.deadline(now, delay);
