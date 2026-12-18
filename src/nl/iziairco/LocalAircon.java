@@ -252,6 +252,7 @@ final class LocalAircon {
             throw new LinkFailure("unit.invalid_state");
         }
         observed(frame, phase);
+        recordStatusIdentity(contents);
         if (frame.reducedStatus) reducedSeen = true;
         diagnostics.statusTiming(scheme, lastStatusMillis);
         observeWriteLock(contents);
@@ -282,6 +283,18 @@ final class LocalAircon {
             + (v2 ? "2" : "1") + " · model group " + (frame.model > 0 ? frame.model : "—");
         capabilityProfile = firmwareSummary + "/" + frame.model;
         return frame;
+    }
+
+    // IZ-046 passive diagnostic: only an already received, verified status response; no request,
+    // no identity decision, no identifiers. Logged once per client and again only when it changes.
+    private StatusIdentity.Result statusIdentity;
+    private void recordStatusIdentity(JSONObject contents) {
+        StatusIdentity.Result result = StatusIdentity.classify(
+            contents.has("airconId") && !contents.isNull("airconId") ? contents.optString("airconId") : null, deviceId, mac);
+        if (result == statusIdentity) return;
+        statusIdentity = result;
+        diagnostics.record("WF-RAC · Status identity (diagnostic only) · " + result + " · "
+            + scheme.toUpperCase(Locale.ROOT));
     }
 
     private void observeWriteLock(JSONObject contents) {

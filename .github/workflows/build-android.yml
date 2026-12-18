@@ -188,6 +188,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/rc4-tests"
           javac -d "$RUNNER_TEMP/rc4-tests" src/nl/iziairco/{AirconFrame,CommandBuffer,PollPolicy,VpnRoutePolicy,LifecyclePolicy}.java tests/Rc4Smoke.java
           java -cp "$RUNNER_TEMP/rc4-tests" nl.iziairco.Rc4Smoke
+          javac -d "$RUNNER_TEMP/rc4-tests" src/nl/iziairco/StatusIdentity.java tests/StatusIdentitySmoke.java
+          java -cp "$RUNNER_TEMP/rc4-tests" nl.iziairco.StatusIdentitySmoke
       - name: Bounded HTTPS command preflight recovery regression
         run: |
           mkdir -p "$RUNNER_TEMP/preflight-tests"
