@@ -230,7 +230,7 @@ jobs:
           javac -d "$RUNNER_TEMP/discovery-tests" src/nl/iziairco/{AirconFrame,DaikinProtocol,DaikinDiscoveryStats}.java tests/DaikinDiscoverySmoke.java
           java -cp "$RUNNER_TEMP/discovery-tests" nl.iziairco.DaikinDiscoverySmoke
       - name: Build unsigned APK
-        run: bash build.sh --unsigned out/iziairco-0.5.2-RC12-unsigned.apk
+        run: bash build.sh --unsigned out/iziairco-0.5.3-unsigned.apk
       - name: HTTP 429 cooldown and recovery policy regression
         run: |
           mkdir -p "$RUNNER_TEMP/rate-limit-tests"
@@ -251,7 +251,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apk=out/iziairco-0.5.2-RC12-unsigned.apk
+          apk=out/iziairco-0.5.3-unsigned.apk
           "$ANDROID_BUILD_TOOLS/zipalign" -c -p 4 "$apk"
           "$ANDROID_BUILD_TOOLS/aapt2" dump badging "$apk" > out/badging.txt
           cat out/badging.txt
@@ -260,13 +260,13 @@ jobs:
             echo "Unexpected signed APK" >&2
             exit 1
           fi
-          (cd out && sha256sum iziairco-0.5.2-RC12-unsigned.apk > SHA256SUMS.txt)
+          (cd out && sha256sum iziairco-0.5.3-unsigned.apk > SHA256SUMS.txt)
           cat out/SHA256SUMS.txt
       - name: Verify cleanup resources and measure candidate
         shell: bash
         run: |
           set -euo pipefail
-          apk=out/iziairco-0.5.2-RC12-unsigned.apk
+          apk=out/iziairco-0.5.3-unsigned.apk
           "$ANDROID_BUILD_TOOLS/aapt2" dump resources "$apk" > out/resources.txt
           if grep -E 'drawable/(iziairco_logo|waves)([[:space:]]|$)' out/resources.txt; then
             echo "Obsolete drawable remains" >&2
@@ -294,9 +294,9 @@ jobs:
           "$ANDROID_BUILD_TOOLS/zipalign" -c -p 4 out/repeat-unsigned.apk
           "$ANDROID_BUILD_TOOLS/aapt2" dump badging out/repeat-unsigned.apk > out/repeat-badging.txt
           python3 scripts/ci-verify.py verify out/repeat-unsigned.apk out/repeat-badging.txt
-          python3 scripts/ci-verify.py compare out/iziairco-0.5.2-RC12-unsigned.apk out/repeat-unsigned.apk
+          python3 scripts/ci-verify.py compare out/iziairco-0.5.3-unsigned.apk out/repeat-unsigned.apk
           (cd out && sha256sum -c SHA256SUMS.txt)
-      - name: Confirm RC12 delivery metadata and provenance
+      - name: Confirm 0.5.3 delivery metadata and provenance
         shell: bash
         run: |
           set -euo pipefail
@@ -304,27 +304,27 @@ jobs:
           import pathlib, re, xml.etree.ElementTree as ET
           manifest = ET.parse("AndroidManifest.xml").getroot()
           release = ET.parse("res/values/release.xml").getroot()
-          assert manifest.get("{http://schemas.android.com/apk/res/android}versionCode") == "43"
-          assert release.findtext("string[@name='app_version']") == "0.5.2 RC12"
-          assert release.findtext("string[@name='release_date']") == "2026-12-17"
+          assert manifest.get("{http://schemas.android.com/apk/res/android}versionCode") == "44"
+          assert release.findtext("string[@name='app_version']") == "0.5.3"
+          assert release.findtext("string[@name='release_date']") == "2026-12-18"
           badging = pathlib.Path("out/badging.txt").read_text()
           package = next(line for line in badging.splitlines() if line.startswith("package:"))
-          assert "versionCode='43'" in package and "versionName='0.5.2 RC12'" in package
+          assert "versionCode='44'" in package and "versionName='0.5.3'" in package
           resources = pathlib.Path("out/resources.txt").read_text()
           match = re.search(r"(?m)^\s*resource\s+\S+\s+(?:\S+:)?string/release_date\b[^\n]*\n([\s\S]*?)(?=^\s*resource\s+|\Z)", resources)
-          assert match and "2026-12-17" in match.group(1), "Packaged release date mismatch"
-          print("RC12 delivery metadata PASS: code43, 0.5.2 RC12, 2026-12-17")
+          assert match and "2026-12-18" in match.group(1), "Packaged release date mismatch"
+          print("0.5.3 delivery metadata PASS: code44, 0.5.3, 2026-12-18")
           PY
           (cd out && sha256sum -c SHA256SUMS.txt)
-          printf 'source_commit=%s\nworkflow_run=%s\nversionName=0.5.2 RC12\nversionCode=43\nrelease_date=2026-12-17\nunsigned=true\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > out/BUILD-INFO.txt
+          printf 'source_commit=%s\nworkflow_run=%s\nversionName=0.5.3\nversionCode=44\nrelease_date=2026-12-18\nunsigned=true\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > out/BUILD-INFO.txt
           cat out/BUILD-INFO.txt
-      - name: Upload verified unsigned RC12 handoff
-        if: github.ref == 'refs/heads/feature/0.5.2-RC12'
+      - name: Upload verified unsigned 0.5.3 handoff
+        if: github.ref == 'refs/heads/feature/0.5.3'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: iziAirco-0.5.2-RC12-unsigned
+          name: iziAirco-0.5.3-unsigned
           path: |
-            out/iziairco-0.5.2-RC12-unsigned.apk
+            out/iziairco-0.5.3-unsigned.apk
             out/SHA256SUMS.txt
             out/badging.txt
             out/BUILD-INFO.txt

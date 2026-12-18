@@ -1,3 +1,13 @@
+## 0.5.3 — unsigned release candidate (2026-12-18)
+
+- IZ-086: bounded change-only verified status and command-guard diagnostics.
+- IZ-031: prioritize verified external settings changes and discard stale pending intent; no automatic replay.
+- IZ-050: publish fresh verified preflight status independently of a rejected command outcome.
+- IZ-084: correct horizontal vane artwork while preserving existing position numbering and conservative Swing status.
+- IZ-085: display reported Fan-only mode, with WF-RAC writes gated on verified unit evidence.
+- IZ-022/023: remove unverified HIGH POWER and ECONOMY controls; preserve existing phone/tablet layouts and genuine controls. Protocol research remains open.
+- Version code 44. Existing package, permissions and local-network security unchanged. Owner signing, hardware acceptance, Play Protect verification and publication pending.
+
 ## 0.5.2 RC12 — unsigned release candidate (2026-12-17)
 
 - IZ-024: bounded recovery of pinned HTTPS command preflight; never replay a sent command.
