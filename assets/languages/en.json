@@ -285,8 +285,6 @@
     "rc.charity_body": "All proceeds after transaction fees go to charity.",
     "rc.online": "Online",
     "rc.wifi": "Connected over Wi-Fi",
-    "rc.ventilate": "Fan",
-    "rc.unsupported": "Support not verified",
     "rc.setpoint": "Set temperature",
     "rc.fan": "Fan",
     "rc.flow": "Flow direction",

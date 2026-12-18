@@ -777,7 +777,6 @@ public final class MainActivity extends Activity {
         }
         if (field == AirconFrame.Field.TEMPERATURE && !TemperatureLimits.valid(value)) return;
         if (field != AirconFrame.Field.POWER && !operatingControls(unit)) return;
-        if (field == AirconFrame.Field.MODE && value == AirconFrame.FAN_ONLY && !unit.client.supportsFanOnly(unit.frame)) return;
         if (field == AirconFrame.Field.FAN && mode(unit) == AirconFrame.DRY) return;
         if (field == AirconFrame.Field.POWER && value == 0) unit.commands.discardSettings();
         unit.commandError = null;
@@ -2789,8 +2788,7 @@ public final class MainActivity extends Activity {
         modes.setPadding(dp(4),dp(3),dp(4),dp(3));
         int[] modeValues = {AirconFrame.COOL,AirconFrame.HEAT,AirconFrame.DRY,AirconFrame.FAN_ONLY};
         for(int value:modeValues) {
-            boolean supported=value!=AirconFrame.FAN_ONLY || unit.client.supportsFanOnly(unit.frame);
-            // Report the selected mode independently of whether it can be written.
+            // IZ-085: Fan-only is an ordinary operating mode, like Cool/Heat/Dry (capability != state).
             boolean selected=mode(unit)==value;
             LinearLayout tile=column();
             tile.setSelected(selected);
@@ -2800,7 +2798,7 @@ public final class MainActivity extends Activity {
             if(selected) modeAccent(tile, value);
             int tint=selected && value!=AirconFrame.DRY ? Color.WHITE : NAVY;
             add(tile,new Rc2Artwork(this,modeIcon(value),tint),20,20);
-            String wording = supported || selected ? modeLabel(value) : t("rc.ventilate");
+            String wording = modeLabel(value);
             TextView caption=label(wording,11,selected,tint);
             caption.setGravity(Gravity.CENTER);
             add(tile,caption,-1,-2);
@@ -2809,9 +2807,8 @@ public final class MainActivity extends Activity {
                 description += " · " + t("command.queued");
             else if(selected && (!online(unit) || unit.frame==null || !unit.frame.verifiedStatus))
                 description += " · " + t("unit.stale");
-            if(supported) bindClick(tile,description,()->change(unit,AirconFrame.Field.MODE,value));
-            else tile.setContentDescription(description + " · " + t("rc.unsupported"));
-            tile.setEnabled(controls && supported);
+            bindClick(tile,description,()->change(unit,AirconFrame.Field.MODE,value));
+            tile.setEnabled(controls);
             // Preserve any reported selected mode's accent without enabling blocked controls.
             tile.setAlpha((tile.isEnabled() || selected)?1f:.53f);
             weight(modes,tile);

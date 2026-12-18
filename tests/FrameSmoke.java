@@ -77,20 +77,14 @@ public final class FrameSmoke {
         AirconFrame heat=modeFrame(1,0x10,true,false,false);
         if(!fanOnly.verifiedStatus || fanOnly.mode!=AirconFrame.FAN_ONLY || fanOnly.fan!=heat.fan)
             throw new AssertionError("Fan-only mode is not fan speed");
-        boolean seen=fanOnly.fanOnlySeenAfter(false);
-        if(!seen || !heat.fanOnlySeenAfter(seen) || heat.fanOnlySeenAfter(false)
-                || !heat.canWriteFanOnly(seen) || heat.canWriteFanOnly(false))
-            throw new AssertionError("per-client observed mode gate");
-        for(AirconFrame unsupported : new AirconFrame[]{modeFrame(2,0x0C,true,false,false),
-                modeFrame(1,0x0C,true,true,false),modeFrame(1,0x0C,true,false,true)}) {
-            if(unsupported.fanOnlySeenAfter(false) || unsupported.fanOnlySeenAfter(true)
-                    || unsupported.canWriteFanOnly(true)) throw new AssertionError("unsupported Fan-only");
-        }
+        // IZ-085 (2026-12-18): no per-model/observation capability gate; decoding stays exact.
         AirconFrame offFan=modeFrame(1,0x0C,false,false,false);
-        if(offFan.fanOnlySeenAfter(false) || offFan.canWriteFanOnly(true))
-            throw new AssertionError("off unit cannot establish or use Fan-only capability");
+        if(!offFan.verifiedStatus || offFan.mode!=AirconFrame.FAN_ONLY || offFan.on)
+            throw new AssertionError("Fan-only reported while off is state, not capability");
+        AirconFrame otherGroup=modeFrame(2,0x0C,true,false,false);
+        if(otherGroup.mode!=AirconFrame.FAN_ONLY) throw new AssertionError("Fan-only decoded for every model group");
         AirconFrame unknown=modeFrame(1,0x14,true,false,false);
-        if(unknown.mode==AirconFrame.FAN_ONLY || unknown.fanOnlySeenAfter(false))
+        if(unknown.mode==AirconFrame.FAN_ONLY)
             throw new AssertionError("unknown mode not Fan-only");
         byte[] fanCommand=AirconFrame.encode(AirconFrame.Field.MODE,AirconFrame.FAN_ONLY);
         byte[] fanFull=heat.encodeFull(AirconFrame.Field.MODE,AirconFrame.FAN_ONLY);
@@ -99,7 +93,7 @@ public final class FrameSmoke {
         byte[] heatCommand=fanOnly.encodeFull(AirconFrame.Field.MODE,AirconFrame.HEAT);
         if((heatCommand[2]&0x3C)!=0x30 || (heatCommand[27]&0x3C)!=0x10)
             throw new AssertionError("return to heat");
-        System.out.println("Fan-only mode PASS: verified 0x0C, group-1 observation gate, unsupported/invalid/reduced/off isolation, single/full write and return to heat");
+        System.out.println("Fan-only mode PASS: verified 0x0C as ordinary mode for all groups, off-state decoding, single/full write and return to heat");
         System.out.println("Frame smoke tests passed (including horizontal positions 0–7 synthetic receive and command encoding)");
     }
 }

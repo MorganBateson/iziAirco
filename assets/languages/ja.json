@@ -285,8 +285,6 @@
     "rc.charity_body": "決済手数料を差し引いた収益は、全額を慈善活動に寄付します。",
     "rc.online": "オンライン",
     "rc.wifi": "Wi-Fiに接続済み",
-    "rc.ventilate": "送風",
-    "rc.unsupported": "対応未確認",
     "rc.setpoint": "設定温度",
     "rc.fan": "風量",
     "rc.flow": "風向",

@@ -144,20 +144,6 @@ final class AirconFrame {
         return new AirconFrame(b);
     }
 
-    // Group 1 is the only owner-observed WF-RAC model group with Fan-only via Smart M-Air.
-    // An actual verified on/complete Fan-only observation is required per local client.
-    private boolean fanOnlyModelEvidence() {
-        return !daikin && verifiedStatus && !reducedStatus && model == 1;
-    }
-
-    boolean fanOnlySeenAfter(boolean previouslySeen) {
-        return fanOnlyModelEvidence() && (previouslySeen || (on && mode == FAN_ONLY));
-    }
-
-    boolean canWriteFanOnly(boolean observed) {
-        return fanOnlyModelEvidence() && on && observed;
-    }
-
     // A confirmed complete receive frame can prove a normal requested state is already true.
     // Exclude directions (which can cancel 3D Auto), ENTRUST and SILENT service commands.
     boolean alreadyMatchesOrdinary(java.util.Map<Field,Integer> settings) {
