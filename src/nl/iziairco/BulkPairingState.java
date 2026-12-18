@@ -27,6 +27,12 @@ final class BulkPairingState {
         if(stopped)return false;
         stopped=true;return true;
     }
+    /** Honest progress: completed candidates only, never ahead of the actual work. */
+    static int percent(int processed,int total){
+        if(total<=0)return 100;
+        int done=Math.max(0,Math.min(processed,total));
+        return (int)((long)done*100L/total);
+    }
     int added(){return added;}
     int failed(){return failed;}
     // Explicit skips and all unprocessed items, including an interrupted candidate.

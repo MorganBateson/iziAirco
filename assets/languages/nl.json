@@ -311,7 +311,14 @@
     "unit.overview": "Mijn airco's",
     "unit.move_up": "Omhoog verplaatsen",
     "unit.move_down": "Omlaag verplaatsen",
-    "unit.order_failed": "De volgorde van de airco's kon niet worden opgeslagen."
+    "unit.order_failed": "De volgorde van de airco's kon niet worden opgeslagen.",
+    "unit.onboard_progress": "Airco %1$d van %2$d controleren",
+    "unit.onboard_added_one": "1 airco is toegevoegd.",
+    "unit.onboard_added_many": "%1$d airco’s zijn toegevoegd.",
+    "unit.onboard_added_none": "Er is geen airco toegevoegd.",
+    "unit.onboard_manual": "Wilt u handmatig nog een airco toevoegen?",
+    "unit.onboard_manual_first": "Wilt u handmatig een airco toevoegen?",
+    "unit.onboard_none": "Er zijn geen airco’s gedetecteerd. Stuur aub uw log naar ons op! Wilt u een demo-airco toevoegen of handmatig een airco toevoegen?"
   },
   "order": 2
 }

@@ -72,7 +72,7 @@ jobs:
       - name: Bulk pairing regression
         run: |
           mkdir -p "$RUNNER_TEMP/bulk-pairing-tests"
-          javac -d "$RUNNER_TEMP/bulk-pairing-tests" src/nl/iziairco/BulkPairingState.java tests/BulkPairingSmoke.java
+          javac -d "$RUNNER_TEMP/bulk-pairing-tests" src/nl/iziairco/BulkPairingState.java src/nl/iziairco/DemoNames.java tests/BulkPairingSmoke.java
           java -cp "$RUNNER_TEMP/bulk-pairing-tests" nl.iziairco.BulkPairingSmoke
       - name: Compact status line regression
         run: |
@@ -127,6 +127,18 @@ jobs:
           assert 'FAN_ONLY_SUPPORT_UNVERIFIED' not in local
           assert local.index('throw rejectedPreflight("unit.invalid_state", "FAN_IN_DRY_MODE", current)') < local.index('checkPreflightWriteLock(current);')
           print('PASS: Fan-only ordinary mode with existing preflight, selected state and four locales')
+          # IZ-053 (2026-12-18): empty physical installation auto-pairs via existing sequential gates; explicit TLS trust kept.
+          assert 'addUnit.setOnClickListener(v -> startAdd());' in main
+          assert 'activeBulk=new BulkAdd(hosts,brands,false,route,generation,true);' in main
+          assert 'name="Airco "+DemoNames.nextNumber("Airco",1L,used);' in main
+          assert '.setPositiveButton(t("tls.trust"),(d,w)->accepted[0]=true)' in main
+          assert '.setNeutralButton(t("log.send"),(d,w)->sendLog())' in main
+          assert 'if(!incomplete){scan.dismiss();showNoAircons();return;}' in main
+          for lang in ('en','nl','de','ja'):
+              data=json.loads(pathlib.Path(f'assets/languages/{lang}.json').read_text())['strings']
+              for key in ('unit.onboard_progress','unit.onboard_added_one','unit.onboard_added_many','unit.onboard_added_none','unit.onboard_manual','unit.onboard_manual_first','unit.onboard_none'):
+                  assert data[key].strip(), (lang,key)
+          print('PASS: IZ-053 onboarding auto-pair, naming, explicit trust, user-mediated log and four locales')
           print('PASS: four locales, privacy default, fixed status slot and no SSID/BSSID collection')
           PY
       - name: Indoor-unit artwork paint regression

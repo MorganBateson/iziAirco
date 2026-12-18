@@ -81,6 +81,7 @@ public final class MainActivity extends Activity {
     private boolean pairing;
     private BulkAdd activeBulk;
     private String deferredBulkSummary;
+    private Runnable deferredOnboarding;
     private volatile long discoveryEpoch;
     private boolean explicitSearch, daikinScan;
     private final java.util.Set<String> daikinHosts=new java.util.HashSet<>();
@@ -396,6 +397,11 @@ public final class MainActivity extends Activity {
         if (deferredBulkSummary != null) {
             Toast.makeText(this, deferredBulkSummary, Toast.LENGTH_LONG).show();
             deferredBulkSummary = null;
+        }
+        if (deferredOnboarding != null) {
+            Runnable ask = deferredOnboarding;
+            deferredOnboarding = null;
+            ask.run();
         }
         discoveryDiagnostics.record("APP_RESUMED · polling enabled");
         ui.removeCallbacks(poll);
@@ -1930,7 +1936,7 @@ public final class MainActivity extends Activity {
 
     private void addAddButton(LinearLayout parent) {
         TextView addUnit = button("+ " + t("unit.add"), 16, BLUE, NAVY);
-        addUnit.setOnClickListener(v -> setup(null));
+        addUnit.setOnClickListener(v -> startAdd());
         add(parent, addUnit, -1, 50);
     }
 
@@ -3864,6 +3870,35 @@ public final class MainActivity extends Activity {
         }
     }
 
+    /** IZ-053: an empty physical installation starts a fresh explicit onboarding search; otherwise the existing form. */
+    private void startAdd() {
+        if(units.values().stream().anyMatch(u->!LocalAircon.DEMO.equals(u.address))){setup(null);return;}
+        if((brandDialog!=null&&brandDialog.isShowing())||activeBulk!=null)return;
+        prefs.edit().remove(DETECTED_BRAND).apply();
+        detectBrand();
+    }
+
+    private void showNoAircons() {
+        if(destroyed)return;
+        discoveryDiagnostics.record("Onboarding · no air conditioners detected");
+        // The log is only sent through the existing user-reviewed privacy and preview flow.
+        dialogBuilder().setTitle(t("unit.add")).setMessage(t("unit.onboard_none"))
+            .setNegativeButton(t("common.no"),(d,w)->navigate(OVERVIEW))
+            .setNeutralButton(t("log.send"),(d,w)->sendLog())
+            .setPositiveButton(t("common.yes"),(d,w)->{addDemoAircon();setup(null);}).show();
+    }
+
+    private void showOnboardingResult(int added,int failed,int skipped) {
+        if(destroyed)return;
+        StringBuilder text=new StringBuilder(added==0?t("unit.onboard_added_none")
+            :added==1?t("unit.onboard_added_one"):t("unit.onboard_added_many",added));
+        if(failed+skipped>0)text.append("\n\n").append(t("unit.add_summary",added,failed,skipped));
+        text.append("\n\n").append(t(added==0?"unit.onboard_manual_first":"unit.onboard_manual"));
+        dialogBuilder().setTitle(t("unit.add")).setMessage(text.toString())
+            .setNegativeButton(t("common.no"),(d,w)->navigate(OVERVIEW))
+            .setPositiveButton(t("common.yes"),(d,w)->setup(null)).show();
+    }
+
     private void detectBrand(){
         if(brandDialog!=null&&brandDialog.isShowing())return;
         if(!"NONE".equals(activeBrand())){setup(null);return;}
@@ -3901,8 +3936,10 @@ public final class MainActivity extends Activity {
             finished[0]=true;
             if(probe[0]!=null){probe[0].cancel();probe[0]=null;}
             if(discoveryEpoch==epoch)stopDiscovery();
+            // A completed search with zero results differs from an incomplete or interrupted search.
+            if(!incomplete){scan.dismiss();showNoAircons();return;}
             radar.setVisibility(View.INVISIBLE);
-            message.setText(t(incomplete?"unit.brand_incomplete":"unit.brand_none"));
+            message.setText(t("unit.brand_incomplete"));
             scan.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
         };
         Runnable noBrand=()->endBrand.accept(true);
@@ -3914,7 +3951,13 @@ public final class MainActivity extends Activity {
             finished[0]=true;
             brandHosts.putAll(eligible);brandHostsGeneration=generation;
             prefs.edit().putString(DETECTED_BRAND,brand).apply();
-            stopDiscovery();scan.dismiss();setup(null);
+            stopDiscovery();scan.dismiss();
+            if(activeBulk!=null)return;
+            // Pair every eligible address with the existing sequential identity, duplicate and TLS-trust gates.
+            ArrayList<String> hosts=new ArrayList<>(new java.util.LinkedHashSet<>(eligible.values())),brands=new ArrayList<>();
+            for(int i=0;i<hosts.size();i++)brands.add(brand);
+            activeBulk=new BulkAdd(hosts,brands,false,route,generation,true);
+            activeBulk.start();
         };
         if(!valid.getAsBoolean()){noBrand.run();return;}
         explicitSearch=true;
@@ -4055,7 +4098,6 @@ public final class MainActivity extends Activity {
     }
 
     private void setup(Unit unit) {
-        if(unit==null&&"NONE".equals(activeBrand())){detectBrand();return;}
         if (unit != null && LocalAircon.DEMO.equals(unit.address)) {
             EditText name = new EditText(this); name.setText(unit.name);
             dialogBuilder().setTitle(t("common.name")).setView(name).setNegativeButton(t("common.cancel"),null)
@@ -4474,7 +4516,7 @@ public final class MainActivity extends Activity {
                 Toast.makeText(this,noRouteMessage(),Toast.LENGTH_LONG).show();return;
             }
             parent.dismiss();
-            activeBulk=new BulkAdd(hosts,brands,prefer,route,generation);
+            activeBulk=new BulkAdd(hosts,brands,prefer,route,generation,false);
             activeBulk.start();
         });
         chooser.show();
@@ -4483,23 +4525,37 @@ public final class MainActivity extends Activity {
     /** All state mutations are on the UI thread; worker permission uses the volatile state token. */
     private final class BulkAdd {
         private final ArrayList<String> hosts,brands;
-        private final boolean prefer;
+        private final boolean prefer,onboarding;
         private final LanScope route;
         private final long generation;
         private final BulkPairingState state;
         private final TextView message;
+        private final ProgressBar bar;
         private final AlertDialog progress;
         private AlertDialog trust;
         private ConnectionCheck probe;
 
-        BulkAdd(ArrayList<String> hosts,ArrayList<String> brands,boolean prefer,LanScope route,long generation) {
+        BulkAdd(ArrayList<String> hosts,ArrayList<String> brands,boolean prefer,LanScope route,long generation,boolean onboarding) {
             this.hosts=new ArrayList<>(hosts);this.brands=new ArrayList<>(brands);
-            this.prefer=prefer;this.route=route;this.generation=generation;
+            this.prefer=prefer;this.route=route;this.generation=generation;this.onboarding=onboarding;
             state=new BulkPairingState(hosts.size());
             message=label(t("unit.verifying"),15,false,NAVY);
             message.setPadding(dp(20),dp(15),dp(20),dp(15));
             message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            progress=dialogBuilder().setTitle(t("unit.add_all")).setView(message)
+            View content=message;
+            if(onboarding){
+                // Keep the radar; the total is known now, so progress is determinate and counts completed candidates.
+                LinearLayout body=column();body.setGravity(Gravity.CENTER_HORIZONTAL);
+                body.setPadding(dp(20),dp(10),dp(20),dp(10));
+                add(body,new BrandRadar(),132,132);
+                message.setGravity(Gravity.CENTER);
+                add(body,message,-1,-2);
+                bar=new ProgressBar(MainActivity.this,null,android.R.attr.progressBarStyleHorizontal);
+                bar.setMax(Math.max(1,hosts.size()));bar.setProgress(0);
+                add(body,bar,-1,-2);
+                content=body;
+            }else bar=null;
+            progress=dialogBuilder().setTitle(t(onboarding?"unit.add":"unit.add_all")).setView(content)
                 .setNegativeButton(t("common.cancel"),(d,w)->finish()).create();
             progress.setOnCancelListener(d->finish());
             progress.setOnDismissListener(d->finish());
@@ -4517,6 +4573,7 @@ public final class MainActivity extends Activity {
         }
 
         void finish() {
+            boolean completed=state.done();
             if(!state.stop())return;
             if(activeBulk==this)activeBulk=null;
             ConnectionCheck oldProbe=probe;probe=null;
@@ -4525,7 +4582,16 @@ public final class MainActivity extends Activity {
             if(oldTrust!=null&&oldTrust.isShowing())oldTrust.dismiss();
             if(progress.isShowing())progress.dismiss();
             if(destroyed)return;
-            String summary=t("unit.add_summary",state.added(),state.failed(),state.skipped());
+            int added=state.added(),failed=state.failed(),skipped=state.skipped();
+            if(onboarding){
+                discoveryDiagnostics.record("Onboarding · "+(completed?"complete":"stopped")+" · added "+added+" · failed "+failed+" · skipped "+skipped);
+                if(completed){
+                    Runnable ask=()->showOnboardingResult(added,failed,skipped);
+                    if(foreground)ask.run();else deferredOnboarding=ask;
+                    return;
+                }
+            }
+            String summary=t("unit.add_summary",added,failed,skipped);
             if(foreground)Toast.makeText(MainActivity.this,summary,Toast.LENGTH_LONG).show();
             else deferredBulkSummary=summary;
         }
@@ -4540,7 +4606,10 @@ public final class MainActivity extends Activity {
                     state.complete(index,BulkPairingState.Outcome.SKIPPED);continue;
                 }
                 if(!routeCurrent(route,generation,host)){finish();return;}
-                message.setText(t("unit.verifying")+" "+(index+1)+"/"+hosts.size());
+                if(onboarding){
+                    message.setText(t("unit.onboard_progress",index+1,hosts.size())+" · "+BulkPairingState.percent(index,hosts.size())+"%");
+                    bar.setProgress(index);
+                }else message.setText(t("unit.verifying")+" "+(index+1)+"/"+hosts.size());
                 Diagnostics log=new Diagnostics(getString(R.string.app_version),"",value->{});
                 log.network(()->LanScope.describe(MainActivity.this));
                 log.networkSnapshot(ip->NetworkDiagnostics.capture(MainActivity.this,ip));
@@ -4604,7 +4673,13 @@ public final class MainActivity extends Activity {
             }
             // Never save an untrusted, duplicate or superseded result. Earlier successful units remain.
             String id=UUID.randomUUID().toString();
-            store.save(id,"Airco "+host,host,connection);
+            String name;
+            if(onboarding){
+                List<String> used=new ArrayList<>();
+                for(Unit existing:units.values())used.add(unitName(existing));
+                name="Airco "+DemoNames.nextNumber("Airco",1L,used);
+            }else name="Airco "+host;
+            store.save(id,name,host,connection);
             if(connection.daikin())prefs.edit().putString(AirconStore.key(id,"daikin.inventory"),result.client.inventory()).apply();
             Unit u=loadUnit(id);u.client=result.client;u.frame=result.frame;u.routeConfirmed=true;u.lastStatusAt=android.os.SystemClock.elapsedRealtime();
             units.put(id,u);u.client.keepVerificationLog(u.diagnostics);u.diagnostics.statusTiming(connection.scheme,u.client.lastStatusMillis());

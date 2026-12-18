@@ -311,7 +311,14 @@
     "unit.overview": "Meine Klimaanlagen",
     "unit.move_up": "Nach oben verschieben",
     "unit.move_down": "Nach unten verschieben",
-    "unit.order_failed": "Die Reihenfolge der Klimaanlagen konnte nicht gespeichert werden."
+    "unit.order_failed": "Die Reihenfolge der Klimaanlagen konnte nicht gespeichert werden.",
+    "unit.onboard_progress": "Klimaanlage %1$d von %2$d wird geprüft",
+    "unit.onboard_added_one": "1 Klimaanlage wurde hinzugefügt.",
+    "unit.onboard_added_many": "%1$d Klimaanlagen wurden hinzugefügt.",
+    "unit.onboard_added_none": "Es wurde keine Klimaanlage hinzugefügt.",
+    "unit.onboard_manual": "Möchten Sie manuell eine weitere Klimaanlage hinzufügen?",
+    "unit.onboard_manual_first": "Möchten Sie eine Klimaanlage manuell hinzufügen?",
+    "unit.onboard_none": "Es wurden keine Klimaanlagen erkannt. Bitte senden Sie uns Ihr Protokoll! Möchten Sie eine Demo-Klimaanlage oder manuell eine Klimaanlage hinzufügen?"
   },
   "order": 3
 }
