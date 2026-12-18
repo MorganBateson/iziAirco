@@ -4,6 +4,11 @@
 
 [🇬🇧 English](README.md) · [🇳🇱 Nederlands](README.nl.md) · [🇩🇪 Deutsch](README.de.md) · [🇯🇵 日本語](README.ja.md)
 
+> [!NOTE]
+> **🚀 iziAirco wird plattformübergreifend!**
+>
+> Du suchst eine Smart M-Air-Alternative für Windows oder macOS? Mit iziAirco 0.6.0 planen wir den Wechsel zu Flutter und Dart: lokale Klimaanlagensteuerung für Windows, macOS, iPhone und iPad zusätzlich zu Android. Schnellsteuerung über den Windows-Infobereich und die Mac-Menüleiste ist geplant. [Ankündigung lesen und Interesse anmelden](https://github.com/MorganBateson/iziAirco/discussions/69). Die neuen Plattformversionen sind noch nicht verfügbar.
+
 [![APK herunterladen](https://img.shields.io/badge/Android-Download_APK-1769aa?logo=android&logoColor=white)](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk) [![Website](https://img.shields.io/badge/Website-iziAirco-174d91)](https://iziairco.app/) [![Spenden](https://img.shields.io/badge/GoFundMe-Donate-16834b)](https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB)
 
 Eine unabhängige native Android-Testversion zur lokalen Steuerung von Klimaanlagen von Mitsubishi Heavy Industries mit kompatiblen Smart M-Air (WF-RAC) WLAN-Modulen. Home Assistant ist nicht erforderlich.
@@ -13,17 +18,35 @@ Eine unabhängige native Android-Testversion zur lokalen Steuerung von Klimaanla
 **Upgrade von 0.4.13 oder älter.** Version 0.5.0 verwendet ein neues Signaturzertifikat. Android kann diese Version nicht über eine ältere, mit dem bisherigen Zertifikat signierte APK installieren. Notiere benötigte Angaben vor der Deinstallation. Bei einer Neuinstallation gehen lokal gespeicherte Klimageräte, Sensorverknüpfungen und Einstellungen verloren.
 
 
+**Letzte stabile Version:** [0.5.3](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.3). Die Daikin-Unterstützung befindet sich in der Testphase; die Kompatibilität einzelner WLAN-Adapter und Modelle ist nicht garantiert. Mitsubishi Heavy Industries WF-RAC bleibt die primär unterstützte Plattform.
+
+## Öffentliche Roadmap
+
+| | |
+|---|---|
+| Mitsubishi Heavy Industries — compatible WF-RAC | Jetzt verfügbar |
+| Android | Jetzt verfügbar |
+| TP-Link Tapo H100 / T310 | Jetzt verfügbar |
+| Android tablet | Tablet-Optimierung im Test |
+| iPhone / iPad | Geplant |
+| Windows / macOS | Geplant |
+| Daikin BRP069B4x — local Wi-Fi | [In der Testphase](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.3) |
+| Gree | Wird geprüft — zukünftige Tests |
+
+[Öffentliche Roadmap](https://iziairco.app/de/#roadmap) · [Interesse an zukünftigen Betatests anmelden](mailto:hagipro@gmail.com?subject=iziAirco%20future%20beta%20testing) · [Wissenscenter](https://iziairco.app/de/knowledge/)
+
+
 ## Roadmap — Desktop-Apps (geplant)
 
-Desktop-Integration für macOS und Windows ist geplant: Menüleisten- bzw. Infobereichssymbol, kompakte Live-Übersicht mit Schnellsteuerung und ein skalierbares Bedienfenster nach dem Tablet-Design. Lokale Steuerung ohne Cloud bleibt das Ziel. Gemeinsam mit der geplanten iOS/iPadOS-App wird eine plattformübergreifende Architektur geprüft; Framework und Veröffentlichungstermin stehen noch nicht fest.
+Die Integration in den Windows-Infobereich und die macOS-Menüleiste ist geplant: kompakte Live-Übersicht, Schnellsteuerung und skalierbares Bedienfenster. Der geplante Wechsel zu Flutter und Dart mit 0.6.0 soll eine gemeinsame Codebasis mit plattformspezifischer Integration ermöglichen. Lokale Steuerung ohne Cloud bleibt das Ziel. Ein Veröffentlichungstermin steht noch nicht fest.
 
-## Roadmap — Android-Tablet-Optimierung (geplant)
+## Roadmap — Android-Tablet-Optimierung (in der Testphase)
 
-Wir planen die Optimierung für kompatible Android-Tablets: adaptive Hoch- und Querformatlayouts, Geräteliste und Bedienfeld nebeneinander auf breiten Bildschirmen, mehrspaltige Ansichten und skalierbare Samsung-DeX-Fenster. Design und bestehende Funktionen bleiben erhalten. Die Tablet-Optimierung ist vor der iOS-Version geplant; ein Veröffentlichungstermin steht noch nicht fest.
+Die Release Candidates enthalten adaptive Tablet-Layouts mit Geräteliste und Bedienfeld nebeneinander auf breiten Bildschirmen. Weitere Tests für Geräte, Ausrichtungen und Fenstergrößen laufen. Design und bestehende Funktionen sollen erhalten bleiben; eine stabile Veröffentlichung ist noch nicht angekündigt.
 
 ## Roadmap — iPhone und iPad (geplant)
 
-Wir planen eine iOS/iPadOS-Version mit derselben lokalen WF-RAC-Steuerung ohne Cloud und vertrautem Design. Ziel sind eine möglichst gemeinsame Protokollimplementierung, Kernfunktionen, Übersetzungen, Gerätesuche, Tapo-Unterstützung und Diagnostik im Rahmen der iOS-Datenschutzbeschränkungen. Auf einen separaten Prototyp folgen Gerätetests, TestFlight und eine Veröffentlichung im App Store vorbehaltlich der Freigabe. Android bleibt unterstützt. Ein Veröffentlichungstermin steht noch nicht fest; Betatester und Unterstützung der Community sind willkommen.
+iPhone und iPad sind Teil der geplanten Flutter/Dart-Migration. Ziel sind weiterhin lokale WF-RAC-Kernfunktionen, Gerätesuche, Übersetzungen und Diagnostik, abhängig von Plattformfunktionen und Gerätetests. Vertriebswege und Store-Freigaben werden noch geprüft. Ein Veröffentlichungstermin steht noch nicht fest; Betatester sind willkommen.
 
 ## Funktionen
 
@@ -43,7 +66,7 @@ Die App verwendet die lokale WF-RAC-Schnittstelle. Ältere Module benötigen mö
 
 ## Version und Quellcode
 
-Laut ursprünglicher Dokumentation werden Version und Veröffentlichungsdatum unten auf dem Startbildschirm angezeigt; ein Antippen öffnet das Repository. Seit Version 0.4.1 bleiben Schrägstriche in Base64-Befehlen im ausgehenden JSON unverändert.
+Die Versionsnummer bezeichnet den installierten Build. Veröffentlichte Versionen und Versionshinweise finden sich unter [GitHub Releases](https://github.com/MorganBateson/iziAirco/releases).
 
 ## Verbindungsprotokoll
 
@@ -51,11 +74,11 @@ Am unteren Rand der Gerätesteuerung das Verbindungsprotokoll herunterladen. And
 
 ## Kompilieren
 
-Erforderlich: JDK, Android SDK Platform 35, Android SDK Build Tools 35.0.0, Bash und zip. Im Repository-Hauptverzeichnis ausführen:
+Erforderlich: JDK, Android SDK Platform 36, Android SDK Build Tools 36.0.0, Bash und zip. Im Repository-Hauptverzeichnis ausführen:
 
 ```bash
-export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
-export ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
+export ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
 ./build.sh
 ```
 

@@ -4,6 +4,11 @@
 
 [🇬🇧 English](README.md) · [🇳🇱 Nederlands](README.nl.md) · [🇩🇪 Deutsch](README.de.md) · [🇯🇵 日本語](README.ja.md)
 
+> [!NOTE]
+> **🚀 iziAirco is going cross-platform!**
+>
+> Looking for a Smart M-Air alternative for Windows or macOS? With iziAirco 0.6.0 we plan to migrate to Flutter and Dart, bringing local air conditioner control to Windows, macOS, iPhone and iPad alongside Android. Desktop system-tray and Mac menu-bar controls are planned. [Read the announcement and register your interest](https://github.com/MorganBateson/iziAirco/discussions/69). The new platforms are not available yet.
+
 [![Download APK](https://img.shields.io/badge/Android-Download_APK-1769aa?logo=android&logoColor=white)](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk) [![Website](https://img.shields.io/badge/Website-iziAirco-174d91)](https://iziairco.app/) [![Donate](https://img.shields.io/badge/GoFundMe-Donate-16834b)](https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB)
 
 An independent native Android preview app for local control of Mitsubishi Heavy Industries air conditioners with compatible Smart M-Air (WF-RAC) Wi-Fi modules. No Home Assistant installation is required.
@@ -11,17 +16,35 @@ An independent native Android preview app for local control of Mitsubishi Heavy 
 **[Download the latest Android APK](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)**
 
 
+**Latest stable release:** [0.5.3](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.3). Daikin support is in testing; compatibility with individual Wi-Fi adapters and models is not guaranteed. Mitsubishi Heavy Industries WF-RAC remains the primary supported platform.
+
+## Public roadmap
+
+| | |
+|---|---|
+| Mitsubishi Heavy Industries — compatible WF-RAC | Available now |
+| Android | Available now |
+| TP-Link Tapo H100 / T310 | Available now |
+| Android tablet | Tablet optimization in RC testing |
+| iPhone / iPad | Planned |
+| Windows / macOS | Planned |
+| Daikin BRP069B4x — local Wi-Fi | [In testing](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.3) |
+| Gree | Under consideration — future testing |
+
+[Public roadmap](https://iziairco.app/#roadmap) · [Register interest in future beta testing](mailto:hagipro@gmail.com?subject=iziAirco%20future%20beta%20testing) · [Knowledge Center](https://iziairco.app/knowledge/)
+
+
 ## Roadmap — desktop apps (planned)
 
-Native desktop integration for macOS and Windows is planned: a menu-bar or system-tray icon, a compact live overview of air conditioners with quick controls, and a resizable full control window based on the tablet design. Local, cloud-free operation remains the goal. A shared cross-platform architecture will be evaluated alongside the planned iOS/iPadOS app; no framework or release date has been finalized.
+Windows system-tray and macOS menu-bar integration are planned, with a compact live overview, quick controls and a resizable full control window. The planned 0.6.0 migration to Flutter and Dart will provide a shared cross-platform codebase, with native integration where needed. Local, cloud-free air conditioner control remains the goal. No release date has been set.
 
-## Roadmap — Android tablet optimization (planned)
+## Roadmap — Android tablet optimization (in testing)
 
-We plan to optimize iziAirco for compatible Android tablets: adaptive portrait and landscape layouts, a side-by-side unit list and control panel on wide screens, multi-column layouts, and resizable Samsung DeX windows. The familiar branding and existing functionality will be retained. Tablet optimization is planned ahead of the iOS edition; no release date has been set.
+Release candidates include adaptive tablet layouts, with a side-by-side unit list and control panel on wide screens. Further device, orientation and window-size compatibility testing is ongoing. The familiar branding and existing functionality remain the goal; stable delivery has not been announced.
 
 ## Roadmap — iPhone & iPad (planned)
 
-We are planning an iOS/iPadOS edition of iziAirco, bringing the same local, cloud-free WF-RAC control and familiar design to Apple devices. Our goal is a shared protocol implementation where practical, matching core controls and translations, device discovery, Tapo support and diagnostics within iOS privacy restrictions. Development will start with a separate proof of concept, followed by real-device testing, TestFlight and an App Store release subject to approval. Android remains supported. No release date has been set; iOS beta testers and community support will be welcome.
+iPhone and iPad support is part of the planned Flutter/Dart migration. We aim to retain core local WF-RAC controls, discovery, translations and diagnostics, subject to platform capabilities and real-device testing. Distribution and store approval requirements are still being evaluated. No release date has been set; beta testers are welcome.
 
 ## Features
 
@@ -47,7 +70,7 @@ The app uses the local WF-RAC interface. Older modules may require a free local 
 
 ## Version and source code
 
-The version and release date appear at the bottom of the home screen according to the original documentation; tapping them opens the [repository](https://github.com/MorganBateson/iziAirco). Version 0.4.1 preserves forward slashes in Base64 commands in outgoing JSON.
+The version number identifies the installed build. See [GitHub Releases](https://github.com/MorganBateson/iziAirco/releases) for published versions and release notes.
 
 ## Connection logs
 
@@ -55,11 +78,11 @@ Select **Download connection log** at the bottom of an air conditioner's control
 
 ## Build from source
 
-Requires a JDK, Android SDK Platform 35, Android SDK Build Tools 35.0.0, Bash and zip. Run from the repository root:
+Requires a JDK, Android SDK Platform 36, Android SDK Build Tools 36.0.0, Bash and zip. Run from the repository root:
 
 ```bash
-export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
-export ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
+export ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
 ./build.sh
 ```
 

@@ -1,0 +1,47 @@
+name: Website validation
+on:
+  push:
+    branches: [feature/website-roadmap-seo]
+  pull_request:
+    paths: ['docs/**', 'README*.md', '.github/workflows/website-validation.yml']
+permissions:
+  contents: read
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate HTML, sitemap and responsive menu in Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/website-test" --no-audit --no-fund playwright
+          "$RUNNER_TEMP/website-test/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 8765 --directory docs > "$RUNNER_TEMP/website-server.log" 2>&1 &
+          NODE_PATH="$RUNNER_TEMP/website-test/node_modules" node <<'JS'
+          const {chromium}=require('playwright');
+          const fs=require('fs'),path=require('path'),assert=require('assert/strict');
+          const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(d,e.name)):[path.join(d,e.name)]);
+          (async()=>{const browser=await chromium.launch({headless:true});try{
+          const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+          const files=walk('docs').filter(f=>f.endsWith('.html')&&!f.includes('google664'));
+          for(const file of files){await page.setViewportSize({width:375,height:800});await page.goto('http://localhost:8765/'+file.slice(5));await page.waitForFunction(()=>document.querySelector('.nav-priority.fitted'));assert.equal(await page.locator('h1').count(),1,file);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),file+' horizontal overflow');assert.ok(await page.locator('details.nav-more summary').isVisible(),file);await page.locator('details.nav-more summary').click();assert.ok(await page.locator('details.nav-more ul').isVisible(),file);await page.keyboard.press('Escape');assert.equal(await page.locator('details.nav-more').getAttribute('open'),null,file);}
+          for(const locale of ['','nl/','de/','ja/']){await page.goto('http://localhost:8765/'+locale);for(const width of [320,375,768,1024,1440]){await page.setViewportSize({width,height:900});await page.waitForTimeout(100);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),locale+' '+width);const fits=await page.locator('.nav-priority').evaluate(n=>{const r=n.getBoundingClientRect();return [...n.querySelectorAll(':scope > a:not([hidden]), summary')].every(a=>{const b=a.getBoundingClientRect();return b.left>=r.left-2&&b.right<=r.right+2})});assert.ok(fits,locale+' menu '+width)}assert.equal(await page.locator('#roadmap .road-item').count(),8);assert.ok(await page.locator('#roadmap .road-invite a').getAttribute('href').then(v=>v.startsWith('mailto:')));}
+          assert.deepEqual(errors,[]);console.log('Validated '+files.length+' pages and all four responsive homepages');
+          }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
+          JS
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          from urllib.parse import urlparse
+          root=ET.parse('docs/sitemap.xml').getroot()
+          ns={'s':'http://www.sitemaps.org/schemas/sitemap/0.9'}
+          urls=[e.text for e in root.findall('s:url/s:loc',ns)]
+          assert len(urls)==len(set(urls))
+          for url in urls:
+              p=Path('docs'+urlparse(url).path)
+              if url.endswith('/'): p=p/'index.html'
+              assert p.is_file(), (url,p)
+          print('Sitemap checked:',len(urls),'URLs')
+          PY

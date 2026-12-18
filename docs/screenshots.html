@@ -189,6 +189,10 @@ header .language-switch{display:flex;justify-content:center;gap:12px;flex-wrap:w
 .design-card a:focus-visible,.design-collage:focus-visible{outline:3px solid #e8ab42;outline-offset:4px}
 @media(max-width:900px){.design-collage{display:none}.design-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.design-card img{display:block;margin-bottom:12px}}
 @media(max-width:520px){.design-showcase{padding:18px 12px}.design-grid{grid-template-columns:1fr}.design-card img{max-width:310px;margin:0 auto 12px}}
+
+.tablet-gallery{margin-top:24px}.tablet-gallery h3{text-align:center;color:var(--blue);margin:0 0 8px}.tablet-grid{display:grid;grid-template-columns:minmax(0, 0.64fr) minmax(0, 1fr);gap:14px;align-items:start}.tablet-grid .design-card img{display:block;width:100%;height:auto;max-width:none;margin:0 0 12px}.tablet-grid .design-card{min-width:0}@media(max-width:600px){.tablet-grid{grid-template-columns:1fr}}
+
+    footer .footer-link-spacing{display:block;height:8px;}
 </style>
 <link rel="canonical" href="https://iziairco.app/screenshots.html">
 <meta property="og:type" content="website">
@@ -203,9 +207,9 @@ header .language-switch{display:flex;justify-content:center;gap:12px;flex-wrap:w
 <link rel="alternate" hreflang="de" href="https://iziairco.app/de/screenshots.html">
 <link rel="alternate" hreflang="ja" href="https://iziairco.app/ja/screenshots.html">
 <link rel="alternate" hreflang="x-default" href="https://iziairco.app/screenshots.html">
-</head>
+<link rel="stylesheet" href="/roadmap.css"></head>
 <body>
-  <header><nav><a class="brand" href="index.html" aria-label="iziAirco"><span class="logo" aria-hidden="true">izi</span> Airco</a><div><a href="index.html">Home</a><a href="index.html#features">Features</a><a href="index.html#faq">FAQ</a><a href="https://github.com/MorganBateson/iziAirco">GitHub</a><a href="screenshots.html">Screenshots</a><a href="knowledge/">Knowledge Center</a><a href="beta.html">Beta Testing</a><a href="https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB">Donate</a></div><div class="language-switch" role="navigation" aria-label="Language"><a lang="en" hreflang="en" href="https://iziairco.app/screenshots.html" aria-current="true">English</a><a lang="nl" hreflang="nl" href="https://iziairco.app/nl/screenshots.html">Nederlands</a><a lang="de" hreflang="de" href="https://iziairco.app/de/screenshots.html">Deutsch</a><a lang="ja" hreflang="ja" href="https://iziairco.app/ja/screenshots.html">日本語</a></div></nav></header>
+  <header><nav><a class="brand" href="index.html" aria-label="iziAirco"><span class="logo" aria-hidden="true">izi</span> Airco</a><div class="nav-priority"><a href="https://iziairco.app/#features">Features</a><a href="https://iziairco.app/#roadmap">Roadmap</a><a href="https://iziairco.app/knowledge/">Knowledge Center</a><a href="https://iziairco.app/beta.html">Beta Testing</a><a href="https://iziairco.app/#faq">FAQ</a><a href="https://iziairco.app/screenshots.html">Screenshots</a><a href="https://github.com/MorganBateson/iziAirco">GitHub</a><a href="https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB">Donate</a><details class="nav-more"><summary aria-label="More"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg></summary><ul><li data-overflow><a href="https://iziairco.app/#features">Features</a></li><li data-overflow><a href="https://iziairco.app/#roadmap">Roadmap</a></li><li data-overflow><a href="https://iziairco.app/knowledge/">Knowledge Center</a></li><li data-overflow><a href="https://iziairco.app/beta.html">Beta Testing</a></li><li data-overflow><a href="https://iziairco.app/#faq">FAQ</a></li><li data-overflow><a href="https://iziairco.app/screenshots.html">Screenshots</a></li><li data-overflow><a href="https://github.com/MorganBateson/iziAirco">GitHub</a></li><li data-overflow><a href="https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB">Donate</a></li><li><a href="https://iziairco.app/privacy.html">Privacy</a></li></ul></details></div><div class="language-switch" role="navigation" aria-label="Language"><a lang="en" hreflang="en" href="https://iziairco.app/screenshots.html" aria-current="true">English</a><a lang="nl" hreflang="nl" href="https://iziairco.app/nl/screenshots.html">Nederlands</a><a lang="de" hreflang="de" href="https://iziairco.app/de/screenshots.html">Deutsch</a><a lang="ja" hreflang="ja" href="https://iziairco.app/ja/screenshots.html">日本語</a></div></nav></header>
 
   <section class="hero">
     <p class="eyebrow">A closer look inside the app</p>
@@ -249,9 +253,14 @@ header .language-switch{display:flex;justify-content:center;gap:12px;flex-wrap:w
         <figure class="design-card"><a href="images/iziairco-settings-design.webp" aria-label="View full size: Settings"><img src="images/iziairco-settings-design.webp" width="1024" height="1536" loading="lazy" decoding="async" alt="Settings"><span class="design-title">Settings</span><span class="design-full">View full size</span></a></figure>
         <figure class="design-card"><a href="images/iziairco-donate-design.webp" aria-label="View full size: Support iziAirco"><img src="images/iziairco-donate-design.webp" width="1024" height="1536" loading="lazy" decoding="async" alt="Support iziAirco"><span class="design-title">Support iziAirco</span><span class="design-full">View full size</span></a></figure>
       </div>
-    </section>
+    
+      <div class="tablet-gallery"><h3>Tablet layout</h3><p class="design-note">Tablet preview from 0.5.2 RC2 (development version; room names edited).</p><div class="tablet-grid">
+        <figure class="design-card"><a href="/images/iziairco-tablet-portrait.webp" aria-label="View full size: Portrait"><img src="/images/iziairco-tablet-portrait.webp" loading="lazy" decoding="async" alt="iziAirco 0.5.2 RC2 — Portrait"><span class="design-title">Portrait</span><span class="design-full">View full size</span></a></figure>
+        <figure class="design-card"><a href="/images/iziairco-tablet-landscape.webp" aria-label="View full size: Landscape"><img src="/images/iziairco-tablet-landscape.webp" loading="lazy" decoding="async" alt="iziAirco 0.5.2 RC2 — Landscape"><span class="design-title">Landscape</span><span class="design-full">View full size</span></a></figure>
+      </div></div>
+</section>
 
-    <section class="grid screen-gallery" aria-label="iziAirco overview, climate controls and settings on Android"><figure class="card"><img src="images/iziairco-050-overview.webp" width="432" height="960" loading="lazy" alt="Room overview" style="width:100%;height:auto;border-radius:12px"><figcaption>Room overview</figcaption></figure><figure class="card"><img src="images/iziairco-050-controls.webp" width="432" height="960" loading="lazy" alt="Temperature, fan and airflow controls" style="width:100%;height:auto;border-radius:12px"><figcaption>Temperature, fan and airflow controls</figcaption></figure><figure class="card"><img src="images/iziairco-050-settings.webp" width="432" height="960" loading="lazy" alt="Language and app settings" style="width:100%;height:auto;border-radius:12px"><figcaption>Language and app settings</figcaption></figure><figure class="card"><img src="images/iziairco-050-logs.webp" width="432" height="960" loading="lazy" alt="Connection log menu" style="width:100%;height:auto;border-radius:12px"><figcaption>Connection log menu</figcaption></figure><figure class="card"><img src="images/iziairco-050-privacy.webp" width="432" height="960" loading="lazy" alt="Diagnostic export privacy" style="width:100%;height:auto;border-radius:12px"><figcaption>Diagnostic export privacy</figcaption></figure></section><div class="actions">
+    <div class="actions">
       <a class="btn primary" href="https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk">Download for Android</a>
       <a class="btn secondary" href="beta.html">Become a beta tester</a>
       <a class="btn donate" href="https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB">♡ Support a good cause</a>
@@ -259,11 +268,11 @@ header .language-switch{display:flex;justify-content:center;gap:12px;flex-wrap:w
   </main>
 
   <footer>
-    <strong>iziAirco</strong> · Independent software project<br>
+    <strong>iziAirco</strong> · Independent software project<br><span class="footer-link-spacing" aria-hidden="true"></span>
     <a href="index.html">Home</a> ·
     <a href="https://github.com/MorganBateson/iziAirco">GitHub</a> ·
     <a href="beta.html">Beta Testing</a> ·
     <a href="mailto:hagipro@gmail.com">Contact</a> · <a href="privacy.html">Privacy Policy</a>
   </footer>
-</body>
+<script src="/navigation.js" defer></script></body>
 </html>

@@ -4,6 +4,11 @@
 
 [🇬🇧 English](README.md) · [🇳🇱 Nederlands](README.nl.md) · [🇩🇪 Deutsch](README.de.md) · [🇯🇵 日本語](README.ja.md)
 
+> [!NOTE]
+> **🚀 iziAirco wordt platformonafhankelijk!**
+>
+> Zoek je een Smart M-Air-alternatief voor Windows of macOS? Met iziAirco 0.6.0 plannen we een migratie naar Flutter en Dart, voor lokale aircobediening op Windows, macOS, iPhone en iPad naast Android. Snelbediening via het Windows-systeemvak en de Mac-menubalk staat op de planning. [Lees de aankondiging en meld je interesse](https://github.com/MorganBateson/iziAirco/discussions/69). De nieuwe platformversies zijn nog niet beschikbaar.
+
 [![Download APK](https://img.shields.io/badge/Android-Download_APK-1769aa?logo=android&logoColor=white)](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk) [![Website](https://img.shields.io/badge/Website-iziAirco-174d91)](https://iziairco.app/) [![Doneren](https://img.shields.io/badge/GoFundMe-Donate-16834b)](https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB)
 
 **[Download de nieuwste Android-APK](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk)**
@@ -15,17 +20,35 @@ Hulp met vertalingen is welkom. Zie de [vertaalhandleiding](TRANSLATING.md).
 **Upgraden vanaf 0.4.13 of ouder.** Versie 0.5.0 gebruikt een nieuw ondertekeningscertificaat. Android kan deze versie niet over een oudere APK met het vorige certificaat installeren. Noteer de gegevens die je wilt bewaren voordat je de app verwijdert. Bij een schone installatie gaan lokaal opgeslagen airco’s, sensorkoppelingen en instellingen verloren.
 
 
+**Laatste stabiele release:** [0.5.3](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.3). Daikin-ondersteuning is in testfase; compatibiliteit met afzonderlijke wifi-adapters en modellen is niet gegarandeerd. Mitsubishi Heavy Industries WF-RAC blijft het primaire ondersteunde platform.
+
+## Publieke roadmap
+
+| | |
+|---|---|
+| Mitsubishi Heavy Industries — compatible WF-RAC | Nu beschikbaar |
+| Android | Nu beschikbaar |
+| TP-Link Tapo H100 / T310 | Nu beschikbaar |
+| Android tablet | Tabletoptimalisatie in testfase |
+| iPhone / iPad | Gepland |
+| Windows / macOS | Gepland |
+| Daikin BRP069B4x — local Wi-Fi | [In testfase](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.3) |
+| Gree | In onderzoek — toekomstige tests |
+
+[Publieke roadmap](https://iziairco.app/nl/#roadmap) · [Meld interesse in toekomstige bètatests](mailto:hagipro@gmail.com?subject=iziAirco%20future%20beta%20testing) · [Kennisbank](https://iziairco.app/nl/knowledge/)
+
+
 ## Roadmap — desktopapps (gepland)
 
-Desktopintegratie voor macOS en Windows is gepland: een menubalk- of systeemvakicoon, een compact actueel airco-overzicht met snelbediening en een schaalbaar volledig bedieningsvenster gebaseerd op het tabletontwerp. Lokale bediening zonder cloud blijft het uitgangspunt. Samen met de geplande iOS/iPadOS-app onderzoeken we een gedeelde multiplatformarchitectuur; framework en releasedatum zijn nog niet vastgesteld.
+Integratie met het Windows-systeemvak en de macOS-menubalk staat op de planning, met een compact actueel overzicht, snelbediening en een schaalbaar volledig bedieningsvenster. De geplande migratie naar Flutter en Dart in 0.6.0 biedt een gedeelde multiplatformcodebasis met platformspecifieke integratie waar nodig. Lokale bediening zonder cloud blijft het uitgangspunt. Er is nog geen releasedatum.
 
-## Roadmap — Android-tabletoptimalisatie (gepland)
+## Roadmap — Android-tabletoptimalisatie (in testfase)
 
-We gaan iziAirco optimaliseren voor compatibele Android-tablets: adaptieve staande en liggende layouts, een airco-overzicht naast het bedieningspaneel op brede schermen, meerdere kolommen en schaalbare Samsung DeX-vensters. De vertrouwde huisstijl en bestaande functionaliteit blijven behouden. Tabletoptimalisatie is gepland vóór de iOS-versie; een releasedatum is nog niet vastgesteld.
+De release candidates bevatten adaptieve tabletlayouts, met een airco-overzicht naast het bedieningspaneel op brede schermen. Verdere tests op apparaten, schermoriëntaties en vensterformaten lopen nog. Behoud van de huisstijl en bestaande functionaliteit blijft het uitgangspunt; een stabiele release is nog niet aangekondigd.
 
 ## Roadmap — iPhone en iPad (gepland)
 
-We gaan een iOS/iPadOS-versie ontwikkelen met dezelfde lokale WF-RAC-bediening zonder cloud en herkenbare huisstijl. Het doel is gedeelde protocollogica waar mogelijk, dezelfde kernfuncties en vertalingen, apparaatdetectie, Tapo-ondersteuning en diagnostiek binnen de privacybeperkingen van iOS. Eerst een afzonderlijk prototype, daarna praktijktesten, TestFlight en publicatie in de App Store onder voorbehoud van goedkeuring. Android blijft ondersteund. Er is nog geen releasedatum; bètatesters en steun vanuit de community zijn welkom.
+iPhone en iPad maken deel uit van de geplande Flutter/Dart-migratie. We streven naar behoud van lokale WF-RAC-kernbediening, apparaatdetectie, vertalingen en diagnostiek, afhankelijk van platformmogelijkheden en praktijktests. Distributie en eventuele storegoedkeuring worden nog onderzocht. Er is nog geen releasedatum; bètatesters zijn welkom.
 
 ## In gebruik nemen
 
@@ -39,9 +62,7 @@ De app gebruikt de lokale WF-RAC-interface. Oudere modules kunnen bij de eerste 
 
 ## Versie en broncode
 
-Onderaan het startscherm staan het versienummer en de releasedatum. Tik daarop om [MorganBateson/iziAirco](https://github.com/MorganBateson/iziAirco) te openen.
-
-Versie 0.4.1 laat de schuine strepen in Base64-opdrachten intact in de uitgaande JSON.
+Het versienummer geeft de geïnstalleerde build aan. Zie [GitHub Releases](https://github.com/MorganBateson/iziAirco/releases) voor gepubliceerde versies en release-informatie.
 
 ## Verbindingslog
 
@@ -49,11 +70,11 @@ Tik onderaan het bedieningsscherm van een airco op **Download verbindingslog**. 
 
 ## Bouwen
 
-Vereist JDK, Android SDK Platform 35, Android SDK Build Tools 35.0.0, Bash en zip. Voer op een machine met die SDK het volgende uit vanuit deze map.
+Vereist JDK, Android SDK Platform 36, Android SDK Build Tools 36.0.0, Bash en zip. Voer op een machine met die SDK het volgende uit vanuit deze map.
 
 ```bash
-export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
-export ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
+export ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
 ./build.sh
 ```
 

@@ -4,6 +4,11 @@
 
 [🇬🇧 English](README.md) · [🇳🇱 Nederlands](README.nl.md) · [🇩🇪 Deutsch](README.de.md) · [🇯🇵 日本語](README.ja.md)
 
+> [!NOTE]
+> **🚀 iziAirco はクロスプラットフォーム対応へ！**
+>
+> Windows や macOS で使える Smart M-Air の代替アプリをお探しですか？ iziAirco 0.6.0 では Flutter と Dart への移行を計画し、Android に加え Windows、macOS、iPhone、iPad でのローカルエアコン制御を目指します。Windows のシステムトレイや Mac のメニューバーからのクイック操作も予定しています。[発表を読む・参加希望を伝える](https://github.com/MorganBateson/iziAirco/discussions/69)。新しいプラットフォーム版はまだ公開されていません。
+
 [![APK ダウンロード](https://img.shields.io/badge/Android-Download_APK-1769aa?logo=android&logoColor=white)](https://raw.githubusercontent.com/MorganBateson/iziAirco/downloads/iziAirco.apk) [![ウェブサイト](https://img.shields.io/badge/Website-iziAirco-174d91)](https://iziairco.app/) [![寄付](https://img.shields.io/badge/GoFundMe-Donate-16834b)](https://www.gofundme.com/f/iziairco-raising-funds-for-charity?lang=en_GB)
 
 対応する Smart M-Air（WF-RAC）無線 LAN モジュールを搭載した三菱重工製エアコンを、ローカル制御する独立した Android 向け試験版アプリです。Home Assistant は不要です。
@@ -13,17 +18,35 @@
 **0.4.13 以前からの更新。** バージョン 0.5.0 では署名証明書が変わりました。従来の証明書で署名された APK に上書きインストールすることはできません。アンインストールの前に必要な情報を控えてください。新規インストール時には、端末に保存されたエアコン、センサーの連携、設定が失われます。
 
 
+**最新安定版：** [0.5.3](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.3)。Daikin 対応はテスト中であり、各無線 LAN アダプターや機種との互換性は保証されません。三菱重工 WF-RAC が引き続き主な対応プラットフォームです。
+
+## 公開ロードマップ
+
+| | |
+|---|---|
+| Mitsubishi Heavy Industries — compatible WF-RAC | 利用可能 |
+| Android | 利用可能 |
+| TP-Link Tapo H100 / T310 | 利用可能 |
+| Android tablet | タブレット最適化テスト中 |
+| iPhone / iPad | 開発予定 |
+| Windows / macOS | 開発予定 |
+| Daikin BRP069B4x — local Wi-Fi | [テスト中](https://github.com/MorganBateson/iziAirco/releases/tag/v0.5.3) |
+| Gree | 検討中 — 今後のテスト候補 |
+
+[公開ロードマップ](https://iziairco.app/ja/#roadmap) · [将来のベータテスト参加希望を登録](mailto:hagipro@gmail.com?subject=iziAirco%20future%20beta%20testing) · [ナレッジセンター](https://iziairco.app/ja/knowledge/)
+
+
 ## ロードマップ — デスクトップアプリ（予定）
 
-macOS と Windows に対応する予定です。メニューバーまたはシステムトレイのアイコン、エアコンの最新状態とクイック操作を表示するコンパクトな一覧、タブレットのデザインを基にしたサイズ変更可能な操作ウィンドウを目指します。クラウド不要のローカル操作を維持し、予定している iOS/iPadOS 版と共に共通のクロスプラットフォーム構成を検討します。フレームワークと公開日は未定です。
+Windows のシステムトレイと macOS のメニューバーへの対応を計画しています。コンパクトな状態一覧、クイック操作、サイズ変更可能な操作ウィンドウを目指します。0.6.0 では Flutter と Dart への移行を計画し、必要に応じて各 OS 固有の機能を組み合わせた共通コードベースを目指します。クラウド不要のローカル操作を維持する方針です。公開日は未定です。
 
-## ロードマップ — Android タブレット最適化（予定）
+## ロードマップ — Android タブレット最適化（テスト中）
 
-対応する Android タブレット向けに、縦・横画面に適応するレイアウト、広い画面での機器一覧と操作パネルの並列表示、複数列表示、Samsung DeX の可変サイズウィンドウへの対応を予定しています。既存のデザインと機能は維持します。iOS 版に先立って対応する予定で、公開日は未定です。
+リリース候補版では、広い画面で機器一覧と操作パネルを並べて表示する適応型タブレットレイアウトを導入しています。機器、画面の向き、ウィンドウサイズの追加テストを継続しています。既存のデザインと機能の維持を目指しており、安定版の公開日は未発表です。
 
 ## ロードマップ — iPhone・iPad 対応（予定）
 
-クラウド不要のローカル WF-RAC 操作とおなじみのデザインを iOS/iPadOS にも提供する予定です。可能な範囲で通信処理を共通化し、基本操作、多言語対応、機器検出、Tapo 対応、iOS のプライバシー制限に沿った診断機能を目指します。独立した試作版から始め、実機テスト、TestFlight、審査を経た App Store 公開を予定しています。Android 版のサポートも継続します。公開日は未定です。ベータテスターやコミュニティからの支援を歓迎します。
+iPhone と iPad は Flutter/Dart への移行計画に含まれます。各プラットフォームの機能と実機テストに応じて、ローカル WF-RAC の基本操作、機器検出、多言語対応、診断機能の維持を目指します。配布方法とストアの審査要件は検討中です。公開日は未定で、ベータテスターを歓迎します。
 
 ## 主な機能
 
@@ -43,7 +66,7 @@ macOS と Windows に対応する予定です。メニューバーまたはシ�
 
 ## バージョンとソースコード
 
-元の説明では、ホーム画面下部にバージョンとリリース日が表示され、タップするとリポジトリが開きます。バージョン 0.4.1 以降、送信 JSON 内の Base64 コマンドのスラッシュをそのまま保持します。
+バージョン番号はインストール済みのビルドを示します。公開バージョンとリリースノートは [GitHub Releases](https://github.com/MorganBateson/iziAirco/releases) をご覧ください。
 
 ## 接続ログ
 
@@ -51,11 +74,11 @@ macOS と Windows に対応する予定です。メニューバーまたはシ�
 
 ## ビルド方法
 
-JDK、Android SDK Platform 35、Android SDK Build Tools 35.0.0、Bash、zip が必要です。リポジトリのルートで実行します。
+JDK、Android SDK Platform 36、Android SDK Build Tools 36.0.0、Bash、zip が必要です。リポジトリのルートで実行します。
 
 ```bash
-export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
-export ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
+export ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
 ./build.sh
 ```
 
