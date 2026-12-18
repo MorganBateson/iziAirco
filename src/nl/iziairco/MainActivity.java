@@ -212,6 +212,9 @@ public final class MainActivity extends Activity {
         Boolean lastEntrust, lastOutdoorQuiet;
         boolean quietStatusStale;
         long quietObservedAt;
+        // IZ-012: a SILENT write that was sent but never verified (e.g. app paused) stays visible as unconfirmed.
+        Boolean pendingQuiet;
+        long pendingQuietAt;
         String airflowProfile;
         long lastStatusAt, nextPollAt, lastUserInputAt, externalUntil, retryAfter, lastOwnCommand, externalNoticeUntil;
         Integer lastFault;
@@ -491,6 +494,8 @@ public final class MainActivity extends Activity {
         unit.entrustMessage = null;
         unit.lastOutdoorQuiet = null;
         unit.quietObservedAt = 0;
+        unit.pendingQuiet = null;
+        unit.pendingQuietAt = 0;
         unit.quietStatusStale = true;
         unit.airflowProfile = null;
         unit.horizontal = -1;
@@ -816,6 +821,8 @@ public final class MainActivity extends Activity {
         }
         if (batch.settings.size() > 1) unit.diagnostics.record("WF-RAC · Commands combined · #" + batch.generation);
         unit.lastCommandAt = android.os.SystemClock.elapsedRealtime();
+        Integer quietRequest = batch.settings.get(AirconFrame.Field.SILENT);
+        if (quietRequest != null) setPendingQuiet(unit, quietRequest == 1);
         submit(unit, batch);
     }
 
@@ -933,6 +940,10 @@ public final class MainActivity extends Activity {
                     unit.ownChanges.entrySet().removeIf(entry ->
                         ExternalPriority.matches(result, entry.getKey(), entry.getValue()));
                 }
+                if (batch != null && batch.settings.containsKey(AirconFrame.Field.SILENT)
+                        && feedback != null && !feedback.attempted() && unit.pendingQuiet != null
+                        && Boolean.valueOf(batch.settings.get(AirconFrame.Field.SILENT) == 1).equals(unit.pendingQuiet))
+                    setPendingQuiet(unit, null);
                 if (batch != null) showCommandOutcome(unit, batch, reported, result, feedback);
                 if (problem != null) {
                     unit.usage.breakObservation();
@@ -3105,8 +3116,11 @@ public final class MainActivity extends Activity {
         features.add(featureCard("cube",t("direction.entrust"),entrustStatus,entrust,controls,()->showEntrust(unit)));
         Boolean actual=online(unit)&&!unit.quietStatusStale?unit.frame.outdoorQuiet:null;
         Integer requested=unit.commands.desired(AirconFrame.Field.SILENT);
+        Boolean unconfirmed=unconfirmedQuiet(unit);
         String status=requested!=null?t(unit.verifyingCommand?"airflow.verifying":"airflow.requested",quietState(requested==1))
-            : actual!=null?quietState(actual):unit.lastOutdoorQuiet==null?quietState(null):t("rc.last_reported",quietState(unit.lastOutdoorQuiet));
+            : actual!=null?quietState(actual)
+            : unconfirmed!=null?t("quiet.unconfirmed",quietState(unconfirmed))
+            : unit.lastOutdoorQuiet==null?quietState(null):t("rc.last_reported",quietState(unit.lastOutdoorQuiet));
         features.add(featureCard("moon","SILENT",status,requested!=null?Boolean.valueOf(requested==1):actual,
             controls,()->showOutdoorQuiet(unit)));
         return features;
@@ -3188,6 +3202,8 @@ public final class MainActivity extends Activity {
             String remembered = store.get(unit.id, "quiet.last");
             unit.lastOutdoorQuiet = readRememberedQuiet(quietPrefix, remembered);
             unit.quietObservedAt = unit.lastOutdoorQuiet == null ? 0 : prefs.getLong(quietKey + ".time", 0);
+            unit.pendingQuiet = readRememberedQuiet(quietPrefix, store.get(unit.id, "quiet.pending"));
+            unit.pendingQuietAt = unit.pendingQuiet == null ? 0 : prefs.getLong(AirconStore.key(unit.id, "quiet.pending") + ".time", 0);
             unit.quietStatusStale = true;
         }
         if (!profile.isEmpty() && Boolean.TRUE.equals(status.entrust) && !entrustVerified(unit)) {
@@ -3203,6 +3219,11 @@ public final class MainActivity extends Activity {
             unit.lastOutdoorQuiet = status.outdoorQuiet;
             unit.quietObservedAt = System.currentTimeMillis();
             unit.quietStatusStale = false;
+            if (unit.pendingQuiet != null) {
+                unit.diagnostics.record("WF-RAC · SILENT unconfirmed request resolved by verified status · "
+                    + (status.outdoorQuiet.equals(unit.pendingQuiet) ? "matches" : "differs"));
+                setPendingQuiet(unit, null);
+            }
             if (quietPrefix != null) {
                 String observation = quietPrefix + (status.outdoorQuiet ? "ON" : "OFF");
                 long persisted = prefs.getLong(quietKey + ".time", 0);
@@ -3213,6 +3234,23 @@ public final class MainActivity extends Activity {
                 }
             }
         }
+    }
+
+    // IZ-012: persist only that a SILENT write was attempted and not yet verified; never a guessed state.
+    private void setPendingQuiet(Unit unit, Boolean requested) {
+        String key = AirconStore.key(unit.id, "quiet.pending");
+        AirconStore.Connection identity = unit.client.connection();
+        String profile = unit.client.capabilityProfile();
+        String prefix = identity.identified() && profile != null && !profile.isEmpty()
+            ? identity.device + "/" + identity.mac + "/" + profile + "/" : null;
+        unit.pendingQuiet = requested;
+        unit.pendingQuietAt = requested == null ? 0 : System.currentTimeMillis();
+        if (requested == null || prefix == null) prefs.edit().remove(key).remove(key + ".time").apply();
+        else prefs.edit().putString(key, prefix + (requested ? "ON" : "OFF")).putLong(key + ".time", unit.pendingQuietAt).apply();
+    }
+
+    private Boolean unconfirmedQuiet(Unit unit) {
+        return unit.pendingQuiet != null && unit.pendingQuietAt > unit.quietObservedAt ? unit.pendingQuiet : null;
     }
 
     private static Boolean readRememberedQuiet(String prefix, String value) {
@@ -3266,6 +3304,8 @@ public final class MainActivity extends Activity {
         Boolean confirmed = online(unit) && !unit.quietStatusStale ? unit.frame.outdoorQuiet : null;
         String detail = t("quiet.help") + "\n\n" + t("airflow.current", quietState(confirmed));
         if (confirmed != null && unit.frame.quietTailOutsideCrc) detail += "\n" + t("quiet.tail_note");
+        Boolean unconfirmed = confirmed == null ? unconfirmedQuiet(unit) : null;
+        if (unconfirmed != null) detail += "\n" + t("quiet.unconfirmed", quietState(unconfirmed));
         if (confirmed == null && unit.lastOutdoorQuiet != null) {
             detail += "\n" + t("rc.last_reported", quietState(unit.lastOutdoorQuiet));
             if (unit.quietObservedAt > 0) {

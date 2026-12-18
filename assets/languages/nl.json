@@ -120,6 +120,7 @@
     "quiet.title": "Stille buitenunit",
     "quiet.active": "Stille stand actief",
     "quiet.normal": "Normale werking",
+    "quiet.unconfirmed": "%1$s gevraagd, niet bevestigd",
     "quiet.help": "De stille stand verlaagt het geluid van de buitenunit en kan het vermogen beperken.",
     "quiet.remote_only": "Gebruik de afstandsbediening van de airco om de stille stand in of uit te schakelen. iziAirco kan deze instelling voor de aangesloten unit niet veilig wijzigen.",
     "direction.entrust_unconfirmed": "De airco heeft de gevraagde 3D Auto-instelling niet bevestigd.",

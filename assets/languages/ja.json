@@ -120,6 +120,7 @@
     "quiet.title": "室外機の静音運転",
     "quiet.active": "静音運転中",
     "quiet.normal": "通常運転",
+    "quiet.unconfirmed": "%1$sを要求しましたが未確認です",
     "quiet.help": "静音運転は室外機の運転音を抑えます。冷暖房能力が低下する場合があります。",
     "quiet.remote_only": "静音運転の切り替えにはエアコンのリモコンを使用してください。接続中の機種では、iziAircoからこの設定を安全に変更できません。",
     "direction.entrust_unconfirmed": "3Dオートの設定変更をエアコンから確認できませんでした。",

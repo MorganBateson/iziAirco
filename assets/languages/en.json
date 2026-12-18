@@ -120,6 +120,7 @@
     "quiet.title": "Quiet outdoor unit",
     "quiet.active": "Quiet mode active",
     "quiet.normal": "Normal operation",
+    "quiet.unconfirmed": "%1$s requested, not confirmed",
     "quiet.help": "Quiet mode reduces outdoor unit noise and may reduce capacity.",
     "quiet.remote_only": "Use your air conditioner’s remote to turn quiet mode on or off. iziAirco cannot safely change this setting for the connected unit.",
     "direction.entrust_unconfirmed": "The air conditioner did not confirm the requested 3D Auto setting.",

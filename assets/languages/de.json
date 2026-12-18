@@ -120,6 +120,7 @@
     "quiet.title": "Leises Außengerät",
     "quiet.active": "Leiser Betrieb aktiv",
     "quiet.normal": "Normalbetrieb",
+    "quiet.unconfirmed": "%1$s angefordert, nicht bestätigt",
     "quiet.help": "Der leise Betrieb senkt die Geräusche des Außengeräts und kann die Leistung verringern.",
     "quiet.remote_only": "Schalte den leisen Betrieb mit der Fernbedienung ein oder aus. iziAirco kann diese Einstellung am verbundenen Gerät nicht sicher ändern.",
     "direction.entrust_unconfirmed": "Das Klimagerät hat die angeforderte 3D-Auto-Einstellung nicht bestätigt.",

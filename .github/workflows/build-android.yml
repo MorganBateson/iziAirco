@@ -113,6 +113,11 @@ jobs:
           # IZ-075 (2026-12-18): Dutch operating-mode label matches the remote ("Ventileren"), distinct from fan speed.
           nl=json.loads(pathlib.Path('assets/languages/nl.json').read_text())['strings']
           assert nl['mode.fan']=='Ventileren' and nl['mode.fan']!=nl['rc.fan'], 'Fan-only mode label'
+          # IZ-012 (2026-12-18): an unverified SILENT request is shown as unconfirmed, never as state; no automatic service query.
+          for lang in ('en','nl','de','ja'):
+              assert '%1$s' in json.loads(pathlib.Path(f'assets/languages/{lang}.json').read_text())['strings']['quiet.unconfirmed'], lang
+          assert 'if (quietRequest != null) setPendingQuiet(unit, quietRequest == 1);' in main
+          assert main.count('quietExchange') == 0
           # IZ-085 (2026-12-18): Fan-only is an ordinary mode like Cool/Heat/Dry; no capability gate.
           assert 'int[] modeValues = {AirconFrame.COOL,AirconFrame.HEAT,AirconFrame.DRY,AirconFrame.FAN_ONLY};' in main
           assert 'boolean selected=mode(unit)==value;' in main
