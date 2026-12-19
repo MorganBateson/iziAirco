@@ -1,0 +1,11 @@
+# iziAirco 0.6.0 Flutter/Dart workspace (IZ-088). The Java 0.5.3 app at the repository root is unchanged.
+name: iziairco_workspace
+publish_to: none
+environment:
+  sdk: ^3.14.3
+workspace:
+  - packages/iziairco_core
+  - packages/iziairco_platform
+  - app
+dev_dependencies:
+  lints: ^6.0.0

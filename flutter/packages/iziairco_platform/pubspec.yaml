@@ -1,0 +1,11 @@
+name: iziairco_platform
+description: Platform service interfaces for iziAirco (discovery, storage, lifecycle). Pure Dart contracts; implementations live in the app.
+version: 0.6.0-dev.1
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.14.3
+dependencies:
+  iziairco_core: any
+dev_dependencies:
+  test: ^1.25.6

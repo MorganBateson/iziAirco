@@ -1,0 +1,20 @@
+name: iziairco_app
+description: iziAirco 0.6.0 proof of concept (shared Flutter UI for macOS, Windows and iOS).
+publish_to: none
+# Store/build number stays numeric; the UI shows the development label from iziairco_core.
+version: 0.6.0+1
+resolution: workspace
+environment:
+  sdk: ^3.14.3
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  iziairco_core: any
+  iziairco_platform: any
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+flutter:
+  uses-material-design: true

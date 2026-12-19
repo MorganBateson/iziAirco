@@ -1,0 +1,102 @@
+name: Flutter 0.6.0 proof of concept
+# IZ-088: separate from the Java Android workflow. Tests on Linux; release builds
+# for macOS and Windows and a debug simulator build for iOS. Unsigned, no release.
+on:
+  push:
+    branches:
+      - feature/0.6.0
+    paths:
+      - 'flutter/**'
+      - '.github/workflows/flutter-poc.yml'
+permissions:
+  contents: read
+concurrency:
+  group: flutter-poc-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  FLUTTER_SUPPRESS_ANALYTICS: 'true'
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Install pinned Flutter (SHA-256 verified)
+        run: bash flutter/tool/install_flutter.sh linux
+      - name: Toolchain versions
+        run: flutter --version && dart --version
+      - name: Resolve workspace
+        working-directory: flutter
+        run: flutter pub get --enforce-lockfile
+      - name: Analyze (fatal infos)
+        working-directory: flutter
+        run: dart analyze --fatal-infos .
+      - name: Format check
+        working-directory: flutter
+        run: dart format --output=none --set-exit-if-changed packages app/lib app/test
+      - name: Core tests (pure Dart)
+        working-directory: flutter/packages/iziairco_core
+        run: dart test
+      - name: Platform interface tests
+        working-directory: flutter/packages/iziairco_platform
+        run: dart test
+      - name: App widget tests
+        working-directory: flutter/app
+        run: flutter test
+  build:
+    needs: test
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: macos
+            runner: macos-latest
+          - target: ios-simulator
+            runner: macos-latest
+          - target: windows
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Install pinned Flutter (SHA-256 verified)
+        run: bash flutter/tool/install_flutter.sh ${{ matrix.target == 'windows' && 'windows' || 'macos' }}
+      - name: Resolve workspace
+        working-directory: flutter
+        run: flutter pub get --enforce-lockfile
+      - name: Build macOS (release, ad-hoc signed only)
+        if: matrix.target == 'macos'
+        working-directory: flutter/app
+        run: |
+          flutter build macos --release
+          cd build/macos/Build/Products/Release
+          ditto -c -k --keepParent iziAirco.app "$RUNNER_TEMP/iziAirco-0.6.0-dev-macos.zip"
+      - name: Build iOS simulator (debug, no signing)
+        if: matrix.target == 'ios-simulator'
+        working-directory: flutter/app
+        run: |
+          flutter build ios --simulator --debug
+          cd build/ios/iphonesimulator
+          ditto -c -k --keepParent Runner.app "$RUNNER_TEMP/iziAirco-0.6.0-dev-ios-simulator.zip"
+      - name: Build Windows (release)
+        if: matrix.target == 'windows'
+        working-directory: flutter/app
+        run: |
+          flutter build windows --release
+          7z a -tzip "$RUNNER_TEMP/iziAirco-0.6.0-dev-windows.zip" ./build/windows/x64/runner/Release/* >/dev/null
+      - name: Checksum
+        run: |
+          cd "$RUNNER_TEMP"
+          for f in iziAirco-0.6.0-dev-*.zip; do (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f"); done | tee SHA256SUMS-${{ matrix.target }}.txt
+      - name: Upload test build (14 days)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: iziAirco-0.6.0-dev-${{ matrix.target }}
+          path: |
+            ${{ runner.temp }}/iziAirco-0.6.0-dev-*.zip
+            ${{ runner.temp }}/SHA256SUMS-${{ matrix.target }}.txt
+          retention-days: 14
+          if-no-files-found: error
