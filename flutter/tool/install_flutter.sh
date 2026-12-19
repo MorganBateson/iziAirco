@@ -22,7 +22,8 @@ dest="${RUNNER_TEMP:-/tmp}/flutter-sdk"
 mkdir -p "$dest"
 archive="$dest/$(basename "$file")"
 curl --fail --silent --show-error --location --retry 4 --retry-delay 5 -o "$archive" "$base/$file"
-if command -v sha256sum >/dev/null; then actual="$(sha256sum "$archive" | cut -d' ' -f1)"; else actual="$(shasum -a 256 "$archive" | cut -d' ' -f1)"; fi
+# Hash via stdin: Git Bash on Windows prefixes escaped paths with a backslash.
+if command -v sha256sum >/dev/null; then actual="$(sha256sum < "$archive" | cut -d' ' -f1)"; else actual="$(shasum -a 256 < "$archive" | cut -d' ' -f1)"; fi
 if [ "$actual" != "$sha" ]; then echo "SHA-256 mismatch for $file: $actual" >&2; exit 1; fi
 echo "Verified $file ($sha)"
 case "$archive" in
